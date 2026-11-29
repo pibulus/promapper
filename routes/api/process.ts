@@ -148,6 +148,14 @@ export const handler: Handlers = {
       // TEXT INPUT PROCESSING
       // ===============================================================
 
+      const cl = Number(req.headers.get("content-length") || 0);
+      if (Number.isFinite(cl) && cl > 2 * 1024 * 1024) {
+        return new Response(
+          JSON.stringify({ error: "Payload too large" }),
+          { status: 413, headers: { "Content-Type": "application/json" } },
+        );
+      }
+
       const body = await req.json();
       const { text, speakers = [], roomId = null, roomRev = null } = body;
 

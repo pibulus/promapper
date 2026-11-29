@@ -29,6 +29,14 @@ export const handler = async (req: Request, _ctx: FreshContext) => {
     return guardResponse;
   }
 
+  const cl = Number(req.headers.get("content-length") || 0);
+  if (Number.isFinite(cl) && cl > 2 * 1024 * 1024) {
+    return new Response(
+      JSON.stringify({ error: "Prompt or text is too large." }),
+      { status: 413, headers: { "Content-Type": "application/json" } },
+    );
+  }
+
   try {
     const { prompt, text, conversation } = await req.json();
 

@@ -9,6 +9,7 @@ import {
   getByoKey,
   guardAudioBudget,
   guardRequest,
+  rejectOversizedBody,
 } from "@services/requestGuard.ts";
 import { getAIService } from "@services/ai.ts";
 import { MAX_AUDIO_SIZE } from "@services/audio.ts";
@@ -27,6 +28,13 @@ export const handler: Handlers = {
   async POST(req) {
     const guardResponse = await guardRequest(req);
     if (guardResponse) return guardResponse;
+
+    const oversized = rejectOversizedBody(
+      req,
+      MAX_AUDIO_SIZE + 131_072,
+      "Chunk too large",
+    );
+    if (oversized) return oversized;
 
     try {
       const formData = await req.formData();

@@ -7,7 +7,11 @@
  */
 
 import { Handlers } from "$fresh/server.ts";
-import { getByoKey, guardRequest } from "@services/requestGuard.ts";
+import {
+  getByoKey,
+  guardDeepgramToken,
+  guardRequest,
+} from "@services/requestGuard.ts";
 import { mintDeepgramToken } from "@services/deepgram.ts";
 
 export const handler: Handlers = {
@@ -29,6 +33,8 @@ export const handler: Handlers = {
         },
       );
     }
+    const tokenLimit = guardDeepgramToken(req);
+    if (tokenLimit) return tokenLimit;
 
     try {
       const result = await mintDeepgramToken(60);

@@ -72,8 +72,63 @@ const isDeclaredPublic = (): boolean =>
   (Deno.env.get("API_PUBLIC") ?? "").trim().toLowerCase() === "true";
 const SESSION_COOKIE_NAME = "cm_session";
 
-// Deno Deploy always sets DENO_DEPLOYMENT_ID in production; it's absent locally.
-const isDeployed = Boolean(Deno.env.get("DENO_DEPLOYMENT_ID"));
+// Deno Deploy sets DENO_DEPLOYMENT_ID; CHONK sets DENO_DEPLOYMENT_ID or DENO_ENV=production.
+const isDeployed = Boolean(Deno.env.get("DENO_DEPLOYMENT_ID")) ||
+  Deno.env.get("DENO_ENV") === "production";
+const MAX_RATE_MAP = 10_000;
+
+/**
+ * Dedicated daily ceiling for Deepgram live WS token minting so a single IP
+ * cannot spend the full 1000/day general budget minting live streaming tokens.
+ */
+const deepgramTokenBuckets = new Map<string, { day: string; count: number }>();
+let deepgramGlobal = { day: "", count: 0 };
+
+export function guardDeepgramToken(req: Request): Response | null {
+  const perIpLimit = numEnv("DEEPGRAM_TOKEN_DAILY_LIMIT", 30);
+  const globalLimit = numEnv("DEEPGRAM_TOKEN_GLOBAL_DAILY_LIMIT", 400);
+  if (perIpLimit <= 0 && globalLimit <= 0) return null;
+
+  const day = new Date().toISOString().slice(0, 10);
+  if (deepgramGlobal.day !== day) deepgramGlobal = { day, count: 0 };
+  if (globalLimit > 0 && deepgramGlobal.count >= globalLimit) {
+    return jsonResponse(
+      { error: "Live preview quota reached for today — recording still works!" },
+      429,
+    );
+  }
+
+  if (deepgramTokenBuckets.size > MAX_RATE_MAP) {
+    for (const [k, v] of deepgramTokenBuckets) {
+      if (v.day !== day) deepgramTokenBuckets.delete(k);
+    }
+  }
+  const key = getClientToken(req);
+  const cur = deepgramTokenBuckets.get(key);
+  const next = cur && cur.day === day ? cur.count + 1 : 1;
+  if (perIpLimit > 0 && next > perIpLimit) {
+    return jsonResponse(
+      { error: "Daily live preview allowance reached — recording still works!" },
+      429,
+    );
+  }
+  deepgramTokenBuckets.set(key, { day, count: next });
+  deepgramGlobal.count += 1;
+  return null;
+}
+
+/** Reject oversized requests BEFORE buffering JSON or multipart bodies into RAM. */
+export function rejectOversizedBody(
+  req: Request,
+  maxBytes: number,
+  message = "Request payload too large.",
+): Response | null {
+  const cl = Number(req.headers.get("content-length") || 0);
+  if (Number.isFinite(cl) && cl > maxBytes) {
+    return jsonResponse({ error: message }, 413);
+  }
+  return null;
+}
 
 // Warn on first deploy if ALLOWED_ORIGINS is still the default — without this,
 // every request from a non-localhost origin is blocked with 403.
@@ -386,20 +441,34 @@ function enforceOrigin(req: Request): Response | null {
     return null;
   }
 
-  const origin = req.headers.get("origin");
-  if (!origin) {
-    // Server-side or same-origin fetches may omit the header.
-    return null;
+  const origin = req.headers.get("origin")?.trim() || "";
+  if (origin) {
+    if (allowedOrigins.includes(origin)) return null;
+    return jsonResponse({ error: "Origin not allowed" }, 403);
   }
 
-  if (allowedOrigins.includes(origin)) {
+  // No Origin header: reject cross-site fetches everywhere, and in deployed
+  // production require Sec-Fetch-Site: same-origin, an allowed Referer, or an
+  // explicit bearer/API token so plain scripts cannot drain house AI keys.
+  const fetchSite = (req.headers.get("sec-fetch-site") ?? "").toLowerCase();
+  if (fetchSite === "cross-site") {
+    return jsonResponse({ error: "Origin not allowed" }, 403);
+  }
+  if (!isDeployed) return null;
+  if (fetchSite === "same-origin") return null;
+
+  const referer = req.headers.get("referer")?.trim() || "";
+  if (referer) {
+    try {
+      if (allowedOrigins.includes(new URL(referer).origin)) return null;
+    } catch {
+      return jsonResponse({ error: "Origin not allowed" }, 403);
+    }
+  }
+  if (req.headers.get("authorization") || req.headers.get("x-api-token")) {
     return null;
   }
-
-  return jsonResponse(
-    { error: "Origin not allowed" },
-    403,
-  );
+  return jsonResponse({ error: "Origin not allowed" }, 403);
 }
 
 function enforceRateLimit(req: Request): Response | null {
@@ -412,11 +481,12 @@ function enforceRateLimit(req: Request): Response | null {
   const key = getClientToken(req);
   const now = Date.now();
 
-  // Opportunistic sweep: a stale entry for ANY key (not just this one) is
-  // already semantically count-0, so dropping it changes no live client's rate
-  // decision — it only stops the map growing without bound as IPs rotate.
   for (const [k, e] of rateMap) {
     if (now - e.windowStart > windowMs) rateMap.delete(k);
+  }
+  if (rateMap.size >= MAX_RATE_MAP && !rateMap.has(key)) {
+    const oldest = rateMap.keys().next().value;
+    if (oldest !== undefined) rateMap.delete(oldest);
   }
 
   const entry = rateMap.get(key) ?? { count: 0, windowStart: now };
