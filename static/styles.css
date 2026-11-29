@@ -2608,6 +2608,10 @@ html.is-board-dragging [data-tip]::before {
   grid-row: auto !important;
 }
 
+.app-scroll {
+  scroll-padding-bottom: 5rem;
+}
+
 .board-shelf {
   display: flex;
   flex-wrap: wrap;
@@ -2616,6 +2620,7 @@ html.is-board-dragging [data-tip]::before {
   gap: 0.65rem 1rem;
   padding: 0.7rem 0.95rem;
   margin-bottom: 3.5rem;
+  scroll-margin-bottom: 5rem;
   border-radius: 14px;
   border: 1.5px dashed color-mix(in srgb, var(--line-ink) 38%, transparent);
   background: color-mix(in srgb, var(--surface-card) 78%, transparent);
@@ -3014,24 +3019,25 @@ html.is-board-dragging [data-tip]::before {
   font-size: 0.8rem;
   /* CTA plate (COLOR-SYSTEM.md): hued ink, compact — icon slabs stay
      small and juicy, never big dark pucks. */
-  border: 2px solid var(--ink-carbon);
+  border: 2px solid var(--cta-plate-border);
   border-radius: 50%;
-  background: var(--ink-spritz);
-  color: var(--ink-carbon);
-  box-shadow: 2px 2px 0 var(--ink-carbon);
+  background: var(--cta-plate);
+  color: var(--soft-black);
+  box-shadow: 2px 2px 0 var(--line-ink);
   cursor: pointer;
   transition:
     transform var(--transition-fast),
     box-shadow var(--transition-fast),
-    filter var(--transition-fast);
+    background var(--transition-fast);
 }
 .radio-play:hover {
+  background: var(--cta-plate-hover);
   transform: translateY(-1.5px);
-  box-shadow: 3px 3px 0 var(--ink-carbon);
+  box-shadow: 3px 3px 0 var(--line-ink);
 }
 .radio-play:active {
   transform: translateY(0.5px);
-  box-shadow: 1px 1px 0 var(--ink-carbon);
+  box-shadow: 1px 1px 0 var(--line-ink);
 }
 /* A take that's playing wears the same orange. */
 .recording-dock__take-actions .fa-pause {
@@ -3103,11 +3109,13 @@ html.is-board-dragging [data-tip]::before {
   background: color-mix(in srgb, var(--color-accent) 12%, transparent);
 }
 
-/* Radio's flip side — the dial. */
+/* Radio's flip side — the dial. Compact padding lets small 1x1 cards show
+   4+ stations comfortably instead of a 2-row peephole. */
 .radio-stations {
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
+  gap: 0.2rem;
+  padding: 0.55rem 0.75rem;
   overflow-y: auto;
   max-height: 100%;
 }
@@ -3151,6 +3159,11 @@ html.is-board-dragging [data-tip]::before {
   padding: 0.35rem 0.25rem 0.1rem;
   border-top: 1px dashed var(--color-border);
   margin-top: 0.35rem;
+}
+.radio-dial-divider:first-child {
+  border-top: none;
+  margin-top: 0;
+  padding-top: 0.05rem;
 }
 
 .radio-station-row__name {
@@ -3319,9 +3332,9 @@ html.is-board-dragging [data-tip]::before {
   box-shadow: 0.5px 0.5px 0 var(--line-ink);
 }
 .dice-btn.is-selected {
-  background: var(--spot-riso-pink);
-  color: var(--ink-carbon);
-  border-color: var(--ink-carbon);
+  background: var(--cta-plate);
+  color: var(--soft-black);
+  border-color: var(--line-ink);
 }
 
 /* Options / Steppers */
@@ -3391,8 +3404,8 @@ html.is-board-dragging [data-tip]::before {
   color: var(--accent-ink);
 }
 .dice-mode-toggle button.is-active {
-  background: var(--spot-riso-pink);
-  color: var(--ink-carbon);
+  background: var(--cta-plate);
+  color: var(--soft-black);
 }
 
 /* History Strip */
@@ -3944,10 +3957,15 @@ html.is-board-dragging [data-tip]::before {
 }
 
 /* Every flipped card's header must reserve the corner the flip button owns —
-   without this, header action icons (sliders, copy, backup…) sit underneath
-   the flip circle and become unclickable. */
+   without this, header action icons sit underneath the flip control. */
 .flip-card-face .dashboard-card-header {
   padding-right: calc(var(--header-pad-x) + 2.1rem + 0.35rem);
+}
+
+/* Optional flipping modules (Sound, paired Notes+Takes) place [×] rightmost
+   outside Flip so close/hide never sits inside the toolbar. */
+.flip-card-perspective.has-flip-hide .flip-card-face .dashboard-card-header {
+  padding-right: calc(var(--header-pad-x) + 4.3rem + 0.35rem);
 }
 
 /* Labeled pill flip button (e.g. Map ↔ Canvas) needs room for icon + word. */
@@ -4015,12 +4033,22 @@ html.is-board-dragging [data-tip]::before {
   }
 }
 
+/* Corner control slot — stays upright outside the rotating 3D plane.
+   Holds the Flip control plus an optional rightmost [×] Hide button. */
+.flip-card-corner {
+  position: absolute;
+  top: 0;
+  right: var(--header-pad-x);
+  height: 3rem;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
 /* Corner flip button — unified Soft Neo Toybrut pill/square sitting in card top-right */
 .flip-card-btn {
-  position: absolute;
-  top: calc(var(--header-pad-y) + 1px);
-  right: var(--header-pad-x);
-  z-index: 2;
+  position: relative;
   width: 1.9rem;
   height: 1.9rem;
   display: inline-flex;
@@ -4043,13 +4071,55 @@ html.is-board-dragging [data-tip]::before {
     color 140ms ease;
 }
 
-.flip-card-btn::after {
+.flip-card-btn::after,
+.flip-card-hide-btn::after {
   content: "";
   position: absolute;
   inset: 50%;
   width: 44px;
   height: 44px;
   transform: translate(-50%, -50%);
+}
+
+/* Matching rightmost [×] button on optional flipping modules */
+.flip-card-hide-btn {
+  position: relative;
+  width: 1.9rem;
+  height: 1.9rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  border: 1.5px solid color-mix(in srgb, var(--line-ink) 45%, transparent);
+  background: color-mix(in srgb, var(--surface-white-warm) 74%, transparent);
+  color: var(--ink-secondary, #52525B);
+  box-shadow: 1px 1px 0 color-mix(in srgb, var(--line-ink) 35%, transparent);
+  font-size: 0.82rem;
+  cursor: pointer;
+  transition:
+    transform 120ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    box-shadow 120ms ease,
+    background 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease;
+}
+
+.flip-card-hide-btn:hover {
+  background: var(--cta-plate);
+  border-color: var(--line-ink);
+  color: var(--soft-black);
+  transform: translate(-1px, -1px);
+  box-shadow: 2.5px 2.5px 0px var(--line-ink);
+}
+
+.flip-card-hide-btn:active {
+  transform: translate(1px, 1px);
+  box-shadow: 0.5px 0.5px 0px var(--line-ink);
+}
+
+.flip-card-hide-btn:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
 }
 
 .flip-card-btn--pill {
@@ -4059,6 +4129,22 @@ html.is-board-dragging [data-tip]::before {
   border-radius: 999px;
   background: color-mix(in srgb, var(--cta-plate) 42%,
     var(--surface-white-warm));
+}
+
+@media (max-width: 380px) {
+  .flip-card-perspective.has-flip-pill .flip-card-face .dashboard-card-header {
+    padding-right: calc(var(--header-pad-x) + 4.65rem + 0.25rem);
+    gap: 0.3rem;
+  }
+  .flip-card-perspective.has-flip-pill .card-header-actions {
+    gap: 0.2rem;
+  }
+  .flip-card-btn--pill {
+    min-width: 4.3rem;
+    padding: 0 0.48rem;
+    gap: 0.26rem;
+    font-size: 0.72rem;
+  }
 }
 
 .flip-card-btn.is-flipped {
@@ -4083,15 +4169,20 @@ html.is-board-dragging [data-tip]::before {
   outline-offset: 2px;
 }
 
-/* Only the glyph spins — the button itself lifts like its sibling controls. */
+/* Tactile icon feedback without flipping fa-rotate-left upside down into a 'G'. */
 .flip-card-btn__icon {
   display: inline-block;
-  font-size: 0.78rem;
+  font-size: 0.82rem;
+  line-height: 1;
   transition: transform var(--transition-fast);
 }
 
 .flip-card-btn:hover .flip-card-btn__icon {
-  transform: rotate(180deg);
+  transform: scale(1.1);
+}
+
+.flip-card-btn.is-flipped:not(.flip-card-btn--pill):hover .flip-card-btn__icon {
+  transform: rotate(-28deg);
 }
 
 .flip-card-btn--pill:hover .flip-card-btn__icon {
@@ -4148,7 +4239,7 @@ html.is-board-dragging [data-tip]::before {
   justify-content: space-between;
   align-items: center;
   gap: 0.5rem;
-  min-height: 2.85rem;
+  min-height: 3rem;
 }
 
 .dashboard-grid .dashboard-card-header {
@@ -4349,15 +4440,20 @@ html.is-board-dragging [data-tip]::before {
     border-color 140ms ease;
 }
 
+.card-header-actions button i {
+  font-size: 0.82rem;
+  line-height: 1;
+}
+
 .card-header-actions button.card-header-btn--pill {
   width: auto;
   padding: 0 0.55rem;
 }
 
 .card-header-actions button.card-header-btn--ghost {
-  background: color-mix(in srgb, var(--surface-white-warm) 65%, transparent);
-  border-color: color-mix(in srgb, var(--line-ink) 28%, transparent);
-  box-shadow: none;
+  background: color-mix(in srgb, var(--surface-white-warm) 74%, transparent);
+  border-color: color-mix(in srgb, var(--line-ink) 45%, transparent);
+  box-shadow: 1px 1px 0 color-mix(in srgb, var(--line-ink) 35%, transparent);
   color: var(--ink-secondary, #52525B);
 }
 
@@ -5224,50 +5320,70 @@ html.is-board-dragging [data-tip]::before {
   transition: width var(--transition-slow);
 }
 
-/* Bulk-action button on a back face. .is-danger uses the danger tokens. */
+/* Bulk-action button on a back face. .is-danger uses the quiet danger tokens. */
 .card-back-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.42rem;
   width: 100%;
-  padding: 0.5rem 0.75rem;
-  border-radius: var(--border-radius-sm);
-  border: 2px solid var(--color-border);
-  background: var(--surface-cream);
-  color: var(--color-text);
-  font-size: var(--small-size);
+  padding: 0.48rem 0.75rem;
+  border-radius: 10px;
+  border: 1.5px solid var(--line-ink);
+  background: var(--surface-white-warm, #fffef7);
+  color: var(--soft-black);
+  box-shadow: 1.5px 1.5px 0 var(--line-ink);
+  font-family: var(--font-display);
+  font-size: var(--tiny-size);
   font-weight: 700;
   cursor: pointer;
   transition:
+    transform 120ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    box-shadow 120ms ease,
     background var(--transition-fast),
     border-color var(--transition-fast);
 }
 .card-back-btn:hover:not(:disabled) {
-  background: var(--surface-cream-hover);
-  border-color: var(--accent-ink);
+  background: var(--cta-plate);
+  border-color: var(--line-ink);
+  transform: translate(-1px, -1px);
+  box-shadow: 2.5px 2.5px 0 var(--line-ink);
 }
 .card-back-btn:disabled {
   opacity: 0.4;
   cursor: default;
+  box-shadow: none;
 }
 /* Destructive bulk button: the QUIETEST control — recedes, no red. Hover only
    reveals a faint warm-rose wash. Safety comes from the undo toast, not alarm. */
 .card-back-btn.is-danger {
-  background: transparent;
-  border-color: var(--border-cream);
+  background: var(--surface-cream);
+  border-color: color-mix(in srgb, var(--line-ink) 40%, transparent);
+  box-shadow: none;
   color: var(--color-text-secondary);
   font-weight: 600;
 }
 .card-back-btn.is-danger:hover:not(:disabled) {
   background: var(--accent-rose-wash-soft);
-  border-color: color-mix(in srgb, var(--color-accent) 30%, transparent);
+  border-color: var(--line-ink);
   color: var(--accent-ink);
+  transform: translate(-1px, -1px);
+  box-shadow: 1.5px 1.5px 0 var(--line-ink);
 }
 
 /* Section divider above an actions block. */
 .card-back-actions {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
+  gap: 0.45rem;
   padding-top: 0.75rem;
-  border-top: var(--border-width) solid var(--color-border);
+  border-top: 1.5px dashed color-mix(in srgb, var(--line-ink) 22%, transparent);
+}
+
+.card-back-actions__row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.45rem;
 }
 
 /* Filter pills (Mine / Hide done) */
@@ -8425,14 +8541,15 @@ a:focus-visible {
   gap: 0.375rem;
   flex-shrink: 0;
   font-size: var(--tiny-size);
-  color: var(--color-accent-green, #52a37f);
+  font-weight: 600;
+  color: #0f7a4c;
 }
 
 .live-badge__dot {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: var(--color-accent-green, #52a37f);
+  background: #15a362;
   display: inline-block;
 }
 
@@ -8472,14 +8589,15 @@ a:focus-visible {
   align-items: center;
   gap: 0.25rem;
   font-size: var(--tiny-size);
-  color: #a06a00;
+  font-weight: 600;
+  color: var(--soft-black);
 }
 
 .live-badge__dot--offline {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #d4a01a;
+  background: #f59e0b;
   display: inline-block;
 }
 
@@ -8847,15 +8965,9 @@ a:focus-visible {
 .app-footer__controls {
   display: inline-flex;
   align-items: center;
-  /* 1rem, not 0.35rem. Each .header-icon-btn carries an invisible 44px
-     ::after tap box centred on a 27px visual, so it overhangs 8.5px per side
-     and adjacent boxes OVERLAPPED BY 11.5px at the old gap — measured, at
-     every viewport, on every adjacent pair. A quarter of each target sat in
-     contested space between two different actions. 16px is exactly the width
-     that brings the overlap to zero without shrinking any target below 44px.
-     Affordable only because the footer went from five dials to four; five at
-     this gap would eat 41px off the project title. */
-  gap: 1rem;
+  /* 1.125rem clears 44px center-to-center tap boxes even on narrow phones
+     where root font-size scales down (~27px visual + 17.5px gap = 44.5px). */
+  gap: 1.125rem;
   flex-shrink: 0;
 }
 

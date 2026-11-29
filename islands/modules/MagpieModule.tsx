@@ -437,7 +437,7 @@ export default function MagpieModule() {
                   data-tip-align="right"
                   aria-label="Hide Magpie card"
                 >
-                  <i class="fa fa-xmark text-sm" aria-hidden="true"></i>
+                  <i class="fa fa-xmark" aria-hidden="true"></i>
                 </button>
               </>
             )}

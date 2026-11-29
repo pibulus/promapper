@@ -21,6 +21,11 @@ import { useSignal } from "@preact/signals";
 import { hapticTap } from "@utils/haptics.ts";
 import { soundToggle } from "@utils/sound.ts";
 
+interface FlipCardHideAction {
+  onHide: () => void;
+  label: string;
+}
+
 interface FlipCardProps {
   /** Front face content (typically an existing dashboard card's inner markup). */
   front: ComponentChildren;
@@ -30,10 +35,15 @@ interface FlipCardProps {
   label?: string;
   /** Optional visible pill label on the flip button (e.g. { front: "Canvas", back: "Map" }). */
   pillLabel?: { front: string; back: string };
-  /** Optional custom FA icon class on the flip button when using pillLabel. */
+  /** Optional custom FA icon class on the flip button (works for both icon-only and pill buttons). */
   pillIcon?: { front: string; back: string };
   /** Optional custom tooltip copy for front/back states. */
   tipLabel?: { front: string; back: string };
+  /** Optional hide action rendered as the rightmost corner control so [×] stays
+   * consistently outside Flip on optional flipping modules (Sound, Notes+Takes). */
+  hideAction?: FlipCardHideAction;
+  /** Optional face-specific hide action when flipped (defaults to hideAction). */
+  backHideAction?: FlipCardHideAction;
   /** Notified after every flip — lets a parent lazy-mount a heavy back face
    * or clear its own "news" state. */
   onFlip?: (flipped: boolean) => void;
@@ -52,6 +62,8 @@ export default function FlipCard(
     pillLabel,
     pillIcon,
     tipLabel,
+    hideAction,
+    backHideAction,
     onFlip,
     frontBadge,
     backBadge,
@@ -74,11 +86,16 @@ export default function FlipCard(
     : (flipped.value ? "fa-rotate-left" : "fa-rotate");
   const currentTip = tipLabel
     ? (flipped.value ? tipLabel.back : tipLabel.front)
-    : (flipped.value ? "Flip back" : "Flip card");
+    : (flipped.value ? "Flip back" : (label || "Flip card"));
+  const activeHide = flipped.value
+    ? (backHideAction ?? hideAction)
+    : hideAction;
 
   return (
     <div
-      class={`w-full flip-card-perspective${pillLabel ? " has-flip-pill" : ""}`}
+      class={`w-full flip-card-perspective${pillLabel ? " has-flip-pill" : ""}${
+        activeHide ? " has-flip-hide" : ""
+      }`}
     >
       <div class={`flip-card-inner${flipped.value ? " is-flipped" : ""}`}>
         {
@@ -105,36 +122,53 @@ export default function FlipCard(
       </div>
 
       {
-        /* The flip button lives OUTSIDE the rotating plane so its glyph never
-          mirrors mid-turn — only the card flips, the control stays upright. */
+        /* Corner controls live OUTSIDE the rotating plane so glyphs never
+          mirror mid-turn — only the card flips, the controls stay upright.
+          When an optional module is hideable, [×] sits rightmost just like
+          every non-flipping module card. */
       }
-      <button
-        type="button"
-        onClick={toggle}
-        class={`flip-card-btn${pillLabel ? " flip-card-btn--pill" : ""}${
-          flipped.value ? " is-flipped" : ""
-        }`}
-        data-tip={currentTip}
-        data-tip-align="right"
-        aria-pressed={flipped.value}
-        aria-label={flipped.value
-          ? (currentPillText
-            ? `Switch to ${currentPillText}`
-            : "Flip back to front")
-          : (currentPillText
-            ? `Switch to ${currentPillText}`
-            : (label ? `${label} — flip` : "Flip card"))}
-      >
-        <i
-          class={`fa ${currentIcon} flip-card-btn__icon`}
-          aria-hidden="true"
+      <div class="flip-card-corner">
+        <button
+          type="button"
+          onClick={toggle}
+          class={`flip-card-btn${pillLabel ? " flip-card-btn--pill" : ""}${
+            flipped.value ? " is-flipped" : ""
+          }`}
+          data-tip={currentTip}
+          data-tip-align="right"
+          aria-pressed={flipped.value}
+          aria-label={flipped.value
+            ? (currentPillText ? `Switch to ${currentPillText}` : currentTip)
+            : (currentPillText
+              ? `Switch to ${currentPillText}`
+              : (tipLabel
+                ? tipLabel.front
+                : (label ? `${label} — flip` : "Flip card")))}
         >
-        </i>
-        {currentPillText && <span>{currentPillText}</span>}
-        {(flipped.value ? backBadge : frontBadge) && (
-          <span class="flip-card-btn__dot" aria-hidden="true"></span>
+          <i
+            class={`fa ${currentIcon} flip-card-btn__icon`}
+            aria-hidden="true"
+          >
+          </i>
+          {currentPillText && <span>{currentPillText}</span>}
+          {(flipped.value ? backBadge : frontBadge) && (
+            <span class="flip-card-btn__dot" aria-hidden="true"></span>
+          )}
+        </button>
+
+        {activeHide && (
+          <button
+            type="button"
+            onClick={activeHide.onHide}
+            class="flip-card-hide-btn"
+            data-tip="Hide card"
+            data-tip-align="right"
+            aria-label={activeHide.label}
+          >
+            <i class="fa fa-xmark" aria-hidden="true"></i>
+          </button>
         )}
-      </button>
+      </div>
     </div>
   );
 }

@@ -752,6 +752,14 @@ export default function SoundModule() {
   return (
     <FlipCard
       label="Sound dial"
+      pillIcon={{ front: "fa-music", back: "fa-rotate-left" }}
+      tipLabel={{ front: "Stations & moods dial", back: "Back to Sound" }}
+      hideAction={!isViewingShared.value
+        ? {
+          onHide: () => hideModule("sound"),
+          label: "Hide Sound card",
+        }
+        : undefined}
       front={
         <div class="dashboard-card">
           <div class="dashboard-card-header">
@@ -773,19 +781,7 @@ export default function SoundModule() {
                 </span>
               )}
             </div>
-            <div class="card-header-actions">
-              {!isViewingShared.value && (
-                <button
-                  type="button"
-                  onClick={() => hideModule("sound")}
-                  class="card-header-btn--ghost"
-                  data-tip="Hide card"
-                  aria-label="Hide Sound card"
-                >
-                  <i class="fa fa-xmark text-sm" aria-hidden="true"></i>
-                </button>
-              )}
-            </div>
+            <div class="card-header-actions"></div>
           </div>
           <div class="dashboard-card-body radio-body">
             {

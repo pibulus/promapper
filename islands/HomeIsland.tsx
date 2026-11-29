@@ -1132,7 +1132,7 @@ export default function HomeIsland({ lang }: HomeIslandProps = {}) {
               // Default header — wordmark, plus history only when something
               // is saved (an icon with nothing behind it is a mystery door).
               <>
-                <a href={homeUrl} class="app-header__brand flex-1">
+                <a href={homeUrl} class="app-header__brand">
                   ProMapper<span class="app-header__brand-dot">.</span>
                 </a>
                 <div class="app-header__actions">

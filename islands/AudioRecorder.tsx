@@ -47,6 +47,7 @@ import { saveAudioBackup } from "../utils/downloadBackup.ts";
 import { enqueueApiRequest } from "../utils/requestQueue.ts";
 import { coerceFlowResult } from "../utils/coerceFlowResult.ts";
 import { soundBloom } from "@utils/sound.ts";
+import { isSpanish } from "@utils/i18n.ts";
 import { formatTime, useRecorder } from "@utils/useRecorder.ts";
 import {
   hasCachedOfflineWhisper,
@@ -864,13 +865,17 @@ export default function AudioRecorder(
             type="button"
             class="header-action-btn"
             onClick={startRecording}
-            aria-label="Record a new take"
-            data-tip="Say more — it folds into this map"
+            aria-label={isSpanish()
+              ? "Grabar una toma nueva"
+              : "Record a new take"}
+            data-tip={isSpanish()
+              ? "Agrega más — se suma a este mapa"
+              : "Say more — it folds into this map"}
             data-tip-align="right"
             data-hint="record"
           >
             <i class="fa fa-microphone" aria-hidden="true" />
-            <span>Add</span>
+            <span>{isSpanish() ? "Añadir" : "Add"}</span>
           </button>
         )}
 

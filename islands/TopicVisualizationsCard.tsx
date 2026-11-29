@@ -77,7 +77,11 @@ export default function TopicVisualizationsCard() {
                     new CustomEvent("promapper:map-fullscreen"),
                   )}
               >
-                <i class="fa fa-maximize" aria-hidden="true"></i>
+                <i
+                  class="fa fa-up-right-and-down-left-from-center"
+                  aria-hidden="true"
+                >
+                </i>
               </button>
             </>
           )}

@@ -10,6 +10,7 @@
 import { formatAppendReceipt } from "@core/orchestration/append-receipt.ts";
 import { transcriptWordCount } from "@core/orchestration/talk-share.ts";
 import type { StoredRecording } from "@core/storage/recordingsDB.ts";
+import { copyToClipboard } from "../utils/toast.ts";
 
 interface SummaryBackProps {
   summary: string;
@@ -51,20 +52,21 @@ export default function SummaryBack(
       <div class="dashboard-card-header">
         <div class="card-header-title">
           <span class="card-header-icon" aria-hidden="true">
-            <i class="fa fa-chart-simple"></i>
+            <i class="fa fa-wave-square"></i>
           </span>
           <h3 class="card-header-heading">Pulse</h3>
         </div>
         <div class="card-header-actions">
           <button
             type="button"
-            onClick={onBackup}
+            onClick={() => summary && copyToClipboard(summary)}
             class="cursor-pointer"
-            data-tip="Back up all projects"
+            data-tip="Copy summary"
             data-tip-align="right"
-            aria-label="Back up all projects"
+            aria-label="Copy summary"
+            disabled={!summary || summary === "No summary generated"}
           >
-            <i class="fa fa-download text-sm"></i>
+            <i class="fa fa-copy" aria-hidden="true"></i>
           </button>
         </div>
       </div>
@@ -111,7 +113,7 @@ export default function SummaryBack(
                     color: "var(--color-text-secondary)",
                   }}
                 >
-                  No recorded takes yet — the map grows every time you talk.
+                  No recorded takes yet — each take logs what landed on the map.
                 </p>
               )
               : (
@@ -133,6 +135,17 @@ export default function SummaryBack(
                   })}
                 </div>
               )}
+          </div>
+
+          <div class="card-back-actions">
+            <button
+              type="button"
+              onClick={onBackup}
+              class="card-back-btn"
+            >
+              <i class="fa fa-download" aria-hidden="true"></i>
+              <span>Back up all projects</span>
+            </button>
           </div>
         </div>
       </div>

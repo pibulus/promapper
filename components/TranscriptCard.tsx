@@ -80,7 +80,11 @@ export default function TranscriptCard(
               aria-label="Expand transcript"
               disabled={!transcript?.text}
             >
-              <i class="fa fa-up-right-and-down-left-from-center text-sm"></i>
+              <i
+                class="fa fa-up-right-and-down-left-from-center"
+                aria-hidden="true"
+              >
+              </i>
             </button>
             <button
               type="button"
@@ -92,7 +96,7 @@ export default function TranscriptCard(
               aria-label="Copy transcript"
               disabled={!transcript?.text}
             >
-              <i class="fa fa-copy text-sm"></i>
+              <i class="fa fa-copy" aria-hidden="true"></i>
             </button>
           </div>
         </div>
@@ -165,8 +169,8 @@ export default function TranscriptCard(
                     }}
                     class="px-3 py-1.5 text-sm rounded-lg border-2 border-current hover:bg-accent-soft transition-colors"
                     style={{
-                      borderColor: "var(--color-accent)",
-                      color: "var(--color-accent)",
+                      borderColor: "var(--accent-ink)",
+                      color: "var(--accent-ink)",
                     }}
                   >
                     {speaker}

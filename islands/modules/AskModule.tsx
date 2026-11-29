@@ -156,7 +156,7 @@ export default function AskModule() {
                 data-tip="Clear exchanges"
                 aria-label="Clear exchanges"
               >
-                <i class="fa fa-broom text-sm"></i>
+                <i class="fa fa-broom" aria-hidden="true"></i>
               </button>
             )}
             {!isViewingShared.value && (
@@ -168,7 +168,7 @@ export default function AskModule() {
                 data-tip-align="right"
                 aria-label="Hide Ask card"
               >
-                <i class="fa fa-xmark text-sm" aria-hidden="true"></i>
+                <i class="fa fa-xmark" aria-hidden="true"></i>
               </button>
             )}
           </div>

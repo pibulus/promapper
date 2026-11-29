@@ -35,7 +35,14 @@ function formatDate(iso: string): string {
   });
 }
 
-export default function TakesModule() {
+interface TakesModuleProps {
+  /** When paired inside a FlipCard, FlipCard owns the rightmost [×] button. */
+  inFlipCard?: boolean;
+}
+
+export default function TakesModule(
+  { inFlipCard = false }: TakesModuleProps = {},
+) {
   const takes = useSignal<StoredRecording[]>([]);
   const playingTakeId = useSignal<string | null>(null);
   const audioElementRef = useRef<HTMLAudioElement | null>(null);
@@ -174,7 +181,7 @@ export default function TakesModule() {
             )}
           </div>
           <div class="card-header-actions">
-            {!isViewingShared.value && (
+            {!isViewingShared.value && !inFlipCard && (
               <button
                 type="button"
                 onClick={() => hideModule("takes")}
@@ -183,7 +190,7 @@ export default function TakesModule() {
                 data-tip-align="right"
                 aria-label="Hide Takes card"
               >
-                <i class="fa fa-xmark text-sm" aria-hidden="true"></i>
+                <i class="fa fa-xmark" aria-hidden="true"></i>
               </button>
             )}
           </div>
@@ -192,8 +199,8 @@ export default function TakesModule() {
           {takes.value.length === 0
             ? (
               <p class="takes-module-empty">
-                Recordings land here as you make them — each take keeps its
-                sound and a note of what it changed.
+                Recordings land here — each take keeps its audio and a note of
+                what landed on the map.
               </p>
             )
             : (

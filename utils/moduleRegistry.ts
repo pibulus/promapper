@@ -37,7 +37,7 @@ export interface ModuleEntry {
    * render time (`fa-${icon}`) is invisible to it and ships as a blank box. */
   icon: string;
   size: ModuleSize;
-  component: ComponentType;
+  component: ComponentType<{ inFlipCard?: boolean }>;
 }
 
 export const moduleRegistry: ModuleEntry[] = [

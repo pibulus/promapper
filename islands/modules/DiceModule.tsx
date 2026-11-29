@@ -219,7 +219,7 @@ export default function DiceModule() {
               data-tip="Save roll to Notes"
               aria-label="Save roll to Notes"
             >
-              <i class="fa fa-note-sticky text-xs"></i>
+              <i class="fa fa-note-sticky" aria-hidden="true"></i>
             </button>
           )}
           {history.value.length > 0 && (
@@ -231,7 +231,7 @@ export default function DiceModule() {
               data-tip="Clear history"
               aria-label="Clear history"
             >
-              <i class="fa fa-broom text-xs"></i>
+              <i class="fa fa-broom" aria-hidden="true"></i>
             </button>
           )}
           {!isViewingShared.value && (
@@ -243,7 +243,7 @@ export default function DiceModule() {
               data-tip-align="right"
               aria-label="Hide Dice card"
             >
-              <i class="fa fa-xmark text-sm" aria-hidden="true"></i>
+              <i class="fa fa-xmark" aria-hidden="true"></i>
             </button>
           )}
         </div>

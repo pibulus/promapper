@@ -49,7 +49,11 @@ import ModuleRack from "./ModuleRack.tsx";
 import { moduleRegistry } from "@utils/moduleRegistry.ts";
 import NotesModule from "./modules/NotesModule.tsx";
 import TakesModule from "./modules/TakesModule.tsx";
-import { dismissedModules, enabledModules } from "@signals/moduleStore.ts";
+import {
+  dismissedModules,
+  enabledModules,
+  hideModule,
+} from "@signals/moduleStore.ts";
 import {
   boardOrder,
   boardSizes,
@@ -698,8 +702,22 @@ export default function DashboardIsland() {
       return (
         <FlipCard
           label="Takes"
-          front={<NotesModule />}
-          back={<TakesModule />}
+          pillIcon={{ front: "fa-record-vinyl", back: "fa-rotate-left" }}
+          tipLabel={{ front: "Recorded takes", back: "Back to Notes" }}
+          hideAction={!isViewingShared.value
+            ? {
+              onHide: () => hideModule("notes"),
+              label: "Hide Notes card",
+            }
+            : undefined}
+          backHideAction={!isViewingShared.value
+            ? {
+              onHide: () => hideModule("takes"),
+              label: "Hide Takes card",
+            }
+            : undefined}
+          front={<NotesModule inFlipCard />}
+          back={<TakesModule inFlipCard />}
         />
       );
     }
@@ -715,7 +733,12 @@ export default function DashboardIsland() {
       case "transcript":
         return (
           <FlipCard
-            label="Transcript insights"
+            label="Voices & talk share"
+            pillIcon={{ front: "fa-users", back: "fa-rotate-left" }}
+            tipLabel={{
+              front: "Voices & talk share",
+              back: "Back to Transcript",
+            }}
             front={
               <TranscriptCard
                 transcript={transcript}
@@ -735,6 +758,11 @@ export default function DashboardIsland() {
         return (
           <FlipCard
             label="Project pulse"
+            pillIcon={{ front: "fa-wave-square", back: "fa-rotate-left" }}
+            tipLabel={{
+              front: "Project pulse & takes",
+              back: "Back to Summary",
+            }}
             front={<SummaryCard summary={summary ?? null} />}
             back={
               <SummaryBack
@@ -753,7 +781,12 @@ export default function DashboardIsland() {
       case "actions":
         return (
           <FlipCard
-            label="Action Items"
+            label="Task overview"
+            pillIcon={{ front: "fa-chart-simple", back: "fa-rotate-left" }}
+            tipLabel={{
+              front: "Progress & overview",
+              back: "Back to Actions",
+            }}
             front={
               <ActionItemsCard
                 actionItems={actionItems}
@@ -827,10 +860,10 @@ export default function DashboardIsland() {
                       <button
                         type="button"
                         onClick={() => downloadBoard()}
-                        data-tip="Download as PNG"
-                        aria-label="Download the board as an image"
+                        data-tip="Save canvas as PNG"
+                        aria-label="Save canvas as PNG"
                       >
-                        <i class="fa fa-download" aria-hidden="true"></i>
+                        <i class="fa fa-camera" aria-hidden="true"></i>
                       </button>
                       <button
                         type="button"
@@ -852,11 +885,15 @@ export default function DashboardIsland() {
                       <button
                         type="button"
                         onClick={toggleCanvasExpand}
-                        data-tip="Draw big"
+                        data-tip="Open fullscreen"
                         data-tip-align="right"
-                        aria-label="Expand the board fullscreen"
+                        aria-label="Expand canvas fullscreen"
                       >
-                        <i class="fa fa-maximize" aria-hidden="true"></i>
+                        <i
+                          class="fa fa-up-right-and-down-left-from-center"
+                          aria-hidden="true"
+                        >
+                        </i>
                       </button>
                     </div>
                   </div>

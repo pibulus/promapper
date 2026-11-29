@@ -17,6 +17,7 @@
  */
 
 import { useEffect, useRef } from "preact/hooks";
+import { useSignal } from "@preact/signals";
 import {
   conversationData,
   isViewingShared,
@@ -28,11 +29,19 @@ import { resampleIntoFreshMap } from "@utils/resample.ts";
 
 const SAVE_DEBOUNCE_MS = 800;
 
-export default function NotesModule() {
+interface NotesModuleProps {
+  /** When paired inside a FlipCard, FlipCard owns the rightmost [×] button. */
+  inFlipCard?: boolean;
+}
+
+export default function NotesModule(
+  { inFlipCard = false }: NotesModuleProps = {},
+) {
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pending = useRef<{ value: string; forId?: string } | null>(null);
   const taRef = useRef<HTMLTextAreaElement>(null);
   const notes = conversationData.value?.notes ?? "";
+  const hasContent = useSignal(notes.trim().length > 0);
 
   /** Write the pending note now (debounce timer or not). Safe to call twice. */
   function commit() {
@@ -55,6 +64,7 @@ export default function NotesModule() {
   }
 
   function save(value: string) {
+    hasContent.value = value.trim().length > 0;
     pending.current = {
       value,
       forId: conversationData.value?.conversation.id,
@@ -69,6 +79,7 @@ export default function NotesModule() {
     const ta = taRef.current;
     if (ta && document.activeElement !== ta && ta.value !== notes) {
       ta.value = notes;
+      hasContent.value = notes.trim().length > 0;
     }
   }, [notes]);
 
@@ -121,13 +132,14 @@ export default function NotesModule() {
               type="button"
               onClick={() => {
                 const value = taRef.current?.value ?? "";
-                if (value) copyToClipboard(value);
+                if (value.trim()) copyToClipboard(value);
               }}
               class="cursor-pointer"
               data-tip="Copy notes"
               aria-label="Copy notes"
+              disabled={!hasContent.value}
             >
-              <i class="fa fa-copy text-sm"></i>
+              <i class="fa fa-copy" aria-hidden="true"></i>
             </button>
             {!isViewingShared.value && (
               <>
@@ -137,23 +149,25 @@ export default function NotesModule() {
                   class="cursor-pointer"
                   data-tip="Resample notes as a new map"
                   aria-label="Resample notes as new map"
-                  disabled={!notes.trim()}
+                  disabled={!hasContent.value}
                 >
-                  <i class="fa fa-wand-magic-sparkles text-sm"></i>
+                  <i class="fa fa-wand-magic-sparkles" aria-hidden="true"></i>
                 </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    commit();
-                    hideModule("notes");
-                  }}
-                  class="card-header-btn--ghost"
-                  data-tip="Hide card"
-                  data-tip-align="right"
-                  aria-label="Hide Notes card"
-                >
-                  <i class="fa fa-xmark text-sm" aria-hidden="true"></i>
-                </button>
+                {!inFlipCard && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      commit();
+                      hideModule("notes");
+                    }}
+                    class="card-header-btn--ghost"
+                    data-tip="Hide card"
+                    data-tip-align="right"
+                    aria-label="Hide Notes card"
+                  >
+                    <i class="fa fa-xmark" aria-hidden="true"></i>
+                  </button>
+                )}
               </>
             )}
           </div>

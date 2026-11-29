@@ -184,44 +184,14 @@ export default function ActionItemsBack(
         <div class="card-header-actions">
           <button
             type="button"
-            onClick={onMarkAllDone}
-            class="cursor-pointer"
-            data-tip="Mark all done"
-            aria-label="Mark all done"
-            disabled={pending === 0}
-          >
-            <i class="fa fa-check-double text-sm"></i>
-          </button>
-          <button
-            type="button"
             onClick={() => copyToClipboard(buildSummary(items))}
             class="cursor-pointer"
-            data-tip="Copy summary"
+            data-tip="Copy task summary"
+            data-tip-align="right"
             aria-label="Copy task summary"
             disabled={total === 0}
           >
-            <i class="fa fa-copy text-sm"></i>
-          </button>
-          <button
-            type="button"
-            onClick={() => sendToZipList(items)}
-            class="cursor-pointer"
-            data-tip="Send to ZipList"
-            aria-label="Send to ZipList"
-            disabled={total === 0}
-          >
-            <i class="fa fa-paper-plane text-sm"></i>
-          </button>
-          <button
-            type="button"
-            onClick={onClearDone}
-            class="cursor-pointer"
-            data-tip="Clear done"
-            data-tip-align="right"
-            aria-label="Clear done"
-            disabled={done === 0}
-          >
-            <i class="fa fa-broom text-sm"></i>
+            <i class="fa fa-copy" aria-hidden="true"></i>
           </button>
         </div>
       </div>
@@ -315,7 +285,8 @@ export default function ActionItemsBack(
                                   type="button"
                                   class="card-back-person-share"
                                   aria-label={`Share ${who}'s items as a link`}
-                                  title={`Share ${who}'s items`}
+                                  data-tip={`Share ${who}'s items`}
+                                  data-tip-align="right"
                                   onClick={() => shareAssigneeItems(who)}
                                 >
                                   <i class="fa fa-link" aria-hidden="true" />
@@ -343,6 +314,39 @@ export default function ActionItemsBack(
                       })}
                     </div>
                   )}
+              </div>
+
+              {/* Labelled bulk actions — clear verbs instead of 4 cryptic header icons */}
+              <div class="card-back-actions">
+                <div class="card-back-actions__row">
+                  <button
+                    type="button"
+                    onClick={onMarkAllDone}
+                    class="card-back-btn"
+                    disabled={pending === 0}
+                  >
+                    <i class="fa fa-check-double" aria-hidden="true"></i>
+                    <span>Mark all done</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onClearDone}
+                    class="card-back-btn is-danger"
+                    disabled={done === 0}
+                  >
+                    <i class="fa fa-broom" aria-hidden="true"></i>
+                    <span>Clear done</span>
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => sendToZipList(items)}
+                  class="card-back-btn"
+                  disabled={total === 0}
+                >
+                  <i class="fa fa-paper-plane" aria-hidden="true"></i>
+                  <span>Send to ZipList</span>
+                </button>
               </div>
             </div>
           )}

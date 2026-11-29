@@ -107,16 +107,16 @@ export default function ShareButton() {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") popoverOpen.value = false;
     };
-    const onClick = (e: MouseEvent) => {
+    const onClick = (e: PointerEvent) => {
       if (!containerRef.current?.contains(e.target as Node)) {
         popoverOpen.value = false;
       }
     };
     globalThis.addEventListener("keydown", onKey);
-    document.addEventListener("mousedown", onClick);
+    document.addEventListener("pointerdown", onClick);
     return () => {
       globalThis.removeEventListener("keydown", onKey);
-      document.removeEventListener("mousedown", onClick);
+      document.removeEventListener("pointerdown", onClick);
     };
   }, [popoverOpen.value]);
 

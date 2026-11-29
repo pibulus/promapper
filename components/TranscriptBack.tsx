@@ -31,7 +31,7 @@ export default function TranscriptBack(
       <div class="dashboard-card-header">
         <div class="card-header-title">
           <span class="card-header-icon" aria-hidden="true">
-            <i class="fa fa-comment"></i>
+            <i class="fa fa-users"></i>
           </span>
           <h3 class="card-header-heading">Voices</h3>
           {words > 0 && (
@@ -50,7 +50,7 @@ export default function TranscriptBack(
             aria-label="Copy transcript"
             disabled={!text}
           >
-            <i class="fa fa-copy text-sm"></i>
+            <i class="fa fa-copy" aria-hidden="true"></i>
           </button>
         </div>
       </div>
