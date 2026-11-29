@@ -163,6 +163,7 @@ export default function ActionItemsCard(
   const lingerTimersRef = useRef<Map<string, number>>(new Map());
   // The confetti burst's off-switch — one at a time, cleared on unmount.
   const confettiTimerRef = useRef<number | undefined>(undefined);
+  const poppingTimerRef = useRef<number | undefined>(undefined);
   // What the open editor started from — if a live-collab update rewrites the
   // item underneath the editor, we bail honestly instead of clobbering it.
   const editSnapshotRef = useRef<
@@ -196,6 +197,10 @@ export default function ActionItemsCard(
       if (confettiTimerRef.current !== undefined) {
         clearTimeout(confettiTimerRef.current);
         confettiTimerRef.current = undefined;
+      }
+      if (poppingTimerRef.current !== undefined) {
+        clearTimeout(poppingTimerRef.current);
+        poppingTimerRef.current = undefined;
       }
     };
   }, []);
@@ -419,9 +424,13 @@ export default function ActionItemsCard(
       }
       // One-shot pop on the moment of completion (the rewarding beat).
       poppingId.value = itemId;
-      setTimeout(() => {
+      if (poppingTimerRef.current !== undefined) {
+        clearTimeout(poppingTimerRef.current);
+      }
+      poppingTimerRef.current = setTimeout(() => {
+        poppingTimerRef.current = undefined;
         if (poppingId.value === itemId) poppingId.value = null;
-      }, 240);
+      }, 240) as unknown as number;
       // Hold the checked row in place while the pop + strikethrough play,
       // then tuck it into the done drawer (the tuckedCount effect bumps the
       // drawer toggle when it lands). Per-item timers: concurrent checkoffs
@@ -835,10 +844,10 @@ export default function ActionItemsCard(
                           onPointerDown={(e) =>
                             canDrag && onRowPointerDown(e, item.id)}
                           onClick={() => selectedItemIndex.value = index}
-                          class={`action-item-card relative transition-all${
+                          class={`action-item-card relative${
                             item.status === "completed" ? " is-completed" : ""
                           }${isSelected ? " is-selected" : ""}${
-                            isDragging ? " is-dragging" : ""
+                            isDragging ? " is-lifting is-dragging" : ""
                           }${isSettling ? " is-settling" : ""}${
                             doneIndex >= 0 ? " done-enter" : ""
                           }`}

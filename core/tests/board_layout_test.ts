@@ -14,7 +14,10 @@ import {
   mergeVisibleOrder,
   NEXT_SIZE,
   planCells,
+  reorderIds,
+  resolveGridDropTarget,
   resolveVisibleBoardIds,
+  sortIdsByCssOrder,
 } from "../../utils/boardLayout.ts";
 
 const MODULE_SIZES: Record<string, BoardSize> = {
@@ -247,6 +250,107 @@ Deno.test("colSpanClassForCell: adapts 1-card, 2-card, and 3-card runs cleanly",
   assertEquals(
     colSpanClassForCell(twoAndThree, 3),
     "min-w-0 md:col-span-2 lg:col-span-2",
+  );
+  // Trailing card in a uniform-height odd run fills tablet's 2nd row cleanly
+  // (md:col-span-4) while keeping desktop's 3-column rhythm (lg:col-span-2).
+  assertEquals(
+    colSpanClassForCell(twoAndThree, 5),
+    "min-w-0 md:col-span-4 lg:col-span-2",
+  );
+});
+
+Deno.test("colSpanClassForCell: mixed-size odd run stays half-width on tablet for dense masonry", () => {
+  const mixedSizes: Record<string, BoardSize> = {
+    transcript: "tall",
+    summary: "small",
+    actions: "medium",
+  };
+  const cells = planCells(
+    ["transcript", "summary", "actions", "canvas"],
+    (id) => (id === "canvas" ? undefined : mixedSizes[id]),
+  );
+  assertEquals(
+    colSpanClassForCell(cells, 2),
+    "min-w-0 md:col-span-2 lg:col-span-2",
+  );
+});
+
+Deno.test("reorderIds: symmetric forward/backward moves and clamping", () => {
+  assertEquals(reorderIds(["a", "b", "c"], "a", 1), ["b", "a", "c"]);
+  assertEquals(reorderIds(["a", "b", "c"], "c", 1), ["a", "c", "b"]);
+  assertEquals(reorderIds(["a", "b"], "a", 1), ["b", "a"]);
+  assertEquals(reorderIds(["a", "b", "c"], "a", 0), null);
+  assertEquals(reorderIds(["a", "b", "c"], "missing", 1), null);
+  assertEquals(reorderIds(["a", "b", "c"], "a", 99), ["b", "c", "a"]);
+});
+
+Deno.test("resolveGridDropTarget: forward adjacent, backward adjacent, 2-card, and bounds", () => {
+  const three = ["transcript", "summary", "actions"];
+  const boxesExcludingFirst = [
+    { id: "summary", left: 400, right: 780, top: 100, bottom: 460 },
+    { id: "actions", left: 800, right: 1180, top: 100, bottom: 460 },
+  ];
+  // Dragging index 0 onto index 1 resolves to full index 1 (NOT 0!)
+  assertEquals(
+    resolveGridDropTarget(three, "transcript", boxesExcludingFirst, 550, 250),
+    { targetIndex: 1, targetId: "summary" },
+  );
+  // Dragging index 0 onto index 2 resolves to full index 2
+  assertEquals(
+    resolveGridDropTarget(three, "transcript", boxesExcludingFirst, 950, 250),
+    { targetIndex: 2, targetId: "actions" },
+  );
+  // 2-card board: dragging card 0 onto card 1 swaps immediately
+  assertEquals(
+    resolveGridDropTarget(
+      ["transcript", "summary"],
+      "transcript",
+      [{ id: "summary", left: 400, right: 780, top: 100, bottom: 460 }],
+      550,
+      250,
+    ),
+    { targetIndex: 1, targetId: "summary" },
+  );
+  // Backward swap: dragging index 2 onto index 1 resolves to 1
+  assertEquals(
+    resolveGridDropTarget(
+      three,
+      "actions",
+      [
+        { id: "transcript", left: 0, right: 380, top: 100, bottom: 460 },
+        { id: "summary", left: 400, right: 780, top: 100, bottom: 460 },
+      ],
+      550,
+      250,
+    ),
+    { targetIndex: 1, targetId: "summary" },
+  );
+  // Above all cards -> index 0; below all cards -> last index; gap -> null
+  assertEquals(
+    resolveGridDropTarget(three, "actions", boxesExcludingFirst, 550, 40),
+    { targetIndex: 0, targetId: null },
+  );
+  assertEquals(
+    resolveGridDropTarget(three, "transcript", boxesExcludingFirst, 550, 600),
+    { targetIndex: 2, targetId: null },
+  );
+  assertEquals(
+    resolveGridDropTarget(three, "transcript", boxesExcludingFirst, 790, 250),
+    null,
+  );
+});
+
+Deno.test("sortIdsByCssOrder: resolves mobile Actions-first CSS order stably", () => {
+  assertEquals(
+    sortIdsByCssOrder([
+      { id: "transcript", cssOrder: 3 },
+      { id: "summary", cssOrder: 2 },
+      { id: "actions", cssOrder: 1 },
+      { id: "canvas", cssOrder: 4 },
+      { id: "notes", cssOrder: 6 },
+      { id: "ask", cssOrder: 6 },
+    ]),
+    ["actions", "summary", "transcript", "canvas", "notes", "ask"],
   );
 });
 

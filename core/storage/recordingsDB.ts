@@ -145,6 +145,21 @@ async function deleteRecord(db: IDBDatabase, id: string): Promise<void> {
   await requestToPromise(tx.objectStore(STORE).delete(id));
 }
 
+export const RECORDINGS_CHANGED_EVENT = "promapper:recordings-changed";
+
+function notifyRecordingsChanged(conversationId?: string): void {
+  if (typeof globalThis.dispatchEvent !== "function") return;
+  try {
+    globalThis.dispatchEvent(
+      new CustomEvent(RECORDINGS_CHANGED_EVENT, {
+        detail: { conversationId },
+      }),
+    );
+  } catch {
+    // Non-browser environment — ignore.
+  }
+}
+
 /** Persist a take, then enforce the caps (never evicting the take just saved). */
 export async function saveRecording(rec: StoredRecording): Promise<boolean> {
   if (!idbAvailable()) return false;
@@ -163,6 +178,7 @@ export async function saveRecording(rec: StoredRecording): Promise<boolean> {
     for (const id of drop) {
       await deleteRecord(db, id);
     }
+    notifyRecordingsChanged(rec.conversationId);
     return true;
   } catch (err) {
     console.warn("recordingsDB: save failed", err);
@@ -217,6 +233,7 @@ export async function updateRecording(
     );
     if (!existing) return false;
     await requestToPromise(store.put({ ...existing, ...patch }));
+    notifyRecordingsChanged(existing.conversationId);
     return true;
   } catch (err) {
     console.warn("recordingsDB: update failed", err);
@@ -229,6 +246,7 @@ export async function deleteRecording(id: string): Promise<boolean> {
   try {
     const db = await openDB();
     await deleteRecord(db, id);
+    notifyRecordingsChanged();
     return true;
   } catch (err) {
     console.warn("recordingsDB: delete failed", err);

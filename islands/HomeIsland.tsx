@@ -270,32 +270,10 @@ export default function HomeIsland({ lang }: HomeIslandProps = {}) {
 
   // Hero heading entrance is CSS-only (.mapper-hero-line / mapperLineIn in
   // styles.css) — full text is server-rendered immediately, no JS retype.
-
-  // ✨ anime.js — spring card entrance when conversation data appears
-  useEffect(() => {
-    if (!IS_BROWSER || !conversationData.value) return;
-    const timer = setTimeout(() => {
-      import("animejs").then(({ default: anime }) => {
-        anime({
-          // Dashboard CARDS only — a bare ".grid > *" also matched the inner
-          // row grids (action-item rows etc.) and left stale inline
-          // opacity/transform on their children, breaking hover-reveals.
-          targets: ".dashboard-skeleton-grid > *, .dashboard-grid > *",
-          translateY: [24, 0],
-          opacity: [0, 1],
-          scale: [0.96, 1],
-          delay: anime.stagger(60, { start: 100 }),
-          duration: 500,
-          easing: "easeOutElastic(1, .6)",
-        });
-      }).catch(() => {/* entrance animation is optional */});
-    }, 50);
-    return () => clearTimeout(timer);
-    // PRESENCE, not identity: keyed on the object, this replayed the whole
-    // entrance (every card from opacity 0) on EVERY store write — ticking one
-    // action item blinked the entire dashboard (Pablo's 2026-08-13 dogfood
-    // find). The entrance belongs to the none→some transition only.
-  }, [Boolean(conversationData.value)]);
+  // Dashboard card entrance is also CSS-only (.dashboard-grid.is-entering in
+  // DashboardIsland.tsx + styles.css) — zero FOUC, honors prefers-reduced-motion,
+  // and leaves no permanent inline transform on .board-cell (which broke WebKit
+  // 3D FlipCards on iPad/iPhone).
 
   // ═══════════════════════════════════════════════════════════════
   // LIVE MODE — activates on the current dashboard

@@ -1,48 +1,55 @@
 /**
- * useGridSortable — pointer drag-to-rearrange for the dashboard grid.
+ * useGridSortable — pointer drag-to-rearrange for the modular dashboard grid.
  *
- * The 2-D sibling of usePointerSortable (the ziplist-feel list hook): same
- * data-driven architecture — the component renders cards in `previewOrder`,
- * Preact always owns the DOM, FLIP animates the real re-renders — extended
- * for a dense CSS grid where cards move on both axes and every reorder
- * re-packs the whole board (grid-auto-flow: dense is the masonry engine).
+ * The 2-D sibling of usePointerSortable: data-driven architecture where the
+ * component renders cards in `previewOrder`, Preact owns the DOM, and FLIP
+ * animates real re-renders across a dense CSS grid (`grid-auto-flow: dense`).
  *
- * The draggable unit is the CARD — including cards living inside a stacked
- * pillar. Lifting a card renders it solo (planCells soloMembers), which can
- * REMOUNT it out of its pillar; beginDrag re-acquires the fresh element one
- * frame later and keeps it glued under the pointer with a base offset.
- * Bystander cards regrouping mid-drag (a pillar splitting open as you hover
- * into it) also remount — FLIP measures by id, not element, so everything
- * still glides.
- *
- *   - mouse/pen: grab a card by its header (or the grip) and drag right away
- *   - touch:     drag by the grip — a dedicated handle, so no long-press and
- *                no fight with page scroll (the grip is touch-action: none)
- *   - a short cooldown between reorders keeps the dense re-pack from
- *     chain-reacting under a stationary pointer
- *   - drop AND cancel both glide every card home; a real drop adds the
- *     spring, hapticSnap + soundSettle, and persists through onReorder
- *   - the grip is a real button: arrow keys nudge the card through the order
- *   - Escape aborts; pointercancel reverts (the browser stole the gesture)
+ * Key invariants:
+ *   - mouse/pen: grab a card by its header or grip and drag immediately
+ *   - touch:     drag by the top grip handle (`touch-action: none` + non-passive
+ *                `touchmove` lock during active drag so iOS/iPadOS Safari never
+ *                hijacks the gesture into a rubber-band scroll)
+ *   - scroll-space + proportional-width anchoring: lifted cards stay glued under
+ *     the pointer through auto-scroll, manual wheel scroll, dense repacking, and
+ *     full-width <-> column-width span transitions
+ *   - cached sibling rects + rAF-coalesced pointer writes: zero forced reflow
+ *     thrashing at 120-240Hz
+ *   - directional target resolution + anti-oscillation hysteresis: forward and
+ *     backward adjacent swaps work symmetrically without uneven-height ping-pong
+ *   - mobile visual-order seeding: uncustomized CSS `order-*` cards drag and
+ *     nudge in true on-screen order without exploding on first drop
+ *   - strict cleanup: tracked timers/rAFs and `transitionend` style resets leave
+ *     zero leftover inline `transition`/`transform`/`will-change` styles
  */
 
 import { batch, useSignal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
+import {
+  type GridHitBox,
+  reorderIds,
+  resolveGridDropTarget,
+  sortIdsByCssOrder,
+} from "./boardLayout.ts";
 import { hapticSnap, hapticTap } from "./haptics.ts";
 import { soundSettle } from "./sound.ts";
 
-const EDGE_ZONE_PX = 72;
-const EDGE_SPEED_PX = 14;
-const SETTLE_MS = 400;
-/** Dense re-packing moves cards under a stationary pointer; without a beat
- * between reorders the board can churn. One beat = one settled read. */
+const EDGE_ZONE_PX = 68;
+const EDGE_MIN_SPEED_PX = 4;
+const EDGE_MAX_SPEED_PX = 18;
+const SETTLE_MS = 380;
+const FLIP_MS = 280;
+const DROP_MS = 350;
+/** Minimum beat between consecutive reorders so dense repacking settles cleanly. */
 const REORDER_COOLDOWN_MS = 120;
+/** Pointer travel required before re-swapping with the card we JUST swapped with. */
+const SWAP_HYSTERESIS_PX = 18;
 const LIFT_TRANSFORM = "scale(1.02) rotate(0.4deg)";
-const FLIP_EASE = "transform 280ms cubic-bezier(0.16, 1, 0.3, 1)";
-const DROP_EASE = "transform 350ms cubic-bezier(0.34, 1.56, 0.64, 1)";
+const FLIP_EASE = `transform ${FLIP_MS}ms cubic-bezier(0.16, 1, 0.3, 1)`;
+const DROP_EASE = `transform ${DROP_MS}ms cubic-bezier(0.34, 1.56, 0.64, 1)`;
 
 interface GridSortableOptions {
-  /** Stable card ids in current visual order (the reorderable set). */
+  /** Stable card ids in current DOM order (the reorderable set). */
   cellIds: () => string[];
   /** Called with the new card-id order once a drag/nudge commits. */
   onReorder: (ids: string[]) => void;
@@ -50,13 +57,91 @@ interface GridSortableOptions {
    * only; the hook folds the change into the drop glide. */
   onTap?: (id: string) => void;
   cellSelector?: string;
-  /** The grid that owns every card, at any nesting depth. */
+  /** The grid that owns every card. */
   containerSelector?: string;
 }
 
 interface Point {
   left: number;
   top: number;
+}
+
+interface DragSession {
+  id: string;
+  pointerId: number;
+  pointerType: string;
+  startX: number;
+  startY: number;
+  clientX: number;
+  clientY: number;
+  startedAt: number;
+  source: "grip" | "cell";
+  cellEl: HTMLElement;
+  container: HTMLElement;
+  scroller: HTMLElement | null; // null = page scrolls via scrollingElement
+  initialOrder: string[];
+  // Grab anchor inside the lifted card (px and horizontal ratio for width swaps).
+  grabOffsetX: number;
+  grabOffsetY: number;
+  grabRatioX: number;
+  grabWidth: number;
+  // Untransformed layout position of the lifted card in scroller-content space.
+  homeDocLeft: number;
+  homeDocTop: number;
+  homeWidth: number;
+  homeHeight: number;
+  currentIndex: number;
+  lastReorderAt: number;
+  lastSwappedWithId: string | null;
+  lastSwapX: number;
+  lastSwapY: number;
+  // Cached bounding boxes of non-dragged siblings (invalidated on reorder/scroll/resize).
+  otherBoxes: GridHitBox[];
+  boxesDirty: boolean;
+  moveRAF: number | null;
+  reacquireRAF: number | null;
+  autoScrollRAF: number | null;
+  autoScrollLastTs: number;
+  autoScrollSpeed: number; // signed px per 60fps frame; 0 = idle
+}
+
+function getScrollTop(scroller: HTMLElement | null): number {
+  if (scroller) return scroller.scrollTop;
+  return globalThis.scrollY ?? document.documentElement.scrollTop ?? 0;
+}
+
+function getScrollLeft(scroller: HTMLElement | null): number {
+  if (scroller) return scroller.scrollLeft;
+  return globalThis.scrollX ?? document.documentElement.scrollLeft ?? 0;
+}
+
+function scrollByY(scroller: HTMLElement | null, delta: number): boolean {
+  const el = scroller ?? document.scrollingElement;
+  if (!el || delta === 0) return false;
+  const prev = el.scrollTop;
+  el.scrollTop = prev + delta;
+  return el.scrollTop !== prev;
+}
+
+function viewportScrollBounds(
+  scroller: HTMLElement | null,
+): { top: number; bottom: number } {
+  if (scroller) {
+    const r = scroller.getBoundingClientRect();
+    return { top: r.top, bottom: r.bottom };
+  }
+  const header = document.querySelector<HTMLElement>(".app-header-glass");
+  const footer = document.querySelector<HTMLElement>(".app-footer");
+  const topInset = header
+    ? Math.max(0, Math.min(96, header.getBoundingClientRect().bottom))
+    : 56;
+  const bottomInset = footer
+    ? Math.max(0, Math.min(96, footer.getBoundingClientRect().height))
+    : 48;
+  return {
+    top: topInset,
+    bottom: Math.max(topInset + 80, globalThis.innerHeight - bottomInset),
+  };
 }
 
 export function useGridSortable(options: GridSortableOptions) {
@@ -73,47 +158,53 @@ export function useGridSortable(options: GridSortableOptions) {
   // While dragging, the card order the component should render in.
   const previewOrder = useSignal<string[] | null>(null);
 
-  const session = useRef<
-    {
-      id: string;
-      pointerId: number;
-      startX: number;
-      startY: number;
-      startedAt: number;
-      source: "grip" | "cell";
-      cellEl: HTMLElement;
-      container: HTMLElement;
-      scroller: HTMLElement | null; // null = the page itself scrolls
-      // Where the card sat (layout position, untransformed) when grabbed.
-      // Every re-base solves against this anchor: home + base = grab, so the
-      // pointer delta always rides on the same origin no matter how many
-      // times the dense grid re-slots the lifted card.
-      grabLeft: number;
-      grabTop: number;
-      // Offset between the card's CURRENT home slot and the grab anchor.
-      // Re-measured after every reorder — the dense re-pack gives the lifted
-      // card a new home, and a stale base made it teleport sideways by
-      // (newHome - oldHome) under a still pointer.
-      baseDx: number;
-      baseDy: number;
-      lastDx: number;
-      lastDy: number;
-      lastReorderAt: number;
-      currentIndex: number;
-      autoScrollRAF: number | null;
-      autoScrollDir: number;
-    } | null
-  >(null);
-
-  // The teardown that pairs with the listeners a drag ACTUALLY registered.
-  // Handlers are recreated every render, so the unmount effect's captured
-  // teardown() (render 1's) removes nothing once the component has
-  // re-rendered — this ref always holds the matching closure.
+  const session = useRef<DragSession | null>(null);
   const activeTeardown = useRef<(() => void) | null>(null);
+  const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const settleEl = useRef<HTMLElement | null>(null);
+  const pendingRAFs = useRef<Set<number>>(new Set());
+  // Per-element active FLIP cleanup so overlapping FLIPs or unmount never leak
+  // timers, listeners, or permanent inline `transition` / `will-change` styles.
+  const flipCleanups = useRef<Map<HTMLElement, () => void>>(new Map());
 
   const reducedMotion = () =>
     typeof matchMedia !== "undefined" &&
     matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  function scheduleRAF(fn: () => void): number {
+    const id = requestAnimationFrame(() => {
+      pendingRAFs.current.delete(id);
+      fn();
+    });
+    pendingRAFs.current.add(id);
+    return id;
+  }
+
+  function cancelPendingSettle() {
+    if (settleTimer.current !== null) {
+      clearTimeout(settleTimer.current);
+      settleTimer.current = null;
+    }
+    if (settleEl.current) {
+      settleEl.current.style.zIndex = "";
+      settleEl.current.style.transition = "";
+      settleEl.current.style.willChange = "";
+      settleEl.current = null;
+    }
+    settlingId.value = null;
+  }
+
+  function clearFlipCleanup(el: HTMLElement) {
+    const fn = flipCleanups.current.get(el);
+    if (fn) fn();
+  }
+
+  function clearAllFlipCleanups() {
+    for (const fn of Array.from(flipCleanups.current.values())) {
+      fn();
+    }
+    flipCleanups.current.clear();
+  }
 
   function cardQuery(id: string): string {
     return `[data-cell-id="${CSS.escape(id)}"]`;
@@ -125,6 +216,19 @@ export function useGridSortable(options: GridSortableOptions) {
     ).filter((el) => el.dataset.cellId);
   }
 
+  /** Current visual cell id order: respects mobile uncustomized CSS `order-*`
+   * classes when present so drags & keyboard nudges match what's on screen. */
+  function visualCellIds(container: HTMLElement): string[] {
+    const els = cells(container);
+    if (els.length === 0) return cellIds();
+    const entries = els.map((el) => ({
+      id: el.dataset.cellId!,
+      cssOrder: Number.parseInt(getComputedStyle(el).order, 10) || 0,
+    }));
+    const hasCustomCssOrder = entries.some((e) => e.cssOrder !== 0);
+    return hasCustomCssOrder ? sortIdsByCssOrder(entries) : cellIds();
+  }
+
   function captureRects(container: HTMLElement): Map<string, Point> {
     const rects = new Map<string, Point>();
     for (const el of cells(container)) {
@@ -134,15 +238,17 @@ export function useGridSortable(options: GridSortableOptions) {
     return rects;
   }
 
-  /** FLIP: from the just-captured `before` positions to wherever the cards
-   * are now — both axes, measured by id so remounted cards still glide. */
+  /** Batched FLIP: read all deltas, write all inverted transforms, flush once,
+   * then play the transition and clean up inline styles on `transitionend`. */
   function flip(
     container: HTMLElement,
     before: Map<string, Point>,
     skipId: string | null,
     ease: string,
+    durationMs: number,
   ) {
     if (reducedMotion()) return;
+    const moves: Array<{ el: HTMLElement; dx: number; dy: number }> = [];
     for (const el of cells(container)) {
       const id = el.dataset.cellId!;
       if (id === skipId) continue;
@@ -151,13 +257,46 @@ export function useGridSortable(options: GridSortableOptions) {
       const rect = el.getBoundingClientRect();
       const dx = prev.left - rect.left;
       const dy = prev.top - rect.top;
-      if (!dx && !dy) continue;
+      if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) continue;
+      moves.push({ el, dx, dy });
+    }
+    if (moves.length === 0) return;
+
+    // 1. Invert
+    for (const { el, dx, dy } of moves) {
+      clearFlipCleanup(el);
       el.style.transition = "none";
-      el.style.transform = `translate(${dx}px, ${dy}px)`;
-      requestAnimationFrame(() => {
-        el.style.transition = ease;
-        el.style.transform = "";
-      });
+      el.style.willChange = "transform";
+      el.style.transform = `translate3d(${dx}px, ${dy}px, 0)`;
+    }
+
+    // 2. Single forced style flush so WebKit & Chromium commit the inverted frame
+    void container.offsetHeight;
+
+    // 3. Play + clean up inline transition/will-change once settled
+    for (const { el } of moves) {
+      el.style.transition = ease;
+      el.style.transform = "";
+
+      let done = false;
+      const cleanup = () => {
+        if (done) return;
+        done = true;
+        clearTimeout(fallbackTimer);
+        el.removeEventListener("transitionend", onEnd);
+        flipCleanups.current.delete(el);
+        // Never strip styles from a card that became actively dragged mid-FLIP.
+        if (session.current?.cellEl !== el) {
+          el.style.transition = "";
+          el.style.willChange = "";
+        }
+      };
+      const onEnd = (e: TransitionEvent) => {
+        if (e.target === el && e.propertyName === "transform") cleanup();
+      };
+      const fallbackTimer = setTimeout(cleanup, durationMs + 80);
+      el.addEventListener("transitionend", onEnd);
+      flipCleanups.current.set(el, cleanup);
     }
   }
 
@@ -167,7 +306,7 @@ export function useGridSortable(options: GridSortableOptions) {
       const oy = getComputedStyle(node).overflowY;
       if (
         (oy === "auto" || oy === "scroll") &&
-        node.scrollHeight > node.clientHeight
+        node.scrollHeight > node.clientHeight + 1
       ) {
         return node;
       }
@@ -176,21 +315,114 @@ export function useGridSortable(options: GridSortableOptions) {
     return null;
   }
 
-  function applyLift(el: HTMLElement, dx: number, dy: number) {
-    el.style.transition = "none";
-    el.style.transform = `translate(${dx}px, ${dy}px) ${LIFT_TRANSFORM}`;
+  function refreshOtherBoxes(s: DragSession) {
+    const boxes: GridHitBox[] = [];
+    for (const el of cells(s.container)) {
+      const cid = el.dataset.cellId!;
+      if (cid === s.id) continue;
+      const r = el.getBoundingClientRect();
+      boxes.push({
+        id: cid,
+        left: r.left,
+        right: r.right,
+        top: r.top,
+        bottom: r.bottom,
+      });
+    }
+    s.otherBoxes = boxes;
+    s.boxesDirty = false;
   }
 
-  /** Solve the base offset against the grab anchor from the lifted card's
-   * CURRENT home slot: home + base = grab, so the pointer delta always rides
-   * the same origin. Clears the transform to read pure layout — safe inside
-   * rAF (before paint), nothing flashes. */
-  function rebase(s: NonNullable<typeof session.current>) {
+  function applyLift(s: DragSession) {
+    const anchorX = Math.abs(s.homeWidth - s.grabWidth) > 16
+      ? Math.min(
+        Math.max(s.grabRatioX * s.homeWidth, 24),
+        Math.max(24, s.homeWidth - 24),
+      )
+      : s.grabOffsetX;
+    const anchorY = Math.min(
+      Math.max(s.grabOffsetY, 12),
+      Math.max(12, s.homeHeight - 16),
+    );
+    const curHomeLeft = s.homeDocLeft - getScrollLeft(s.scroller);
+    const curHomeTop = s.homeDocTop - getScrollTop(s.scroller);
+    const tx = (s.clientX - anchorX) - curHomeLeft;
+    const ty = (s.clientY - anchorY) - curHomeTop;
+    const liftSuffix = reducedMotion() ? "" : ` ${LIFT_TRANSFORM}`;
+    s.cellEl.style.transition = "none";
+    s.cellEl.style.transform = `translate3d(${tx}px, ${ty}px, 0)${liftSuffix}`;
+  }
+
+  /** Read the lifted card's untransformed home slot in scroller-content space.
+   * Safe inside rAF (before paint) — clears transform, reads once, then caller
+   * immediately re-applies `applyLift`. */
+  function rebase(s: DragSession) {
     s.cellEl.style.transition = "none";
     s.cellEl.style.transform = "";
     const home = s.cellEl.getBoundingClientRect();
-    s.baseDx = s.grabLeft - home.left;
-    s.baseDy = s.grabTop - home.top;
+    s.homeDocLeft = home.left + getScrollLeft(s.scroller);
+    s.homeDocTop = home.top + getScrollTop(s.scroller);
+    s.homeWidth = home.width;
+    s.homeHeight = home.height;
+  }
+
+  function checkReorder(s: DragSession) {
+    const now = performance.now();
+    if (now - s.lastReorderAt < REORDER_COOLDOWN_MS) return;
+    if (s.boxesDirty) refreshOtherBoxes(s);
+
+    const current = previewOrder.value ?? s.initialOrder;
+    const hit = resolveGridDropTarget(
+      current,
+      s.id,
+      s.otherBoxes,
+      s.clientX,
+      s.clientY,
+    );
+    if (!hit || hit.targetIndex === s.currentIndex) return;
+
+    // Anti-oscillation hysteresis: after dense re-packing swaps an uneven card
+    // into place, don't bounce right back with the same target until the
+    // pointer travels deliberately (or enters a different card).
+    if (hit.targetId && hit.targetId === s.lastSwappedWithId) {
+      const movedDist = Math.hypot(
+        s.clientX - s.lastSwapX,
+        s.clientY - s.lastSwapY,
+      );
+      if (movedDist < SWAP_HYSTERESIS_PX) return;
+    }
+
+    const next = reorderIds(current, s.id, hit.targetIndex);
+    if (!next) return;
+
+    const before = captureRects(s.container);
+    previewOrder.value = next;
+    s.currentIndex = hit.targetIndex;
+    s.lastReorderAt = now;
+    s.lastSwappedWithId = hit.targetId;
+    s.lastSwapX = s.clientX;
+    s.lastSwapY = s.clientY;
+    s.boxesDirty = true;
+    hapticTap();
+
+    if (s.reacquireRAF !== null) cancelAnimationFrame(s.reacquireRAF);
+    s.reacquireRAF = scheduleRAF(() => {
+      const sess = session.current;
+      if (!sess || sess.id !== s.id) return;
+      sess.reacquireRAF = null;
+      const fresh = sess.container.querySelector<HTMLElement>(
+        cardQuery(sess.id),
+      );
+      if (fresh && fresh !== sess.cellEl) {
+        sess.cellEl = fresh;
+        sess.cellEl.style.zIndex = "30";
+        sess.cellEl.style.willChange = "transform";
+      }
+      rebase(sess);
+      refreshOtherBoxes(sess);
+      flip(sess.container, before, sess.id, FLIP_EASE, FLIP_MS);
+      applyLift(sess);
+    });
   }
 
   function beginDrag(
@@ -202,60 +434,136 @@ export function useGridSortable(options: GridSortableOptions) {
     if (session.current) return;
     const container = cellEl.closest<HTMLElement>(containerSelector);
     if (!container) return;
-    const ids = cellIds();
+
+    // Cancel any settling timer from a prior drop so it can never clobber this drag.
+    cancelPendingSettle();
+    clearFlipCleanup(cellEl);
+
+    const ids = visualCellIds(container);
     const fromIndex = ids.indexOf(id);
     if (fromIndex < 0) return;
 
+    const scroller = nearestScroller(cellEl);
     const grabRect = cellEl.getBoundingClientRect();
+    const grabOffsetX = event.clientX - grabRect.left;
+    const grabOffsetY = event.clientY - grabRect.top;
+    const grabRatioX = Math.max(
+      0.05,
+      Math.min(0.95, grabOffsetX / Math.max(1, grabRect.width)),
+    );
     const before = captureRects(container);
 
-    session.current = {
+    const s: DragSession = {
       id,
       pointerId: event.pointerId,
+      pointerType: event.pointerType,
       startX: event.clientX,
       startY: event.clientY,
+      clientX: event.clientX,
+      clientY: event.clientY,
       startedAt: Date.now(),
       source,
       cellEl,
       container,
-      scroller: nearestScroller(cellEl),
-      grabLeft: grabRect.left,
-      grabTop: grabRect.top,
-      baseDx: 0,
-      baseDy: 0,
-      lastDx: 0,
-      lastDy: 0,
-      lastReorderAt: 0,
+      scroller,
+      initialOrder: [...ids],
+      grabOffsetX,
+      grabOffsetY,
+      grabRatioX,
+      grabWidth: grabRect.width,
+      homeDocLeft: grabRect.left + getScrollLeft(scroller),
+      homeDocTop: grabRect.top + getScrollTop(scroller),
+      homeWidth: grabRect.width,
+      homeHeight: grabRect.height,
       currentIndex: fromIndex,
+      lastReorderAt: 0,
+      lastSwappedWithId: null,
+      lastSwapX: event.clientX,
+      lastSwapY: event.clientY,
+      otherBoxes: [],
+      boxesDirty: true,
+      moveRAF: null,
+      reacquireRAF: null,
       autoScrollRAF: null,
-      autoScrollDir: 0,
+      autoScrollLastTs: 0,
+      autoScrollSpeed: 0,
     };
+    session.current = s;
 
-    // This render can remount the grabbed card out of its pillar (soloed)
-    // and shift its old pillar-mate — re-acquire and FLIP one frame later.
+    document.documentElement.classList.add("is-board-dragging");
+    cellEl.style.zIndex = "30";
+    cellEl.style.willChange = "transform";
+
     batch(() => {
       previewOrder.value = [...ids];
       draggingId.value = id;
     });
     hapticTap();
 
-    requestAnimationFrame(() => {
-      const s = session.current;
-      if (!s || s.id !== id) return;
-      const fresh = s.container.querySelector<HTMLElement>(cardQuery(id));
-      if (fresh) s.cellEl = fresh;
-      rebase(s);
-      s.cellEl.style.zIndex = "30";
-      applyLift(s.cellEl, s.baseDx + s.lastDx, s.baseDy + s.lastDy);
-      flip(s.container, before, id, FLIP_EASE);
+    s.reacquireRAF = scheduleRAF(() => {
+      const sess = session.current;
+      if (!sess || sess.id !== id) return;
+      sess.reacquireRAF = null;
+      const fresh = sess.container.querySelector<HTMLElement>(cardQuery(id));
+      if (fresh) sess.cellEl = fresh;
+      sess.cellEl.style.zIndex = "30";
+      sess.cellEl.style.willChange = "transform";
+      rebase(sess);
+      refreshOtherBoxes(sess);
+      applyLift(sess);
+      flip(sess.container, before, id, FLIP_EASE, FLIP_MS);
     });
+
+    const scrollTarget: EventTarget = scroller ?? globalThis;
+    const onTouchMoveLock = (e: TouchEvent) => {
+      if (session.current && e.cancelable) e.preventDefault();
+    };
+    const onScrollSync = () => {
+      const sess = session.current;
+      if (!sess) return;
+      sess.boxesDirty = true;
+      applyLift(sess);
+    };
+    const onResizeSync = () => {
+      const sess = session.current;
+      if (!sess) return;
+      sess.boxesDirty = true;
+      rebase(sess);
+      applyLift(sess);
+    };
+    const onVisibility = () => {
+      if (document.hidden && session.current) {
+        onUp({
+          pointerId: session.current.pointerId,
+          type: "pointercancel",
+        } as PointerEvent);
+      }
+    };
 
     globalThis.addEventListener("pointermove", onMove, { passive: false });
     globalThis.addEventListener("pointerup", onUp);
     globalThis.addEventListener("pointercancel", onUp);
+    globalThis.addEventListener("touchmove", onTouchMoveLock, {
+      passive: false,
+    });
     globalThis.addEventListener("keydown", onDragKeyDown);
     globalThis.addEventListener("blur", onBlur);
-    activeTeardown.current = teardown;
+    globalThis.addEventListener("resize", onResizeSync, { passive: true });
+    scrollTarget.addEventListener("scroll", onScrollSync, { passive: true });
+    document.addEventListener("visibilitychange", onVisibility);
+
+    activeTeardown.current = () => {
+      globalThis.removeEventListener("pointermove", onMove);
+      globalThis.removeEventListener("pointerup", onUp);
+      globalThis.removeEventListener("pointercancel", onUp);
+      globalThis.removeEventListener("touchmove", onTouchMoveLock);
+      globalThis.removeEventListener("keydown", onDragKeyDown);
+      globalThis.removeEventListener("blur", onBlur);
+      globalThis.removeEventListener("resize", onResizeSync);
+      scrollTarget.removeEventListener("scroll", onScrollSync);
+      document.removeEventListener("visibilitychange", onVisibility);
+      document.documentElement.classList.remove("is-board-dragging");
+    };
   }
 
   function onBlur() {
@@ -264,8 +572,6 @@ export function useGridSortable(options: GridSortableOptions) {
     onUp({ pointerId: s.pointerId, type: "pointercancel" } as PointerEvent);
   }
 
-  // Escape aborts the drag — routed through the pointercancel path so the
-  // reorder reverts instead of committing.
   function onDragKeyDown(event: KeyboardEvent) {
     const s = session.current;
     if (!s || event.key !== "Escape") return;
@@ -276,130 +582,101 @@ export function useGridSortable(options: GridSortableOptions) {
   function onMove(event: PointerEvent) {
     const s = session.current;
     if (!s || event.pointerId !== s.pointerId) return;
-    event.preventDefault();
+    if (event.cancelable) event.preventDefault();
 
-    // The lifted card follows the pointer (its data position stays put).
-    s.lastDx = event.clientX - s.startX;
-    s.lastDy = event.clientY - s.startY;
-    applyLift(s.cellEl, s.baseDx + s.lastDx, s.baseDy + s.lastDy);
+    s.clientX = event.clientX;
+    s.clientY = event.clientY;
 
-    const now = Date.now();
-    if (now - s.lastReorderAt >= REORDER_COOLDOWN_MS) {
-      // Target slot: the card under the pointer takes the hit — including a
-      // card inside a pillar, which is how you drop INTO one. Past the
-      // bottom of everything means "the end of the board".
-      const others = cells(s.container).filter(
-        (el) => el.dataset.cellId !== s.id,
-      );
-      let target = -1;
-      let pastAll = others.length > 0;
-      for (let i = 0; i < others.length; i++) {
-        const r = others[i].getBoundingClientRect();
-        if (event.clientY < r.bottom) pastAll = false;
-        if (
-          event.clientX >= r.left && event.clientX <= r.right &&
-          event.clientY >= r.top && event.clientY <= r.bottom
-        ) {
-          target = i;
-          break;
-        }
-      }
-      if (target < 0 && pastAll) target = others.length;
-
-      if (target >= 0 && target !== s.currentIndex) {
-        const before = captureRects(s.container);
-        const current = previewOrder.value ?? cellIds();
-        const without = current.filter((cid) => cid !== s.id);
-        without.splice(target, 0, s.id);
-        previewOrder.value = without; // Preact re-renders in the new order
-        s.currentIndex = target;
-        s.lastReorderAt = now;
-        hapticTap();
-        // FLIP after the re-render paints; the grabbed card can remount
-        // when regrouping touches it, so re-acquire before re-gluing.
-        requestAnimationFrame(() => {
-          const sess = session.current;
-          if (!sess) return;
-          const fresh = sess.container.querySelector<HTMLElement>(
-            cardQuery(sess.id),
-          );
-          if (fresh && fresh !== sess.cellEl) {
-            sess.cellEl = fresh;
-            sess.cellEl.style.zIndex = "30";
-          }
-          // The re-pack just gave the lifted card a NEW home slot — re-solve
-          // the base against the grab anchor or the card teleports sideways
-          // by (newHome - oldHome) while the pointer stands still.
-          rebase(sess);
-          flip(sess.container, before, sess.id, FLIP_EASE);
-          applyLift(
-            sess.cellEl,
-            sess.baseDx + sess.lastDx,
-            sess.baseDy + sess.lastDy,
-          );
-        });
-      }
+    // Coalesce high-frequency pointer events (120-240Hz) to 1 paint per frame.
+    if (s.moveRAF === null) {
+      s.moveRAF = scheduleRAF(() => {
+        const sess = session.current;
+        if (!sess) return;
+        sess.moveRAF = null;
+        // Strict Read -> Write order: refresh cached boxes BEFORE writing lift.
+        if (sess.boxesDirty) refreshOtherBoxes(sess);
+        applyLift(sess);
+        checkReorder(sess);
+        updateAutoScroll(sess.clientY);
+      });
     }
-
-    updateAutoScroll(event.clientY);
   }
 
   function updateAutoScroll(clientY: number) {
     const s = session.current;
     if (!s) return;
-    const bounds = s.scroller
-      ? s.scroller.getBoundingClientRect()
-      : { top: 0, bottom: globalThis.innerHeight };
-    let dir = 0;
-    if (clientY < bounds.top + EDGE_ZONE_PX) dir = -1;
-    else if (clientY > bounds.bottom - EDGE_ZONE_PX) dir = 1;
+    const bounds = viewportScrollBounds(s.scroller);
+    let speed = 0;
 
-    s.autoScrollDir = dir;
-    if (dir !== 0 && s.autoScrollRAF == null) {
-      const step = () => {
+    if (clientY < bounds.top + EDGE_ZONE_PX) {
+      const t = Math.max(
+        0,
+        Math.min(1, (bounds.top + EDGE_ZONE_PX - clientY) / EDGE_ZONE_PX),
+      );
+      speed = -(EDGE_MIN_SPEED_PX +
+        (EDGE_MAX_SPEED_PX - EDGE_MIN_SPEED_PX) * t * t);
+    } else if (clientY > bounds.bottom - EDGE_ZONE_PX) {
+      const t = Math.max(
+        0,
+        Math.min(1, (clientY - (bounds.bottom - EDGE_ZONE_PX)) / EDGE_ZONE_PX),
+      );
+      speed = EDGE_MIN_SPEED_PX +
+        (EDGE_MAX_SPEED_PX - EDGE_MIN_SPEED_PX) * t * t;
+    }
+
+    s.autoScrollSpeed = speed;
+    if (speed !== 0 && s.autoScrollRAF === null) {
+      s.autoScrollLastTs = performance.now();
+      const step = (ts: number) => {
         const sess = session.current;
-        if (!sess || sess.autoScrollDir === 0) {
+        if (!sess || sess.autoScrollSpeed === 0) {
           if (sess) sess.autoScrollRAF = null;
           return;
         }
-        const scroller = sess.scroller ?? document.scrollingElement;
-        if (scroller) scroller.scrollTop += sess.autoScrollDir * EDGE_SPEED_PX;
+        const dtFactor = Math.min(
+          2.2,
+          Math.max(0.25, (ts - sess.autoScrollLastTs) / 16.667),
+        );
+        sess.autoScrollLastTs = ts;
+        const scrolled = scrollByY(
+          sess.scroller,
+          sess.autoScrollSpeed * dtFactor,
+        );
+        if (scrolled) {
+          sess.boxesDirty = true;
+          applyLift(sess);
+          checkReorder(sess);
+        }
         sess.autoScrollRAF = requestAnimationFrame(step);
       };
       s.autoScrollRAF = requestAnimationFrame(step);
     }
   }
 
-  function teardown() {
-    globalThis.removeEventListener("pointermove", onMove);
-    globalThis.removeEventListener("pointerup", onUp);
-    globalThis.removeEventListener("pointercancel", onUp);
-    globalThis.removeEventListener("keydown", onDragKeyDown);
-    globalThis.removeEventListener("blur", onBlur);
-    activeTeardown.current = null;
-  }
-
   function onUp(event: PointerEvent) {
     const s = session.current;
     if (!s || event.pointerId !== s.pointerId) return;
-    teardown();
-    if (s.autoScrollRAF != null) cancelAnimationFrame(s.autoScrollRAF);
 
-    // pointercancel = the browser stole the gesture (scroll/zoom/palm) — not
-    // a drop. Revert instead of committing a half-finished rearrange.
+    activeTeardown.current?.();
+    activeTeardown.current = null;
+    if (s.moveRAF !== null) cancelAnimationFrame(s.moveRAF);
+    if (s.reacquireRAF !== null) cancelAnimationFrame(s.reacquireRAF);
+    if (s.autoScrollRAF !== null) cancelAnimationFrame(s.autoScrollRAF);
+
     const cancelled = event.type === "pointercancel";
-    const finalOrder = previewOrder.value ?? cellIds();
-    const moved = !cancelled && finalOrder.join("|") !== cellIds().join("|");
-    // A still, quick release on the grip = "press to expand", not a drag.
+    const finalOrder = previewOrder.value ?? s.initialOrder;
+    const moved = !cancelled &&
+      finalOrder.join("|") !== s.initialOrder.join("|");
+    // A still, quick release on the grip = "press to resize", not a drag.
     const tapped = !cancelled && !moved && s.source === "grip" &&
       Date.now() - s.startedAt < 400 &&
-      Math.abs(s.lastDx) < 5 && Math.abs(s.lastDy) < 5;
+      Math.abs(s.clientX - s.startX) < 6 &&
+      Math.abs(s.clientY - s.startY) < 6;
     const { id, cellEl, container } = s;
     session.current = null;
 
-    // Drop, cancel, and tap-resize share one glide: capture every card (the
-    // grabbed one at its lifted spot), hand rendering back to the data —
-    // which may resize or regroup cards — then FLIP everyone home.
+    // Capture every card at its visual position (lifted card included), clear
+    // the inline drag transform, hand rendering back to data, then FLIP home.
     const before = captureRects(container);
     cellEl.style.transition = "none";
     cellEl.style.transform = "";
@@ -415,31 +692,41 @@ export function useGridSortable(options: GridSortableOptions) {
     } else if (tapped) {
       hapticTap();
     }
-    settlingId.value = id; // keeps the landed card on top while it glides
-    requestAnimationFrame(() => {
-      flip(container, before, null, DROP_EASE);
+
+    settlingId.value = id;
+    settleEl.current = cellEl;
+    scheduleRAF(() => {
+      flip(container, before, null, DROP_EASE, DROP_MS);
     });
-    setTimeout(() => {
+    settleTimer.current = setTimeout(() => {
+      settleTimer.current = null;
       if (settlingId.value === id) settlingId.value = null;
       cellEl.style.zIndex = "";
       cellEl.style.transition = "";
+      cellEl.style.willChange = "";
       const live = container.querySelector<HTMLElement>(cardQuery(id));
       if (live) {
         live.style.zIndex = "";
         live.style.transition = "";
+        live.style.willChange = "";
       }
+      if (settleEl.current === cellEl) settleEl.current = null;
     }, SETTLE_MS);
   }
 
-  // Drags don't survive unmount: if the island goes away mid-drag
-  // (conversation switch, route change), release the global listeners and
-  // stop the auto-scroll loop instead of leaking them onto the page.
+  // Drags and FLIP cleanups never survive unmount.
   useEffect(() => {
     return () => {
-      if (session.current?.autoScrollRAF != null) {
-        cancelAnimationFrame(session.current.autoScrollRAF);
-      }
+      const s = session.current;
+      if (s?.moveRAF != null) cancelAnimationFrame(s.moveRAF);
+      if (s?.reacquireRAF != null) cancelAnimationFrame(s.reacquireRAF);
+      if (s?.autoScrollRAF != null) cancelAnimationFrame(s.autoScrollRAF);
+      for (const rafId of pendingRAFs.current) cancelAnimationFrame(rafId);
+      pendingRAFs.current.clear();
       activeTeardown.current?.();
+      activeTeardown.current = null;
+      cancelPendingSettle();
+      clearAllFlipCleanups();
       session.current = null;
     };
   }, []);
@@ -468,9 +755,10 @@ export function useGridSortable(options: GridSortableOptions) {
   }
 
   /** The grip is a dedicated handle: every pointer type drags immediately
-   * (and a still, quick release fires onTap — press to expand). */
+   * (and a still, quick release fires onTap — press to resize on tablet/desktop). */
   function onGripPointerDown(event: PointerEvent, id: string) {
     if (event.pointerType === "mouse" && event.button !== 0) return;
+    if (session.current) return;
     const cellEl = (event.currentTarget as HTMLElement).closest<HTMLElement>(
       cellSelector,
     );
@@ -480,7 +768,7 @@ export function useGridSortable(options: GridSortableOptions) {
     beginDrag(id, event, cellEl, "grip");
   }
 
-  /** Arrow keys on the grip nudge the card one slot through the order. */
+  /** Arrow keys on the grip nudge the card one slot through the visual order. */
   function onGripKeyDown(event: KeyboardEvent, id: string) {
     const delta = event.key === "ArrowLeft" || event.key === "ArrowUp"
       ? -1
@@ -489,36 +777,32 @@ export function useGridSortable(options: GridSortableOptions) {
       : 0;
     if (!delta || session.current) return;
     event.preventDefault();
-    const ids = cellIds();
-    const from = ids.indexOf(id);
-    const to = from + delta;
-    if (from < 0 || to < 0 || to >= ids.length) return;
-    const next = [...ids];
-    next.splice(from, 1);
-    next.splice(to, 0, id);
-
     const container = (event.currentTarget as HTMLElement).closest<HTMLElement>(
       containerSelector,
     );
+    const ids = container ? visualCellIds(container) : cellIds();
+    const from = ids.indexOf(id);
+    const next = reorderIds(ids, id, from + delta);
+    if (!next) return;
+
     const before = container ? captureRects(container) : null;
     onReorder(next);
     hapticTap();
     if (container && before) {
-      requestAnimationFrame(() => {
-        flip(container, before, null, FLIP_EASE);
-        // Regrouping can remount the nudged card — keep focus on its grip.
+      scheduleRAF(() => {
+        flip(container, before, null, FLIP_EASE, FLIP_MS);
         container.querySelector<HTMLElement>(`${cardQuery(id)} .board-grip`)
           ?.focus();
       });
     }
   }
 
-  /** Run a state change (resize, toggle) with the board FLIP-gliding to its
-   * new packing — same spring as a drop. */
+  /** Run a state change (resize, toggle, reset) with the board FLIP-gliding
+   * to its new packing — same spring as a drop. */
   function animateReflow(container: HTMLElement, mutate: () => void) {
     const before = captureRects(container);
     mutate();
-    requestAnimationFrame(() => flip(container, before, null, DROP_EASE));
+    scheduleRAF(() => flip(container, before, null, DROP_EASE, DROP_MS));
   }
 
   return {

@@ -31,6 +31,7 @@ import ActionItemsCard from "../components/ActionItemsCard.tsx";
 import ActionItemsBack from "../components/ActionItemsBack.tsx";
 import {
   listRecordings,
+  RECORDINGS_CHANGED_EVENT,
   type StoredRecording,
 } from "@core/storage/recordingsDB.ts";
 import {
@@ -94,9 +95,18 @@ function sizeOf(id: string): BoardSize | undefined {
   return moduleRegistry.find((m) => m.id === id)?.size ?? "medium";
 }
 
+/** True on single-column phone viewports where masonry row-spans collapse to
+ * `grid-row: auto` — tapping the grip there must not silently mutate saved
+ * tablet/desktop card sizes in localStorage with zero visual change. */
+function isSingleColumnBoard(): boolean {
+  return typeof matchMedia !== "undefined" &&
+    matchMedia("(max-width: 767px)").matches;
+}
+
 /** Tap the grip: small → medium → tall → small. Sizes persist per card
  * (the pair stores under its anchor member). */
 function cycleSize(cardId: string) {
+  if (isSingleColumnBoard()) return;
   const anchor = cardId.split("+")[0];
   const current = sizeOf(anchor);
   if (!current) return; // the canvas doesn't resize
@@ -196,9 +206,9 @@ export default function DashboardIsland() {
     if (liveSession.value) canvasMounted.value = true;
   }, [liveSession.value]);
 
-  // Tab close/background: the scene debounce (2s) and the store autosave
-  // (500ms) both die with the tab — flush the pending strokes into the store
-  // AND persist synchronously, or the last seconds of drawing vanish.
+  // Tab close/background + unmount: flush pending whiteboard strokes and kill
+  // trailing broadcast/debounce timers so nothing leaks after DashboardIsland
+  // unmounts or switches conversations.
   useEffect(() => {
     const flush = () => {
       flushSceneWrite();
@@ -213,6 +223,11 @@ export default function DashboardIsland() {
     globalThis.addEventListener("pagehide", flush);
     document.addEventListener("visibilitychange", onVisibility);
     return () => {
+      if (wbTrailingTimer.current) {
+        clearTimeout(wbTrailingTimer.current);
+        wbTrailingTimer.current = null;
+      }
+      flushSceneWrite();
       globalThis.removeEventListener("pagehide", flush);
       document.removeEventListener("visibilitychange", onVisibility);
     };
@@ -319,19 +334,36 @@ export default function DashboardIsland() {
       cells: planCells(visible, sizeOf),
     };
   }
+  // Load takes for the active conversation and refresh only when recordings
+  // actually change (save/update/delete in recordingsDB) — never re-reading
+  // IndexedDB audio Blobs on every action-item tick, note save, or card drag.
   useEffect(() => {
     let cancelled = false;
     if (!activeConversationId) {
       takes.value = [];
       return;
     }
-    listRecordings(activeConversationId).then((stored) => {
-      if (!cancelled) takes.value = stored;
-    }).catch(() => {});
+    const refresh = () => {
+      listRecordings(activeConversationId).then((stored) => {
+        if (!cancelled) takes.value = stored;
+      }).catch(() => {});
+    };
+    refresh();
+    const onChanged = (e: Event) => {
+      const detail = (e as CustomEvent<{ conversationId?: string }>).detail;
+      if (
+        !detail?.conversationId ||
+        detail.conversationId === activeConversationId
+      ) {
+        refresh();
+      }
+    };
+    globalThis.addEventListener(RECORDINGS_CHANGED_EVENT, onChanged);
     return () => {
       cancelled = true;
+      globalThis.removeEventListener(RECORDINGS_CHANGED_EVENT, onChanged);
     };
-  }, [activeConversationId, conversationData.value]);
+  }, [activeConversationId]);
 
   // Same backup as the history drawer — surfaced on the Pulse back so the
   // saving story lives next to the growing story.
@@ -489,17 +521,45 @@ export default function DashboardIsland() {
     };
   }, []);
 
+  const gridRef = useRef<HTMLDivElement>(null);
+  // Zero-FOUC CSS entrance on none → some board load. Automatically clears
+  // after the stagger completes (and immediately on first drag/resize), leaves
+  // zero inline styles behind, and skips under prefers-reduced-motion.
+  const isEntering = useSignal(false);
+  const hasConversation = Boolean(conversationData.value);
+  useEffect(() => {
+    if (!hasConversation) {
+      isEntering.value = false;
+      return;
+    }
+    const reduced = typeof matchMedia !== "undefined" &&
+      matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduced) return;
+    isEntering.value = true;
+    const timer = setTimeout(() => {
+      isEntering.value = false;
+    }, 680);
+    return () => {
+      clearTimeout(timer);
+      isEntering.value = false;
+    };
+  }, [hasConversation]);
+
   // Drag-to-rearrange + tap-to-resize. Cards move in 2-D, the dense grid
   // does the pillar math (1:2:3 row units), the arrangement persists per
   // user (not per conversation).
   const sortable = useGridSortable({
     cellIds: () => planBoard().cells.map((c) => c.id),
     onReorder: (cardOrder) => {
+      isEntering.value = false;
       const { full } = planBoard();
       const nextVisible = cardOrder.flatMap((cid) => cid.split("+"));
       setBoardOrder(mergeVisibleOrder(full, nextVisible));
     },
-    onTap: cycleSize,
+    onTap: (cardId) => {
+      isEntering.value = false;
+      cycleSize(cardId);
+    },
   });
 
   // Keyboard mirror of the grip gestures: Enter/Space resizes (with the
@@ -507,6 +567,8 @@ export default function DashboardIsland() {
   function onGripKey(event: KeyboardEvent, cardId: string) {
     if (event.key === "Enter" || event.key === " ") {
       event.preventDefault();
+      if (isSingleColumnBoard()) return;
+      isEntering.value = false;
       const grid = (event.currentTarget as HTMLElement).closest<HTMLElement>(
         ".dashboard-grid",
       );
@@ -515,6 +577,15 @@ export default function DashboardIsland() {
       return;
     }
     sortable.onGripKeyDown(event, cardId);
+  }
+
+  function animateBoardChange(mutate: () => void) {
+    isEntering.value = false;
+    if (gridRef.current) {
+      sortable.animateReflow(gridRef.current, mutate);
+    } else {
+      mutate();
+    }
   }
 
   if (!conversationData.value) {
@@ -591,6 +662,11 @@ export default function DashboardIsland() {
 
   const { visible: visibleIds, cells } = planBoard(sortable.previewOrder.value);
   const customized = boardOrder.value !== null;
+  // During an active drag, `previewOrder` is ALREADY seeded from the exact
+  // on-screen order (including mobile's default Actions-first order), so clear
+  // CSS `order-*` classes immediately and align column spans with the settled
+  // post-drop layout — zero visual freeze mid-drag and zero snap on drop.
+  const layoutCustomized = customized || sortable.previewOrder.value !== null;
   const visibleSet = new Set(visibleIds);
   const hiddenCoreCards = isViewingShared.value
     ? []
@@ -603,9 +679,9 @@ export default function DashboardIsland() {
   // returning user's question is "what do I do next" — Action Items lead the
   // single-column stack, transcript recedes. Desktop reading order
   // (Transcript | Summary | Actions) is restored with md:order-none. An
-  // explicit user order replaces both, at every breakpoint.
+  // explicit user order (or active drag preview) replaces both at every width.
   const mobileOrderFor = (cellId: string) =>
-    customized ? "" : ` ${
+    layoutCustomized ? "" : ` ${
       ({
         transcript: "order-3",
         summary: "order-2",
@@ -879,7 +955,12 @@ export default function DashboardIsland() {
           user's order (or the preview order mid-drag); dense packing settles
           the board around whatever gets moved. */
       }
-      <div class="dashboard-grid grid grid-cols-1 md:grid-cols-4 lg:grid-cols-6 gap-3 sm:gap-4">
+      <div
+        ref={gridRef}
+        class={`dashboard-grid grid grid-cols-1 md:grid-cols-4 lg:grid-cols-6 gap-3 sm:gap-4${
+          isEntering.value && !sortable.draggingId.value ? " is-entering" : ""
+        }`}
+      >
         {
           /* Conversation-scoped keys on module cells: switching conversations
             REMOUNTS every module, so stale textareas/canvases/in-flight
@@ -891,7 +972,7 @@ export default function DashboardIsland() {
           const lifting = sortable.draggingId.value === cellId;
           const settling = sortable.settlingId.value === cellId;
           const isCanvas = cellId === "canvas";
-          const colSpan = colSpanClassForCell(cells, index, customized);
+          const colSpan = colSpanClassForCell(cells, index, layoutCustomized);
           const shape = isCanvas
             ? colSpan
             : `${colSpan} board-cell--${cell.size}${
@@ -908,8 +989,14 @@ export default function DashboardIsland() {
               class={`board-cell ${shape}${mobileOrderFor(cellId)}${
                 lifting ? " is-lifting" : ""
               }${settling ? " is-settling" : ""}`}
+              style={isEntering.value && !sortable.draggingId.value
+                ? { "--enter-i": String(Math.min(index, 8)) }
+                : undefined}
               ref={isCanvas ? whiteboardRef : undefined}
-              onPointerDown={(e) => sortable.onCellPointerDown(e, cellId)}
+              onPointerDown={(e) => {
+                if (isEntering.value) isEntering.value = false;
+                sortable.onCellPointerDown(e, cellId);
+              }}
             >
               <button
                 type="button"
@@ -920,7 +1007,10 @@ export default function DashboardIsland() {
                 data-tip={isCanvas
                   ? "Drag to move"
                   : "Drag to move · tap to resize"}
-                onPointerDown={(e) => sortable.onGripPointerDown(e, cellId)}
+                onPointerDown={(e) => {
+                  if (isEntering.value) isEntering.value = false;
+                  sortable.onGripPointerDown(e, cellId);
+                }}
                 onKeyDown={(e) => onGripKey(e, cellId)}
               >
                 <i class="fa fa-grip" aria-hidden="true"></i>
@@ -936,6 +1026,7 @@ export default function DashboardIsland() {
             hiddenCoreCards={hiddenCoreCards}
             onRevealCoreCard={revealCoreCard}
             visibleModuleIds={visibleModuleIds}
+            onAnimateChange={animateBoardChange}
           />
         </div>
       </div>

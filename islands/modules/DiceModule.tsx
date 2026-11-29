@@ -8,6 +8,7 @@
  */
 
 import { useSignal } from "@preact/signals";
+import { useEffect, useRef } from "preact/hooks";
 import {
   soundBloom,
   soundHover,
@@ -59,6 +60,14 @@ export default function DiceModule() {
   const isRolling = useSignal<boolean>(false);
   const lastRoll = useSignal<RollResult | null>(null);
   const history = useSignal<RollResult[]>([]);
+  const rollTimersRef = useRef<Array<ReturnType<typeof setTimeout>>>([]);
+
+  useEffect(() => {
+    return () => {
+      for (const t of rollTimersRef.current) clearTimeout(t);
+      rollTimersRef.current = [];
+    };
+  }, []);
 
   function rollDie(sides: number): number {
     if (typeof crypto !== "undefined" && crypto.getRandomValues) {
@@ -76,15 +85,18 @@ export default function DiceModule() {
 
     // Rapid tactile sound burst
     soundTick();
-    setTimeout(soundTick, 40);
-    setTimeout(soundTick, 85);
+    for (const t of rollTimersRef.current) clearTimeout(t);
+    rollTimersRef.current = [
+      setTimeout(soundTick, 40),
+      setTimeout(soundTick, 85),
+    ];
 
     const sides = DIE_SIDES[dieType];
     const n = Math.max(1, Math.min(count.value, 10));
     const mod = modifier.value;
     const mode = dieType === "d20" && n === 1 ? rollMode.value : "norm";
 
-    setTimeout(() => {
+    const finishTimer = setTimeout(() => {
       let rolls: number[] = [];
       let discarded: number | undefined;
       let sum = 0;
@@ -164,6 +176,7 @@ export default function DiceModule() {
         soundSettle();
       }
     }, 140);
+    rollTimersRef.current.push(finishTimer);
   }
 
   function logRollToNotes() {

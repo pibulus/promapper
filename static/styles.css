@@ -1104,17 +1104,24 @@ h6,
   white-space: nowrap;
   box-shadow: var(--shadow-md);
 }
-[data-tip]:hover::before,
 [data-tip]:focus-visible::before,
 [data-tip]:active::before {
   opacity: 1;
   transform: translate(-50%, 0);
 }
+@media (hover: hover) {
+  [data-tip]:hover::before {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
 
 /* PRESS-TO-LABEL. :active is the only one of these three a touch device
    actually fires, so it is what stops an icon-only control from being
    unlearnable on a phone. Pressing any [data-tip] control reveals its chip
-   for as long as the finger is down. Costs no layout and no new element. */
+   for as long as the finger is down. Costs no layout and no new element.
+   :hover is gated behind (hover: hover) so tapping a control on iOS/iPadOS
+   never leaves a sticky tooltip floating over the card. */
 /* Tooltips anchored at the right edge of the bar flip their alignment so they
    don't spill off-screen. */
 [data-tip][data-tip-align="right"]::before {
@@ -1122,10 +1129,14 @@ h6,
   right: 0;
   transform: translate(0, -4px);
 }
-[data-tip][data-tip-align="right"]:hover::before,
 [data-tip][data-tip-align="right"]:focus-visible::before,
 [data-tip][data-tip-align="right"]:active::before {
   transform: translate(0, 0);
+}
+@media (hover: hover) {
+  [data-tip][data-tip-align="right"]:hover::before {
+    transform: translate(0, 0);
+  }
 }
 
 /* Card-header tooltips: every glass card is its own stacking context
@@ -1133,7 +1144,7 @@ h6,
    was clipped and painted under later-DOM sibling cards. Two moves:
    1. Anchor header-action tooltips to the RIGHT so they grow into the
       card, never past its edge.
-   2. Lift the whole card's context above its siblings while one of its
+   2. Lift the whole card + board cell above its siblings while one of its
       tooltips is showing. */
 .app-header__actions [data-tip]::before,
 .card-header-actions [data-tip]::before {
@@ -1141,24 +1152,45 @@ h6,
   right: 0;
   transform: translate(0, -4px);
 }
-.app-header__actions [data-tip]:hover::before,
 .app-header__actions [data-tip]:focus-visible::before,
 .app-header__actions [data-tip]:active::before,
-.card-header-actions [data-tip]:hover::before,
 .card-header-actions [data-tip]:focus-visible::before,
 .card-header-actions [data-tip]:active::before {
   transform: translate(0, 0);
+}
+@media (hover: hover) {
+  .app-header__actions [data-tip]:hover::before,
+  .card-header-actions [data-tip]:hover::before {
+    transform: translate(0, 0);
+  }
 }
 /* :active belongs on BOTH of these, not just the generic rule above — it is
    the only one of the three a touch device fires, and without it a pressed
    card-header tooltip kept the -4px resting offset and, worse, never lifted
    its card's z-index, so it was clipped under the next sibling card exactly
    the way this rule was written to prevent. */
-.dashboard-card:has([data-tip]:hover),
+.board-cell:has([data-tip]:focus-visible),
+.board-cell:has([data-tip]:active),
 .dashboard-card:has([data-tip]:focus-visible),
 .dashboard-card:has([data-tip]:active) {
   position: relative;
   z-index: var(--z-tooltip);
+}
+@media (hover: hover) {
+  .board-cell:has([data-tip]:hover),
+  .dashboard-card:has([data-tip]:hover) {
+    position: relative;
+    z-index: var(--z-tooltip);
+  }
+}
+/* Active board/list drag: suppress accidental text selection and tooltips so
+   moving a card never highlights prose or drags a floating chip behind it. */
+html.is-board-dragging {
+  user-select: none;
+  -webkit-user-select: none;
+}
+html.is-board-dragging [data-tip]::before {
+  opacity: 0 !important;
 }
 
 /* ===================================================================
@@ -2589,19 +2621,14 @@ h6,
     display: none;
   }
 }
-.module-cell--small .radio-stations,
-.module-cell--small .dice-body {
-  max-height: calc(var(--board-row) - 3.25rem);
-  overflow-y: auto;
-}
-/* Widths live in the JSX (md:col-span-2 on every card); heights live in
-   the BOARD SIZE SYSTEM rules near the end of this file — the old
-   standard/wide/stack machinery is gone, the grid's row units do it all. */
 @media (min-width: 768px) {
+  .module-cell--small .radio-stations,
+  .module-cell--small .dice-body {
+    max-height: calc(var(--board-row) - 3.25rem);
+    overflow-y: auto;
+  }
   .module-cell--small .dashboard-card-body {
     min-height: 0;
-    height: auto;
-    flex: none;
   }
 }
 
@@ -3452,6 +3479,13 @@ h6,
   -webkit-overflow-scrolling: touch;
   padding-right: 0.15rem;
 }
+@media (min-width: 768px) {
+  .board-cell .takes-module-list {
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: none;
+  }
+}
 .takes-module-empty {
   font-size: var(--small-size);
   line-height: 1.5;
@@ -3930,6 +3964,7 @@ h6,
   height: 100%;
   min-height: 100%;
   transition: transform 520ms cubic-bezier(0.4, 0.15, 0.2, 1);
+  -webkit-transform-style: preserve-3d;
   transform-style: preserve-3d;
 }
 
@@ -3949,12 +3984,27 @@ h6,
   padding-right: calc(var(--header-pad-x) + 5.6rem + 0.35rem);
 }
 
+/* Cross-engine 3D safety (WebKit/Safari iPad & iPhone):
+   1. Both faces declare explicit rotateY() so WebKit puts BOTH into the 3D
+      plane instead of painting the rotated back on top of an un-transformed front.
+   2. Visibility flips cleanly at the 260ms midpoint (edge-on 90deg), so at rest
+      the hidden face is visibility:hidden — immune to WebKit backface-culling
+      bugs when an ancestor .board-cell receives a drag/FLIP transform, and
+      sparing mobile GPU memory. */
 .flip-card-face {
   position: relative;
   width: 100%;
   height: 100%;
   -webkit-backface-visibility: hidden;
   backface-visibility: hidden;
+  transition: visibility 0s linear 260ms;
+}
+
+.flip-card-front {
+  transform: rotateY(0deg);
+  z-index: 2;
+  visibility: visible;
+  pointer-events: auto;
 }
 
 /* The back face is stacked on top of the front, pre-rotated so it reads
@@ -3963,6 +4013,35 @@ h6,
   position: absolute;
   inset: 0;
   transform: rotateY(180deg);
+  z-index: 1;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.flip-card-inner.is-flipped .flip-card-front {
+  z-index: 1;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.flip-card-inner.is-flipped .flip-card-back {
+  z-index: 2;
+  visibility: visible;
+  pointer-events: auto;
+}
+
+/* Mobile (< 768px): cards size naturally to content (grid-row: auto). Let a
+   flipped back face own flow height so short cards (e.g. Sound, short Summary)
+   don't crush their back face (Dial, Pulse, Overview) into a tiny peephole. */
+@media (max-width: 767px) {
+  .flip-card-inner.is-flipped .flip-card-front {
+    position: absolute;
+    inset: 0;
+  }
+  .flip-card-inner.is-flipped .flip-card-back {
+    position: relative;
+    inset: auto;
+  }
 }
 
 /* Corner flip button — unified Soft Neo Toybrut pill/square sitting in card top-right */
@@ -4075,7 +4154,8 @@ h6,
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .flip-card-inner {
+  .flip-card-inner,
+  .flip-card-face {
     transition: none;
   }
   .flip-card-btn:hover .flip-card-btn__icon {
@@ -4493,13 +4573,14 @@ h6,
 }
 
 /* Pointer-drag states (usePointerSortable). The lifted row gets a bigger
-   shadow + accent ring so it reads as "picked up"; on drop it settles with a
-   small bounce. */
+   shadow + accent border so it reads as "picked up"; transform stays owned by
+   JS so the row follows the pointer smoothly without !important conflict. */
 .action-item-card.is-lifting {
   box-shadow: 6px 6px 0px 0px var(--color-accent) !important;
   border-color: var(--accent-ink) !important;
   cursor: grabbing;
-  transform: translateY(-4px) scale(1.01) !important;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .action-item-card.is-dragging {
@@ -4526,6 +4607,7 @@ h6,
 
 /* Drag handle — a discoverable grabbable affordance. Faint at rest, warms + lifts on row hover; turns accent on grab. */
 .drag-handle {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -4555,9 +4637,20 @@ h6,
   transform: scale(1.15);
 }
 
-@media (hover: none) {
+@media (hover: none), (pointer: coarse) {
   .drag-handle {
-    opacity: 0.6;
+    opacity: 0.65;
+  }
+  /* Generous touch target around the visible grip without encroaching on the
+     checkbox to its left (shifted slightly right/vertically). */
+  .drag-handle::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 55%;
+    width: 30px;
+    height: 42px;
+    transform: translate(-50%, -50%);
   }
 }
 
@@ -10427,6 +10520,7 @@ label {
 @media (max-width: 767px) {
   .dashboard-grid {
     grid-auto-rows: auto;
+    row-gap: 1.15rem;
   }
   .board-cell--small,
   .board-cell--medium,
@@ -10441,6 +10535,37 @@ label {
     max-height: 26rem;
     overflow-y: auto;
   }
+}
+
+@media (pointer: coarse) {
+  .dashboard-grid {
+    row-gap: 1.15rem;
+  }
+}
+
+/* ===================================================================
+   BOARD ENTRANCE — zero-FOUC CSS stagger (replaces runtime anime.js).
+   Clears itself cleanly so .board-cell never carries permanent inline
+   transform/opacity at rest (keeping WebKit 3D FlipCards and GPU memory
+   completely clean).
+   =================================================================== */
+@keyframes board-cell-arrive {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+.dashboard-grid.is-entering > .board-cell {
+  animation: board-cell-arrive 360ms cubic-bezier(0.22, 1.12, 0.36, 1)
+    calc(var(--enter-i, 0) * 42ms) backwards;
+}
+.dashboard-grid.is-entering > .board-cell.is-lifting,
+.dashboard-grid.is-entering > .board-cell.is-settling {
+  animation: none;
 }
 
 /* ===================================================================
@@ -10473,25 +10598,28 @@ label {
   z-index: 30;
 }
 
-/* The grip — a little notch tucked on the card's top edge, the universal
-   "pick me up". Faint until the card is hovered; always faintly there on
-   touch (no hover to reveal it), where it is THE drag handle. */
+/* The grip — a tactile cartridge pull perched astride the card's TOP RIM so
+   it NEVER overlaps card header titles, count badges, or action buttons at any
+   viewport width. Hidden until hover/focus on desktop; always cleanly visible
+   with a generous invisible ::after touch hit area on iPad/mobile. */
 .board-grip {
   position: absolute;
-  top: 0.3rem;
+  top: -0.52rem;
   left: 50%;
   transform: translateX(-50%);
-  z-index: 3;
+  z-index: 4;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 2.1rem;
-  height: 1.1rem;
-  border: none;
+  min-width: 2.5rem;
+  height: 1.05rem;
+  padding: 0 0.45rem;
+  border: 1.5px solid var(--line-ink);
   border-radius: 999px;
-  background: transparent;
-  color: color-mix(in srgb, var(--soft-black) 45%, transparent);
-  font-size: 0.62rem;
+  background: var(--surface-white-warm, #fffef7);
+  color: color-mix(in srgb, var(--soft-black) 62%, transparent);
+  box-shadow: 1.5px 1.5px 0 var(--line-ink);
+  font-size: 0.6rem;
   line-height: 1;
   cursor: grab;
   touch-action: none;
@@ -10499,23 +10627,43 @@ label {
   transition:
     opacity var(--transition-fast),
     background var(--transition-fast),
-    color var(--transition-fast);
+    color var(--transition-fast),
+    box-shadow var(--transition-fast);
+}
+.board-grip::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 52px;
+  height: 28px;
+  transform: translate(-50%, -62%);
 }
 .board-cell:hover .board-grip,
+.board-cell.is-lifting .board-grip,
 .board-grip:focus-visible {
   opacity: 1;
 }
 .board-grip:hover,
-.board-grip:focus-visible {
-  background: color-mix(in srgb, var(--color-accent) 35%, transparent);
-  color: var(--accent-ink);
+.board-grip:focus-visible,
+.board-cell.is-lifting .board-grip {
+  background: var(--cta-plate);
+  color: var(--soft-black);
 }
-@media (hover: none) {
+@media (hover: none), (pointer: coarse) {
   .board-grip {
-    opacity: 0.45;
+    opacity: 0.92;
+  }
+  .board-grip::after {
+    width: 60px;
+    height: 36px;
+    transform: translate(-50%, -64%);
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  .dashboard-grid.is-entering > .board-cell {
+    animation: none;
+  }
   .board-grip {
     transition: none;
   }

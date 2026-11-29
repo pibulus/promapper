@@ -222,8 +222,9 @@ export function resolveVisibleBoardIds(opts: ResolveVisibleOptions): string[] {
 }
 
 /** Responsive Tailwind column-span classes for a cell inside a contiguous
- * non-canvas run, so 1-card, 2-card, and 4-card rows fill all 6 desktop
- * columns without orphan holes. Must return static class tokens for Tailwind. */
+ * non-canvas run, so 1-card, 2-card, 4-card, and tablet odd runs fill the
+ * grid cleanly without orphan holes. Must return static class tokens for
+ * Tailwind. */
 export function colSpanClassForCell(
   cells: readonly CellPlan[],
   index: number,
@@ -244,5 +245,113 @@ export function colSpanClassForCell(
   if (runLength === 2 || (runLength === 4 && !customized)) {
     return "min-w-0 md:col-span-2 lg:col-span-3";
   }
+  // On tablet (md:grid-cols-4 = 2 cards per row), an odd run whose cards all
+  // share the same height leaves an unfillable 50% hole beside its trailing
+  // card (the default Transcript / Summary / Actions board on iPad portrait).
+  // Stretch that trailing card across both tablet columns while preserving
+  // desktop's 3-column rhythm (lg:col-span-2). Mixed-size runs keep half-width
+  // so dense masonry can pack short cards beside tall ones.
+  if (runLength % 2 === 1 && index === end) {
+    const baseSize = cells[start].size;
+    let uniform = true;
+    for (let i = start + 1; i <= end; i++) {
+      if (cells[i].size !== baseSize) {
+        uniform = false;
+        break;
+      }
+    }
+    if (uniform) {
+      return "min-w-0 md:col-span-4 lg:col-span-2";
+    }
+  }
   return "min-w-0 md:col-span-2 lg:col-span-2";
+}
+
+/** Pure helper: move `draggedId` into `targetIndex` within `currentOrder`,
+ * returning a new array or `null` when the move is a no-op or out of range. */
+export function reorderIds(
+  currentOrder: readonly string[],
+  draggedId: string,
+  targetIndex: number,
+): string[] | null {
+  const from = currentOrder.indexOf(draggedId);
+  if (from < 0) return null;
+  const clamped = Math.max(0, Math.min(currentOrder.length - 1, targetIndex));
+  if (clamped === from) return null;
+  const next = currentOrder.filter((id) => id !== draggedId);
+  next.splice(clamped, 0, draggedId);
+  return next;
+}
+
+export interface GridHitBox {
+  id: string;
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+}
+
+export interface GridHitResult {
+  targetIndex: number;
+  targetId: string | null;
+}
+
+/** Pure 2-D hit-test for `useGridSortable`: resolves the full-order target
+ * index for a pointer at `(pointerX, pointerY)` over the non-dragged cells.
+ *
+ * Uses each hovered cell's index in `currentOrder` (not its index in `others`),
+ * so both forward adjacent swaps (0 -> 1) and backward adjacent swaps (1 -> 0)
+ * move the dragged card directly into the hovered card's slot. */
+export function resolveGridDropTarget(
+  currentOrder: readonly string[],
+  draggedId: string,
+  otherBoxes: readonly GridHitBox[],
+  pointerX: number,
+  pointerY: number,
+): GridHitResult | null {
+  if (otherBoxes.length === 0) return null;
+
+  let aboveAll = true;
+  let pastAll = true;
+  let hoveredId: string | null = null;
+
+  for (let i = 0; i < otherBoxes.length; i++) {
+    const box = otherBoxes[i];
+    if (box.id === draggedId) continue;
+    if (pointerY >= box.top) aboveAll = false;
+    if (pointerY <= box.bottom) pastAll = false;
+    if (
+      hoveredId === null &&
+      pointerX >= box.left && pointerX <= box.right &&
+      pointerY >= box.top && pointerY <= box.bottom
+    ) {
+      hoveredId = box.id;
+    }
+  }
+
+  if (hoveredId !== null) {
+    const targetIndex = currentOrder.indexOf(hoveredId);
+    if (targetIndex >= 0) {
+      return { targetIndex, targetId: hoveredId };
+    }
+  }
+  if (aboveAll) {
+    return { targetIndex: 0, targetId: null };
+  }
+  if (pastAll) {
+    return { targetIndex: currentOrder.length - 1, targetId: null };
+  }
+  return null;
+}
+
+/** Sort cell ids into their current visual CSS `order` (ascending, stable on
+ * DOM index). Used on mobile before customization where `order-*` classes
+ * present Actions -> Summary -> Transcript -> Canvas ahead of DOM order. */
+export function sortIdsByCssOrder(
+  entries: ReadonlyArray<{ id: string; cssOrder: number }>,
+): string[] {
+  return entries
+    .map((entry, domIndex) => ({ ...entry, domIndex }))
+    .sort((a, b) => a.cssOrder - b.cssOrder || a.domIndex - b.domIndex)
+    .map((entry) => entry.id);
 }

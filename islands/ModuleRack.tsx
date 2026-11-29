@@ -30,17 +30,22 @@ export interface ModuleRackProps {
   onRevealCoreCard?: (id: string) => void;
   /** Optional module ids currently visible on the board (enabled or auto-shown). */
   visibleModuleIds?: string[];
+  /** Optional FLIP wrapper so board toggles/resets glide into place. */
+  onAnimateChange?: (mutate: () => void) => void;
 }
 
 export default function ModuleRack({
   hiddenCoreCards = [],
   onRevealCoreCard,
   visibleModuleIds = [],
+  onAnimateChange,
 }: ModuleRackProps = {}) {
   const open = useSignal(false);
   const visibleSet = new Set(visibleModuleIds);
   const hiddenModules = moduleRegistry.filter((m) => !visibleSet.has(m.id));
   const hasQuickAdd = hiddenCoreCards.length > 0 || hiddenModules.length > 0;
+  const runAnimated = (mutate: () => void) =>
+    onAnimateChange ? onAnimateChange(mutate) : mutate();
 
   return (
     <>
@@ -58,7 +63,7 @@ export default function ModuleRack({
               class="board-shelf__pill board-shelf__pill--core"
               onMouseEnter={soundHover}
               onClick={() => {
-                onRevealCoreCard?.(card.id);
+                runAnimated(() => onRevealCoreCard?.(card.id));
                 hapticTap();
                 soundToggle(true);
               }}
@@ -75,7 +80,7 @@ export default function ModuleRack({
               class="board-shelf__pill"
               onMouseEnter={soundHover}
               onClick={() => {
-                showModule(m.id);
+                runAnimated(() => showModule(m.id));
                 hapticTap();
                 soundToggle(true);
               }}
@@ -132,11 +137,13 @@ export default function ModuleRack({
                   aria-checked={on}
                   aria-label={`${m.name} ${on ? "on" : "off"}`}
                   onClick={() => {
-                    if (on) {
-                      hideModule(m.id);
-                    } else {
-                      showModule(m.id);
-                    }
+                    runAnimated(() => {
+                      if (on) {
+                        hideModule(m.id);
+                      } else {
+                        showModule(m.id);
+                      }
+                    });
                     hapticTap();
                     soundToggle(!on);
                   }}
@@ -152,7 +159,7 @@ export default function ModuleRack({
             type="button"
             class="module-rack-reset"
             onClick={() => {
-              resetBoard();
+              runAnimated(() => resetBoard());
               hapticTap();
               showToast("Board back to its designed arrangement", "success");
             }}

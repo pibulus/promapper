@@ -18,6 +18,7 @@ import { hideModule } from "@signals/moduleStore.ts";
 import {
   deleteRecording,
   listRecordings,
+  RECORDINGS_CHANGED_EVENT,
   saveRecording,
   type StoredRecording,
 } from "@core/storage/recordingsDB.ts";
@@ -42,25 +43,37 @@ export default function TakesModule() {
 
   const conversationId = conversationData.value?.conversation.id ?? "";
 
-  // Reload whenever the conversation changes — an append finishing stamps a
-  // fresh receipt, and this picks it up (same trigger as the Pulse back).
+  // Reload when the conversation switches or when recordings actually change
+  // (save/update/delete in recordingsDB) — avoids re-reading IndexedDB audio
+  // Blobs on every action-item tick, drag, or note edit.
   useEffect(() => {
     let cancelled = false;
     if (!conversationId) {
       takes.value = [];
       return;
     }
-    listRecordings(conversationId).then((stored) => {
-      if (!cancelled) {
-        takes.value = stored.sort((a, b) =>
-          b.createdAt.localeCompare(a.createdAt)
-        );
+    const refresh = () => {
+      listRecordings(conversationId).then((stored) => {
+        if (!cancelled) {
+          takes.value = stored.sort((a, b) =>
+            b.createdAt.localeCompare(a.createdAt)
+          );
+        }
+      }).catch(() => {});
+    };
+    refresh();
+    const onChanged = (e: Event) => {
+      const detail = (e as CustomEvent<{ conversationId?: string }>).detail;
+      if (!detail?.conversationId || detail.conversationId === conversationId) {
+        refresh();
       }
-    }).catch(() => {});
+    };
+    globalThis.addEventListener(RECORDINGS_CHANGED_EVENT, onChanged);
     return () => {
       cancelled = true;
+      globalThis.removeEventListener(RECORDINGS_CHANGED_EVENT, onChanged);
     };
-  }, [conversationId, conversationData.value]);
+  }, [conversationId]);
 
   function stopPlayback() {
     if (audioElementRef.current) {
