@@ -18,7 +18,7 @@ import type {
 } from "../types/index.ts";
 
 const summary_fallback =
-  "(summary unavailable — the AI couldn't generate it this round, but your transcript is preserved)";
+  "(summary skipped this round — the transcript is intact)";
 
 export interface AnalysisResult {
   topics: ConversationGraph;
@@ -120,7 +120,7 @@ export function buildWarnings(summary: string, garbled: Set<string>): string[] {
   }
   if (garbled.size > 0) {
     warnings.push(
-      `The AI response for ${
+      `The analysis pass for ${
         [...garbled].join(", ")
       } came back garbled — some results may be incomplete.`,
     );

@@ -1324,7 +1324,7 @@ Piedra fría arriba / Las gárgolas piden fuego / Cera en el papel`,
           question:
             "How does ProMapper handle 2-to-3-hour university lectures or lab meetings?",
           answer:
-            "With a Supporter Pass or BYOK key, ProMapper unlocks rolling 15-minute marathon auto-appends. Every 15 minutes of speech is mapped into the board in the background while the microphone keeps recording seamlessly.",
+            "With a Supporter Pass or BYOK key, ProMapper unlocks rolling 15-minute marathon auto-appends. Every 15 minutes of speech is mapped into the board in the background without interrupting the mic.",
         },
         {
           question:

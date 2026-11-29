@@ -665,7 +665,7 @@ export default function DndStudioIsland({ lang = "en" }: DndStudioProps) {
         <p class="text-xs font-mono text-[#1e1714]/60">
           {isSpanish
             ? "Compatible con D&D 5e, Pathfinder 2e, Call of Cthulhu, Cyberpunk y cualquier juego de rol."
-            : "Works seamlessly with D&D 5e, Pathfinder 2e, Call of Cthulhu, Cyberpunk RED, and any homebrew TTRPG."}
+            : "Works cleanly with D&D 5e, Pathfinder 2e, Call of Cthulhu, Cyberpunk RED, and any homebrew TTRPG."}
         </p>
       </footer>
     </div>
