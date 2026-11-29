@@ -29,10 +29,15 @@ import {
 } from "@services/requestGuard.ts";
 import { getAIService } from "@services/ai.ts";
 import {
+  LAZY_AUDIO_PART,
   MAX_AUDIO_SIZE,
   MIN_AUDIO_SIZE,
-  uploadAudioFile,
+  validateAudioMimeType,
 } from "@services/audio.ts";
+import {
+  houseFastSttConfigured,
+  withHouseCascadeTranscription,
+} from "@services/deepgram.ts";
 import { pushResultToRoom } from "@services/partyUpdates.ts";
 import {
   MAX_EXISTING_SUMMARY,
@@ -70,7 +75,8 @@ export const handler: Handlers = {
         );
       }
 
-      const aiService = getAIService(getByoKey(req));
+      const byoKey = getByoKey(req);
+      const aiService = getAIService(byoKey);
 
       // Parse form data
       const formData = await req.formData();
@@ -167,13 +173,25 @@ export const handler: Handlers = {
           }
 
           // Audio metering (free tier + supporter high-speed cloud audio cap).
-          const budgetBlock = await guardAudioBudget(req, audioFile!.size);
+          const useHouseStt = houseFastSttConfigured() && !byoKey;
+          const budgetBlock = await guardAudioBudget(
+            req,
+            audioFile!.size,
+            useHouseStt,
+          );
           if (budgetBlock) return budgetBlock;
 
-          const { part: audioPart } = await uploadAudioFile(audioFile!);
-          result = await processAudio(
+          validateAudioMimeType(audioFile!);
+          const preferDiarization = formData.get("diarize") === "1" ||
+            Deno.env.get("PROMAPPER_PREFER_DIARIZE") === "true";
+          const cascadeAiService = withHouseCascadeTranscription(
+            audioFile!,
             aiService,
-            audioPart,
+            { byoKey, preferDiarization },
+          );
+          result = await processAudio(
+            cascadeAiService,
+            LAZY_AUDIO_PART,
             conversationId,
             {
               existingActionItems,

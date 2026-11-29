@@ -13,6 +13,7 @@
  */
 
 import { getLocale } from "./i18n.ts";
+import { supporterPassTier } from "./supporter-pass.ts";
 
 const LOCAL_WHISPER_STORAGE_KEY = "pm_local_whisper";
 const LOCAL_WHISPER_MODEL_KEY = "pm_local_whisper_model";
@@ -20,41 +21,47 @@ const TARGET_SAMPLE_RATE = 16000;
 
 export type WhisperModelTier = "tiny" | "base" | "small";
 
-export interface WhisperModelOption {
-  tier: WhisperModelTier;
-  badgeEn: string;
-  badgeEs: string;
-  sizeLabel: string;
-  descEn: string;
-  descEs: string;
+/**
+ * Automatically pick the right On-Device Whisper model for this hardware + pass
+ * tier (Wizard of Oz: zero manual MB dropdowns in frontstage UI).
+ */
+export function detectOptimalWhisperTier(): WhisperModelTier {
+  if (typeof navigator === "undefined") return "tiny";
+  const ua = navigator.userAgent || "";
+  const isMobile = /Mobi|Android|iPhone|iPad|iPod/i.test(ua);
+  const ram = (navigator as unknown as { deviceMemory?: number }).deviceMemory;
+  if (isMobile || (typeof ram === "number" && ram <= 4)) {
+    return "tiny";
+  }
+  const hasGpu = "gpu" in navigator;
+  const hasPass = supporterPassTier() !== null;
+  if (hasGpu && ((typeof ram === "number" && ram >= 8) || hasPass)) {
+    return "small";
+  }
+  return "base";
 }
 
-export const WHISPER_MODEL_OPTIONS: readonly WhisperModelOption[] = [
-  {
-    tier: "tiny",
-    badgeEn: "Standard · Fast",
-    badgeEs: "Estándar · Rápido",
-    sizeLabel: "~75 MB",
-    descEn: "Phone-friendly & fast on any device",
-    descEs: "Ligero y veloz en celulares y laptops",
-  },
-  {
-    tier: "base",
-    badgeEn: "Balanced",
-    badgeEs: "Equilibrado",
-    sizeLabel: "~140 MB",
-    descEn: "Sharper names & everyday phrasing",
-    descEs: "Mayor precisión en nombres y términos",
-  },
-  {
-    tier: "small",
-    badgeEn: "HD Studio",
-    badgeEs: "Estudio HD",
-    sizeLabel: "~250 MB",
-    descEn: "Studio accuracy (WebGPU / Desktop) for D&D, clinical & lab notes",
-    descEs: "Máxima precisión (WebGPU / Escritorio) para rol, clínica y lab",
-  },
-] as const;
+/**
+ * Check whether an On-Device Whisper model is already stored in browser Cache API
+ * so upstream 5xx rescues never trigger a surprise background download.
+ */
+export async function hasCachedOfflineWhisper(): Promise<boolean> {
+  if (typeof caches === "undefined") return false;
+  try {
+    const cacheNames = await caches.keys();
+    for (const name of cacheNames) {
+      if (!name.includes("transformers")) continue;
+      const cache = await caches.open(name);
+      const reqs = await cache.keys();
+      if (reqs.some((r) => r.url.includes("onnx-community/whisper-"))) {
+        return true;
+      }
+    }
+  } catch {
+    // Ignore storage inspection restrictions
+  }
+  return false;
+}
 
 let workerInstance: Worker | null = null;
 let requestCounter = 0;
@@ -83,10 +90,7 @@ export function setLocalWhisperPreference(enabled: boolean): void {
 }
 
 export function getLocalWhisperModel(): WhisperModelTier {
-  if (typeof localStorage === "undefined") return "tiny";
-  const raw = localStorage.getItem(LOCAL_WHISPER_MODEL_KEY);
-  if (raw === "base" || raw === "small") return raw;
-  return "tiny";
+  return detectOptimalWhisperTier();
 }
 
 export function setLocalWhisperModel(tier: WhisperModelTier): void {

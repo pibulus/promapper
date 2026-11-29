@@ -17,10 +17,15 @@ import {
 } from "@services/requestGuard.ts";
 import { getAIService } from "@services/ai.ts";
 import {
+  LAZY_AUDIO_PART,
   MAX_AUDIO_SIZE,
   MIN_AUDIO_SIZE,
-  uploadAudioFile,
+  validateAudioMimeType,
 } from "@services/audio.ts";
+import {
+  houseFastSttConfigured,
+  withHouseCascadeTranscription,
+} from "@services/deepgram.ts";
 import { pushResultToRoom } from "@services/partyUpdates.ts";
 import { SHARE_ROOM_LIMITS } from "@core/realtime/shareProtocol.ts";
 
@@ -39,7 +44,8 @@ export const handler: Handlers = {
       }
 
       const contentType = req.headers.get("content-type") || "";
-      const aiService = getAIService(getByoKey(req));
+      const byoKey = getByoKey(req);
+      const aiService = getAIService(byoKey);
 
       const conversationId = crypto.randomUUID();
 
@@ -93,18 +99,35 @@ export const handler: Handlers = {
         }
 
         // Free-tier audio metering (no-op until AUDIO_BYTES_PER_DAY is set).
-        const budgetBlock = await guardAudioBudget(req, audioFile.size);
+        const useHouseStt = houseFastSttConfigured() && !byoKey;
+        const budgetBlock = await guardAudioBudget(
+          req,
+          audioFile.size,
+          useHouseStt,
+        );
         if (budgetBlock) return budgetBlock;
 
-        const { part: audioPart } = await uploadAudioFile(audioFile);
+        validateAudioMimeType(audioFile);
+        const preferDiarization = formData.get("diarize") === "1" ||
+          Deno.env.get("PROMAPPER_PREFER_DIARIZE") === "true";
+        const cascadeAiService = withHouseCascadeTranscription(
+          audioFile,
+          aiService,
+          { byoKey, preferDiarization },
+        );
 
         const ctrl = new AbortController();
         const timer = setTimeout(() => ctrl.abort(), PROCESS_TIMEOUT_MS);
         let result;
         try {
-          result = await processAudio(aiService, audioPart, conversationId, {
-            signal: ctrl.signal,
-          });
+          result = await processAudio(
+            cascadeAiService,
+            LAZY_AUDIO_PART,
+            conversationId,
+            {
+              signal: ctrl.signal,
+            },
+          );
         } finally {
           clearTimeout(timer);
         }

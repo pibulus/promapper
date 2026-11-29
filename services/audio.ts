@@ -23,15 +23,23 @@ export const MIN_AUDIO_SIZE = 1024;
  *  Deno Deploy's 128MB free-tier memory budget. */
 export const MAX_AUDIO_SIZE = 25 * 1024 * 1024;
 
-export async function uploadAudioFile(file: File): Promise<UploadedAudioFile> {
-  const mimeType = file.type || "audio/webm";
+/** Placeholder AudioPart when transcription is delegated to the house Groq→Deepgram→OpenRouter cascade, avoiding upfront base64 heap allocation unless OpenRouter audio fallback is reached. */
+export const LAZY_AUDIO_PART: OpenRouterAudioPart = {
+  inputAudio: { data: "", format: "webm", mimeType: "audio/webm" },
+};
 
-  // Reject non-audio MIME types to avoid wasting API credits on garbage.
+export function validateAudioMimeType(file: File): string {
+  const mimeType = file.type || "audio/webm";
   if (mimeType && !mimeType.startsWith("audio/")) {
     throw new Error(
       `Unsupported file type: ${mimeType}. Please upload an audio file.`,
     );
   }
+  return mimeType;
+}
+
+export async function uploadAudioFile(file: File): Promise<UploadedAudioFile> {
+  const mimeType = validateAudioMimeType(file);
   const part: OpenRouterAudioPart = {
     inputAudio: {
       data: encodeBase64(new Uint8Array(await file.arrayBuffer())),

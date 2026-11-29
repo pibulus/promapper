@@ -10,7 +10,8 @@ import { cleanTranscriptText } from "@core/ai/helpers.ts";
 
 const DEEPGRAM_LIVE_URL = "wss://api.deepgram.com/v1/listen";
 export const DEEPGRAM_TOKEN_PROTOCOL = "bearer";
-const DEFAULT_FINISH_GRACE_MS = 1500;
+const DEFAULT_FINISH_GRACE_MS = 3200;
+const IDLE_SILENCE_HIBERNATE_MS = 12_000;
 const MAX_BUFFERED_CHUNKS = 60;
 
 export function buildDeepgramLiveUrl(): string {
@@ -39,6 +40,7 @@ export function appendTranscript(current: string, next: string): string {
 export interface DeepgramLiveState {
   connected: boolean;
   connecting: boolean;
+  hibernated: boolean;
   error: string | null;
   transcript: string;
   interim: string;
@@ -48,6 +50,7 @@ export interface DeepgramLiveClient {
   state: {
     connected: ReturnType<typeof signal<boolean>>;
     connecting: ReturnType<typeof signal<boolean>>;
+    hibernated: ReturnType<typeof signal<boolean>>;
     error: ReturnType<typeof signal<string | null>>;
     transcript: ReturnType<typeof signal<string>>;
     interim: ReturnType<typeof signal<string>>;
@@ -62,6 +65,7 @@ export interface DeepgramLiveClient {
 export function createDeepgramLiveClient(): DeepgramLiveClient {
   const connected = signal(false);
   const connecting = signal(false);
+  const hibernated = signal(false);
   const error = signal<string | null>(null);
   const transcript = signal("");
   const interim = signal("");
@@ -71,6 +75,7 @@ export function createDeepgramLiveClient(): DeepgramLiveClient {
   let isConnectionOpen = false;
   let isConnecting = false;
   let keepAliveInterval: number | null = null;
+  let lastSpeechActivityAt = 0;
   let pendingFinalizeResolve: ((value: string) => void) | null = null;
   let finalizeTimeout: number | null = null;
 
@@ -129,6 +134,7 @@ export function createDeepgramLiveClient(): DeepgramLiveClient {
     closeSocket("Reconnecting");
     connecting.value = true;
     isConnecting = true;
+    hibernated.value = false;
     error.value = null;
 
     try {
@@ -184,10 +190,20 @@ export function createDeepgramLiveClient(): DeepgramLiveClient {
             }
           }
 
-          // Keep alive
+          // Guard against Deepgram's open-socket billing trap: hibernate idle
+          // sockets after 12s of dead silence instead of sending KeepAlive
+          // forever; UploadIsland settles the full MediaRecorder blob via Groq.
+          lastSpeechActivityAt = Date.now();
           clearKeepAlive();
           keepAliveInterval = setInterval(() => {
             if (socket === ws && ws.readyState === WebSocket.OPEN) {
+              if (
+                Date.now() - lastSpeechActivityAt >= IDLE_SILENCE_HIBERNATE_MS
+              ) {
+                hibernated.value = true;
+                closeSocket("Idle silence hibernate");
+                return;
+              }
               try {
                 ws.send(JSON.stringify({ type: "KeepAlive" }));
               } catch {
@@ -203,8 +219,14 @@ export function createDeepgramLiveClient(): DeepgramLiveClient {
           if (socket !== ws) return;
           try {
             const msg = JSON.parse(event.data);
+            if (msg.type === "SpeechStarted") {
+              lastSpeechActivityAt = Date.now();
+            }
             if (msg.type === "Results") {
               const text = msg.channel?.alternatives?.[0]?.transcript ?? "";
+              if (text && text.trim()) {
+                lastSpeechActivityAt = Date.now();
+              }
               if (text && msg.is_final) {
                 const cleaned = cleanTranscriptText(text);
                 if (cleaned) {
@@ -308,6 +330,7 @@ export function createDeepgramLiveClient(): DeepgramLiveClient {
 
   function reset() {
     disconnect();
+    hibernated.value = false;
     transcript.value = "";
     interim.value = "";
     error.value = null;
@@ -317,6 +340,7 @@ export function createDeepgramLiveClient(): DeepgramLiveClient {
     state: {
       connected,
       connecting,
+      hibernated,
       error,
       transcript,
       interim,

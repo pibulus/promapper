@@ -8,22 +8,20 @@ import {
   closeSupporterModal,
   confirmStoredPass,
   isSupporterSignal,
-  localWhisperModelSignal,
   localWhisperSignal,
   passportDetailsSignal,
   refreshSupporterState,
   removeByoKey,
   saveByoKey,
-  selectLocalWhisperModel,
   supporterExpirySignal,
   supporterModalOpen,
   supporterTierSignal,
   toggleLocalWhisper,
 } from "@signals/supporterStore.ts";
 import {
+  getLocalWhisperModel,
+  hasCachedOfflineWhisper,
   preloadOfflineWhisper,
-  WHISPER_MODEL_OPTIONS,
-  type WhisperModelTier,
 } from "../utils/offlineWhisper.ts";
 import {
   clearPendingCheckout,
@@ -87,7 +85,6 @@ export default function SupporterModal() {
     : "";
   const activeByoKey = byokKeySignal.value;
   const localWhisperEnabled = localWhisperSignal.value;
-  const selectedWhisperModel = localWhisperModelSignal.value;
   const spanish = isSpanish();
 
   const [tab, setTab] = useState<"pass" | "byok" | "faq">("pass");
@@ -104,13 +101,9 @@ export default function SupporterModal() {
     "idle" | "sending" | "sent" | "error"
   >("idle");
   const [emailError, setEmailError] = useState<string | null>(null);
-  const [whisperPreloading, setWhisperPreloading] = useState<
-    WhisperModelTier | null
-  >(null);
+  const [whisperPreloading, setWhisperPreloading] = useState(false);
   const [whisperProgress, setWhisperProgress] = useState<number | null>(null);
-  const [whisperReadyTier, setWhisperReadyTier] = useState<
-    WhisperModelTier | null
-  >(null);
+  const [whisperCached, setWhisperCached] = useState(false);
 
   // BYOK state
   const [byoInput, setByoInput] = useState(activeByoKey || "");
@@ -176,6 +169,9 @@ export default function SupporterModal() {
   useEffect(() => {
     if (!isOpen || typeof window === "undefined") return;
     let cancelled = false;
+    void hasCachedOfflineWhisper().then((ok) => {
+      if (!cancelled && ok) setWhisperCached(true);
+    });
     (async () => {
       try {
         const res = await fetch("/api/supporter/checkout", {
@@ -378,22 +374,20 @@ export default function SupporterModal() {
     }
   }
 
-  async function handleSelectWhisperModel(tier: WhisperModelTier) {
-    selectLocalWhisperModel(tier);
-    if (!localWhisperEnabled) {
-      toggleLocalWhisper(true);
-    }
-    setWhisperPreloading(tier);
+  async function handlePreloadWhisper() {
+    if (whisperPreloading) return;
+    const tier = getLocalWhisperModel();
+    setWhisperPreloading(true);
     setWhisperProgress(0);
     try {
       await preloadOfflineWhisper(tier, (pct) => {
         setWhisperProgress(pct);
       });
-      setWhisperReadyTier(tier);
+      setWhisperCached(true);
     } catch {
       // Model will lazy-load on next recording take if offline or blocked
     } finally {
-      setWhisperPreloading(null);
+      setWhisperPreloading(false);
       setWhisperProgress(null);
     }
   }
@@ -704,27 +698,31 @@ export default function SupporterModal() {
                 </p>
               </div>
 
-              {/* On-Device Whisper (Local Audio Privacy Mode) + Model Size Selector */}
+              {/* Strict Local Audio Mode (Zero-Knob Auto-Tuned On-Device Engine) */}
               <div class="p-4 bg-[var(--surface-card)] border-3 border-[var(--line-ink)] rounded-xl shadow-[3px_3px_0px_var(--line-ink)] space-y-3">
                 <div class="flex items-center justify-between gap-3">
                   <div>
                     <div class="font-black text-xs text-[var(--soft-black)] flex items-center gap-1.5">
                       <span>🔒</span>
                       <span>
-                        {spanish
-                          ? "Modo de Audio Local (On-Device Whisper)"
-                          : "On-Device Whisper (Strict Local Audio Mode)"}
+                        {spanish ? "Audio 100% Local" : "Strict Local Audio"}
                       </span>
                     </div>
                     <p class="text-[11px] text-[var(--color-text-secondary)] mt-0.5 leading-relaxed">
                       {spanish
-                        ? "Transcribe dentro del navegador (WebAssembly / WebGPU). El audio crudo no sube a servidores de transcripción."
-                        : "Transcribes speech locally inside the browser (WebAssembly / WebGPU). Raw voice audio never uploads to cloud transcription servers."}
+                        ? "Transcribe en este dispositivo sin subir audio crudo. El motor óptimo se ajusta solo según tu equipo."
+                        : "Transcribes directly on this device so raw voice audio never uploads. Automatically tunes to your hardware."}
                     </p>
                   </div>
                   <button
                     type="button"
-                    onClick={() => toggleLocalWhisper()}
+                    onClick={() => {
+                      const next = !localWhisperEnabled;
+                      toggleLocalWhisper(next);
+                      if (next && !whisperCached) {
+                        void handlePreloadWhisper();
+                      }
+                    }}
                     class={`min-h-[44px] px-3.5 py-2 rounded-xl border-2 border-[var(--line-ink)] text-xs font-mono font-black shadow-[2px_2px_0px_var(--line-ink)] transition-all cursor-pointer shrink-0 ${
                       localWhisperEnabled
                         ? "bg-[var(--cta-plate)] text-[var(--soft-black)]"
@@ -738,56 +736,33 @@ export default function SupporterModal() {
                   </button>
                 </div>
 
-                {/* TalkType-style Model Tier Picker (Tiny ~75MB / Base ~140MB / Small HD Studio ~250MB) */}
-                <div class="pt-2 border-t-2 border-[var(--line-ink)]/10 space-y-2">
-                  <div class="flex items-center justify-between text-[11px] font-mono font-bold text-[var(--color-text-secondary)]">
-                    <span>
-                      {spanish
-                        ? "Tamaño del modelo Whisper (guardado en caché del navegador):"
-                        : "Whisper model size (cached in browser after first download):"}
-                    </span>
-                    {whisperPreloading && (
-                      <span class="text-[var(--accent-ink)] font-black">
-                        {spanish ? "Cargando" : "Loading"}{" "}
-                        {whisperProgress !== null ? `${whisperProgress}%` : "…"}
-                      </span>
-                    )}
-                    {!whisperPreloading && whisperReadyTier && (
-                      <span class="text-[var(--accent-ink)] font-black">
-                        ✓ {spanish ? "Listo en caché" : "Cached & ready"}
-                      </span>
-                    )}
-                  </div>
-                  <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                    {WHISPER_MODEL_OPTIONS.map((opt) => {
-                      const active = selectedWhisperModel === opt.tier;
-                      return (
-                        <button
-                          key={opt.tier}
-                          type="button"
-                          onClick={() => handleSelectWhisperModel(opt.tier)}
-                          class={`min-h-[44px] p-2.5 rounded-xl border-2 border-[var(--line-ink)] text-left transition-all cursor-pointer ${
-                            active
-                              ? "bg-[var(--accent-rose-wash-soft)] shadow-[2px_2px_0px_var(--line-ink)] -translate-y-0.5"
-                              : "bg-[var(--surface-white-warm)] opacity-85 hover:opacity-100"
-                          }`}
-                          aria-pressed={active}
-                        >
-                          <div class="flex items-center justify-between gap-1">
-                            <span class="text-[11px] font-mono font-black text-[var(--soft-black)]">
-                              {spanish ? opt.badgeEs : opt.badgeEn}
-                            </span>
-                            <span class="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-[var(--surface-card)] border border-[var(--line-ink)]/30 text-[var(--soft-black)]">
-                              {opt.sizeLabel}
-                            </span>
-                          </div>
-                          <p class="text-[10px] text-[var(--color-text-secondary)] mt-1 leading-snug">
-                            {spanish ? opt.descEs : opt.descEn}
-                          </p>
-                        </button>
-                      );
-                    })}
-                  </div>
+                <div class="pt-2 border-t-2 border-[var(--line-ink)]/10 flex items-center justify-between gap-2 text-[11px] font-mono font-bold text-[var(--color-text-secondary)]">
+                  <span>
+                    {whisperPreloading
+                      ? (spanish
+                        ? `Preparando motor local ${
+                          whisperProgress !== null ? `${whisperProgress}%` : "…"
+                        }`
+                        : `Preparing on-device voice ${
+                          whisperProgress !== null ? `${whisperProgress}%` : "…"
+                        }`)
+                      : whisperCached
+                      ? (spanish
+                        ? "✓ Listo en caché para respaldo local"
+                        : "✓ Cached & ready for instant local rescue")
+                      : (spanish
+                        ? "Opcional: guarda el motor en caché antes de una sesión"
+                        : "Optional: cache on-device voice ahead of a session")}
+                  </span>
+                  {!whisperCached && !whisperPreloading && (
+                    <button
+                      type="button"
+                      onClick={() => void handlePreloadWhisper()}
+                      class="px-2.5 py-1 rounded-lg bg-[var(--surface-white-warm)] border-2 border-[var(--line-ink)] text-[10px] font-mono font-black text-[var(--soft-black)] hover:bg-[var(--accent-rose-wash-soft)] transition-all cursor-pointer shrink-0"
+                    >
+                      {spanish ? "Guardar" : "Cache"}
+                    </button>
+                  )}
                 </div>
               </div>
 

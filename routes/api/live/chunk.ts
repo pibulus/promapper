@@ -11,8 +11,11 @@ import {
   guardRequest,
 } from "@services/requestGuard.ts";
 import { getAIService } from "@services/ai.ts";
-import { MAX_AUDIO_SIZE, uploadAudioFile } from "@services/audio.ts";
-import { deepgramKey, transcribeChunkDeepgram } from "@services/deepgram.ts";
+import { MAX_AUDIO_SIZE } from "@services/audio.ts";
+import {
+  houseFastSttConfigured,
+  transcribeWithHouseCascade,
+} from "@services/deepgram.ts";
 
 /** Live chunks can be very small (Opus compressed silence <200 bytes).
  *  Raise the floor only for clearly invalid blobs (<64 bytes = no audio). */
@@ -45,45 +48,36 @@ export const handler: Handlers = {
       }
 
       // Free-tier audio metering (no-op until AUDIO_BYTES_PER_DAY is set).
-      // A BYO request uses only that person's OpenRouter key. House Deepgram
+      // A BYO request uses only that person's OpenRouter key. House Groq/Deepgram
       // would otherwise run outside the house call ceiling on their behalf.
       const byoKey = getByoKey(req);
-      const useDeepgram = Boolean(deepgramKey()) && !byoKey;
+      const useHouseStt = houseFastSttConfigured() && !byoKey;
       const budgetBlock = await guardAudioBudget(
         req,
         audioFile.size,
-        useDeepgram,
+        useHouseStt,
       );
       if (budgetBlock) return budgetBlock;
+
+      const preferDiarization =
+        Deno.env.get("PROMAPPER_LIVE_DIARIZE") === "true" ||
+        new URL(req.url).searchParams.get("diarize") === "1";
 
       const ctrl = new AbortController();
       const timer = setTimeout(() => ctrl.abort(), CHUNK_TRANSCRIBE_TIMEOUT_MS);
       let transcription: { text: string; speakers: string[] };
       try {
-        // Deepgram first when configured (~300ms/chunk vs a multi-second
-        // LLM turn); any Deepgram failure falls through to the LLM path.
-        if (useDeepgram) {
-          try {
-            transcription = await transcribeChunkDeepgram(
-              audioFile,
-              ctrl.signal,
-            );
-          } catch (dgError) {
-            if (ctrl.signal.aborted) throw dgError;
-            console.warn("Deepgram chunk failed, falling back:", dgError);
-            const { part: audioPart } = await uploadAudioFile(audioFile);
-            transcription = await getAIService(byoKey).transcribeAudio(
-              audioPart,
-              ctrl.signal,
-            );
-          }
-        } else {
-          const { part: audioPart } = await uploadAudioFile(audioFile);
-          transcription = await getAIService(byoKey).transcribeAudio(
-            audioPart,
-            ctrl.signal,
-          );
-        }
+        // House cascade: Groq whisper-large-v3-turbo (US$0.04/hr, ~320ms) →
+        // Deepgram nova-3 (language=multi, diarize=true) → OpenRouter audio.
+        transcription = await transcribeWithHouseCascade(
+          audioFile,
+          getAIService(byoKey),
+          {
+            byoKey,
+            preferDiarization,
+            signal: ctrl.signal,
+          },
+        );
       } finally {
         clearTimeout(timer);
       }

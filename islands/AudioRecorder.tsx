@@ -41,7 +41,10 @@ import { enqueueApiRequest } from "../utils/requestQueue.ts";
 import { coerceFlowResult } from "../utils/coerceFlowResult.ts";
 import { soundBloom } from "@utils/sound.ts";
 import { formatTime, useRecorder } from "@utils/useRecorder.ts";
-import { transcribeWithOfflineWhisper } from "../utils/offlineWhisper.ts";
+import {
+  hasCachedOfflineWhisper,
+  transcribeWithOfflineWhisper,
+} from "../utils/offlineWhisper.ts";
 import {
   clearTake,
   startJournal,
@@ -431,16 +434,21 @@ export default function AudioRecorder(
         });
 
         if (!response.ok) {
-          const error = await response.json();
-          if (response.status === 429 && error.use_local_whisper) {
+          const error = await response.json().catch(() => ({}));
+          const canRescueWithLocalWhisper =
+            (response.status === 429 && Boolean(error.use_local_whisper)) ||
+            (response.status >= 500 && (await hasCachedOfflineWhisper()));
+          if (canRescueWithLocalWhisper) {
             showToast(
-              "Cloud audio allowance reached — finishing take with On-Device Whisper…",
+              response.status === 429
+                ? "Cloud audio allowance reached — finishing take on-device…"
+                : "Cloud speech busy — rescuing take on-device…",
               "info",
             );
             const localText = await transcribeWithOfflineWhisper(audioBlob);
             if (!localText.trim()) {
               throw new Error(
-                "No clear speech detected by On-Device Whisper.",
+                "No clear speech detected.",
               );
             }
             const fallbackRes = await fetch("/api/append", {
@@ -449,7 +457,7 @@ export default function AudioRecorder(
               signal,
             });
             if (!fallbackRes.ok) {
-              const fallbackErr = await fallbackRes.json();
+              const fallbackErr = await fallbackRes.json().catch(() => ({}));
               throw new Error(fallbackErr.error || "Failed to process");
             }
             return fallbackRes.json();

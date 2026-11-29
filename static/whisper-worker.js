@@ -58,9 +58,11 @@ async function createPipelineWithFallback(modelId, modelTier, onProgress) {
     }
   };
 
-  // For HD Studio ("small"), prefer WebGPU when the browser supports it,
+  // Prefer WebGPU for "base" and "small" whenever the browser exposes an adapter,
   // falling back automatically to quantized WASM if WebGPU init fails.
-  if (modelTier === "small" && (await hasWebGPU())) {
+  if (
+    (modelTier === "small" || modelTier === "base") && (await hasWebGPU())
+  ) {
     try {
       return await pipeline("automatic-speech-recognition", modelId, {
         dtype: {

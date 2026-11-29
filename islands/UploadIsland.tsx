@@ -29,7 +29,10 @@ import {
   type DeepgramLiveClient,
 } from "../utils/deepgramLive.ts";
 import { hasProAccess, localWhisperSignal } from "@signals/supporterStore.ts";
-import { transcribeWithOfflineWhisper } from "../utils/offlineWhisper.ts";
+import {
+  hasCachedOfflineWhisper,
+  transcribeWithOfflineWhisper,
+} from "../utils/offlineWhisper.ts";
 import { t } from "../utils/i18n.ts";
 
 // Module-level so pasted text survives the hero unmounting during processing
@@ -241,11 +244,14 @@ export default function UploadIsland(
         let finalLiveText = "";
         const client = deepgramClientRef.current;
         const wasConnected = isLiveConnected.value;
+        const wasHibernated = client ? client.state.hibernated.value : false;
         const hadError = client ? client.state.error.value !== null : false;
 
         if (client) {
           try {
-            finalLiveText = await client.finish(1200);
+            if (!wasHibernated) {
+              finalLiveText = await client.finish(3200);
+            }
           } catch (e) {
             console.warn("Error finalizing live stream:", e);
           } finally {
@@ -263,10 +269,10 @@ export default function UploadIsland(
           linkPendingJournal(audioBlob, journalRef.current.takeId);
         }
 
-        // If we captured live transcript words AND client was healthy throughout, process directly via text for instant mapping!
-        // If connection dropped mid-way or errored, fall back to the full recorded audio blob so no words are lost.
+        // If we captured live transcript words AND client stayed awake & healthy throughout, process directly via text for instant mapping!
+        // If socket hibernated on silence, dropped mid-way, or errored, settle the full MediaRecorder blob via Groq/Deepgram cascade so zero words are lost.
         if (
-          wasConnected && !hadError && finalLiveText &&
+          wasConnected && !wasHibernated && !hadError && finalLiveText &&
           finalLiveText.trim().length > 0
         ) {
           await processLiveTranscript(finalLiveText.trim(), audioBlob);
@@ -427,8 +433,13 @@ export default function UploadIsland(
           return localRes.json();
         }
 
+        const ext = audioBlob.type.includes("mp4")
+          ? "m4a"
+          : audioBlob.type.includes("ogg")
+          ? "ogg"
+          : "webm";
         const formData = new FormData();
-        formData.append("audio", audioBlob, "recording.webm");
+        formData.append("audio", audioBlob, `recording.${ext}`);
 
         const response = await fetch("/api/process", {
           method: "POST",
@@ -437,10 +448,15 @@ export default function UploadIsland(
         });
 
         if (!response.ok) {
-          const error = await response.json();
-          if (response.status === 429 && error.use_local_whisper) {
+          const error = await response.json().catch(() => ({}));
+          const canRescueWithLocalWhisper =
+            (response.status === 429 && Boolean(error.use_local_whisper)) ||
+            (response.status >= 500 && (await hasCachedOfflineWhisper()));
+          if (canRescueWithLocalWhisper) {
             showToast(
-              "Cloud audio allowance reached — finishing take with On-Device Whisper…",
+              response.status === 429
+                ? "Cloud audio allowance reached — finishing take on-device…"
+                : "Cloud speech busy — rescuing take on-device…",
               "info",
             );
             const localText = await transcribeWithOfflineWhisper(audioBlob);
@@ -454,7 +470,7 @@ export default function UploadIsland(
               signal,
             });
             if (!fallbackRes.ok) {
-              const fallbackErr = await fallbackRes.json();
+              const fallbackErr = await fallbackRes.json().catch(() => ({}));
               throw new Error(fallbackErr.error || "Processing failed");
             }
             return fallbackRes.json();
