@@ -171,3 +171,15 @@ Deno.test("mismatch: a bare sentinel still yields a usable sentence", () => {
   const parsed = parseFormatMismatch(FORMAT_MISMATCH_PREFIX);
   assert(parsed && parsed.length > 0);
 });
+
+Deno.test("picker reserves all 6 grid slots for Markdown presets while Deck lives in its dedicated Slide-o-Matic card", () => {
+  const picked = pickExportFormats({
+    actionItemCount: 5,
+    completedActionCount: 2,
+    topicCount: 8,
+    transcriptLength: 3000,
+    speakerCount: 3,
+  }).map((p) => p.id);
+  assertEquals(picked.length, EXPORT_SLOTS);
+  assertEquals(picked.includes("slide-deck"), false);
+});

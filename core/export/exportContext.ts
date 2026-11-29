@@ -86,16 +86,122 @@ export function buildExportContext(
   const actionItems = Array.isArray(data.actionItems) ? data.actionItems : [];
   const nodes = Array.isArray(data.nodes) ? data.nodes : [];
   const edges = Array.isArray(data.edges) ? data.edges : [];
+  const notes = data.notes?.trim() ?? "";
+  const magpieItems = Array.isArray(data.magpie) ? data.magpie : [];
+  const magpieBlock = magpieItems
+    .map((m) => {
+      if (m.kind === "file") {
+        return m.name ? `- [Attached file] ${m.name}` : "";
+      }
+      const val = (m.value || "").trim();
+      return val ? `- (${m.kind}) ${val}` : "";
+    })
+    .filter(Boolean)
+    .join("\n");
 
   const block = [
     title ? `PROJECT TITLE:\n${title}` : "",
     summary ? `CURRENT SUMMARY:\n${summary}` : "",
     actionItems.length ? formatActionItems(actionItems as ActionItem[]) : "",
     nodes.length ? formatTopics(nodes, edges) : "",
+    notes ? `USER NOTES:\n${notes}` : "",
+    magpieBlock ? `SAVED REFERENCES & LINKS:\n${magpieBlock}` : "",
     transcript ? `TRANSCRIPT:\n${transcript}` : "",
   ]
     .filter(Boolean)
     .join("\n\n---\n\n");
 
   return block || fallbackText;
+}
+
+/**
+ * Zero-latency ($0, offline-ready) structured Markdown export directly from the
+ * live board state — with GitHub checkboxes, @assignees, topics, notes, and transcript.
+ */
+export function buildInstantBoardMarkdown(
+  data: ConversationData | null | undefined,
+  fallbackText = "",
+): string {
+  if (!data) return fallbackText.trim();
+
+  const title = data.conversation?.title?.trim() || "Project Map";
+  const summary = data.summary?.trim() ?? "";
+  const actionItems = Array.isArray(data.actionItems) ? data.actionItems : [];
+  const open = actionItems.filter((i) => i.status !== "completed");
+  const done = actionItems.filter((i) => i.status === "completed");
+  const nodes = Array.isArray(data.nodes) ? data.nodes : [];
+  const edges = Array.isArray(data.edges) ? data.edges : [];
+  const notes = data.notes?.trim() ?? "";
+  const magpie = Array.isArray(data.magpie) ? data.magpie : [];
+  const transcript = (data.transcript?.text || data.conversation?.transcript ||
+    fallbackText || "").trim();
+
+  const sections: string[] = [`# ${title}`];
+
+  if (summary) {
+    sections.push(`## Summary\n\n${summary}`);
+  }
+
+  if (open.length > 0 || done.length > 0) {
+    const lines: string[] = ["## Action Items"];
+    const fmt = (item: ActionItem, checked: boolean) => {
+      const tags = [
+        item.assignee ? `@${item.assignee}` : "",
+        item.due_date ? `due ${item.due_date}` : "",
+      ]
+        .filter(Boolean)
+        .join(" · ");
+      return `- [${checked ? "x" : " "}] ${item.description}${
+        tags ? ` *(${tags})*` : ""
+      }`;
+    };
+    if (open.length > 0) {
+      lines.push("", ...open.map((i) => fmt(i as ActionItem, false)));
+    }
+    if (done.length > 0) {
+      lines.push(
+        "",
+        "### Completed",
+        ...done.map((i) => fmt(i as ActionItem, true)),
+      );
+    }
+    sections.push(lines.join("\n"));
+  }
+
+  if (nodes.length > 0) {
+    const labelById = new Map(nodes.map((n) => [n.id, n.label]));
+    const topicLines = [
+      "## Topics",
+      "",
+      ...nodes.map((n) => `- ${n.emoji ? `${n.emoji} ` : ""}**${n.label}**`),
+    ];
+    const connLines = edges
+      .map((e) => {
+        const src = labelById.get(e.source_topic_id);
+        const tgt = labelById.get(e.target_topic_id);
+        return src && tgt ? `- ${src} *${edgePhrase(e.kind, "→")}* ${tgt}` : "";
+      })
+      .filter(Boolean);
+    if (connLines.length > 0) {
+      topicLines.push("", "### Connections", ...connLines);
+    }
+    sections.push(topicLines.join("\n"));
+  }
+
+  if (notes) {
+    sections.push(`## Notes\n\n${notes}`);
+  }
+
+  const refLines = magpie
+    .filter((m) => m.kind !== "file" && m.value?.trim())
+    .map((m) => `- ${m.value.trim()}`);
+  if (refLines.length > 0) {
+    sections.push(`## References\n\n${refLines.join("\n")}`);
+  }
+
+  if (transcript) {
+    sections.push(`## Transcript\n\n${transcript}`);
+  }
+
+  return sections.join("\n\n");
 }

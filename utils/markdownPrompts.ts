@@ -65,10 +65,10 @@ export function parseFormatMismatch(result: string): string | null {
  * to actually use them instead of re-deriving from raw text.
  */
 const CONTEXT_GROUNDING =
-  `You will receive structured context blocks: PROJECT TITLE, CURRENT SUMMARY, OPEN/COMPLETED ACTION ITEMS (with assignees and due dates), TOPICS with their connections, and the TRANSCRIPT. Ground your output in those blocks — reuse the real names, tasks, and topics rather than re-deriving or inventing them.`;
+  `You will receive structured context blocks: PROJECT TITLE, CURRENT SUMMARY, OPEN/COMPLETED ACTION ITEMS (with assignees, due dates, and checkoff reasons), TOPICS with their connections, optional USER NOTES and SAVED REFERENCES & LINKS, and the TRANSCRIPT. Ground your output in those blocks — reuse the exact names, tasks, links, notes, and topics rather than inventing anything. Write in the same language as the conversation (e.g. Spanish if the transcript is in Spanish, English if English).`;
 
 const CONTEXT_PREAMBLE =
-  `${CONTEXT_GROUNDING} Output clean markdown only, with no preamble and no code fences.`;
+  `${CONTEXT_GROUNDING} Output clean Markdown only — zero preamble ("Here is…", "In this conversation…"), zero corporate throat-clearing, and no outer code fences.`;
 
 /**
  * The one preset whose output is NOT markdown: it emits Slideomatic deck JSON
@@ -102,12 +102,11 @@ export const markdownPrompts: MarkdownPrompt[] = [
     icon: "fa-users",
     description: "Minutes: who was there, what was decided, what's next",
     short: "Who, what, next",
-    prompt:
-      `If this appears to be a discussion or meeting conversation, convert it into meeting minutes including:
-• Date and participants (if mentioned)
-• Key discussion points
-• Decisions made
-• Action items`,
+    prompt: `Write sharp, skimmable meeting minutes people will actually read:
+- Open with \`# [Project Title]\` and a compact metadata line (participants if named, plus a 1-sentence purpose).
+- **Decisions Locked**: bullet every concrete decision or agreement reached (skip this heading only if zero decisions were made).
+- **Key Discussion Threads**: group substance by topic rather than chronological rambling — 2 to 5 tight bullets with specific numbers, tradeoffs, and speaker attributions where useful. Weave in any USER NOTES or SAVED REFERENCES naturally.
+- **Next Steps**: GitHub task-list checkboxes (\`- [ ]\`) for open items and (\`- [x]\`) for items completed during the session, keeping real \`@Owner\` names and timeframes only when stated.`,
     suggestInstead: ["summary-report", "research-notes"],
   },
   {
@@ -117,33 +116,39 @@ export const markdownPrompts: MarkdownPrompt[] = [
     description: "A tight overview of the key points and outcomes",
     short: "The short version",
     prompt:
-      "Create a concise summary of this conversation. Focus on key points, decisions, and outcomes. If the content is very brief, keep the summary proportionally short rather than padding it.",
+      `Write a crisp, high-signal executive brief of this conversation — zero filler, zero "the speakers discussed" padding:
+- **Bottom Line**: 2 to 3 direct sentences capturing what this is really about and where it landed.
+- **Key Takeaways**: 3 to 6 bold-lead bullets (\`- **Lead** — concrete detail\`) covering the core insights, decisions, and connections across topics and notes.
+- **Open Loops & Next Moves**: compact bullets or \`- [ ]\` checkboxes for what remains unresolved or queued next (omit if the input is tiny and has none).
+Scale length proportionally: a 30-second voice note gets a tight 5-line brief; a 45-minute session gets a thorough one-pager.`,
   },
   {
     id: "action-plan",
     label: "Plan",
     icon: "fa-list-check",
-    description: "Every task with its owner and timeframe",
-    short: "Tasks and owners",
+    description: "Structured execution plan with checkboxes, owners & sequence",
+    short: "Tasks and sequence",
     prompt:
-      `Extract and organize any action items or tasks from this conversation into a structured plan. Only include assignees when they are explicitly mentioned in the conversation. Format each item as:
-• Task: [description]
-• Assignee: [name] (only if explicitly mentioned)
-• Suggested timeframe (if mentioned)`,
+      `Turn this conversation's action items, topic dependencies, notes, and context into a clear, actionable Execution Plan using real Markdown checkboxes (\`- [ ]\` and \`- [x]\`):
+- Open with \`# [Project Title] — Action Plan\` and a 1-sentence **Goal** stating what success looks like.
+- Organize open work in logical execution order (respecting any \`depends on\` / \`blocks\` topic connections). If there are 4+ tasks, group them under sensible phase or workstream \`##\` headings (e.g. **Now / Immediate**, **Next**, **Follow-ups**); if 1–3 tasks, keep a single clean list.
+- Format each task on ONE clean line: \`- [ ] **Task description** — @Assignee · *Timeframe or dependency*\` (include \`@Assignee\` or timeframe ONLY when explicitly known from the context; never write "Assignee: Unassigned" or "Timeframe: TBD"). Add a short indented sub-bullet only when transcript/notes contain a crucial spec, link, or constraint for that task.
+- If COMPLETED ACTION ITEMS exist, include a brief \`## Completed\` section with \`- [x]\` checkboxes so progress is visible.
+- Close with **Blockers / Watchouts** (1–3 bullets) ONLY if real risks or open dependencies were raised.`,
     suggestInstead: ["summary-report"],
   },
   {
     id: "research-notes",
     label: "Research",
     icon: "fa-flask",
-    description: "Findings, methods, and open questions",
+    description: "Findings, methods, sources, and open questions",
     short: "Findings, questions",
-    prompt:
-      `If this conversation contains research-related discussion, format it as research notes with:
-• Topics discussed
-• Key findings
-• Methodologies mentioned
-• Areas for further investigation`,
+    prompt: `Synthesize this conversation into structured Research Group Notes:
+- \`# [Project Title] — Research Notes\`
+- **Core Question & Context**: 2–3 sentences framing the problem or hypothesis under study.
+- **Findings & Observations**: specific empirical points, patterns, or arguments surfaced, citing speakers where helpful.
+- **Methods, Tools & Sources**: datasets, scripts, protocols, USER NOTES, and SAVED REFERENCES & LINKS mentioned.
+- **Open Questions & Next Experiments**: unresolved tensions plus \`- [ ]\` checkboxes for concrete follow-up runs or readings.`,
     suggestInstead: ["summary-report", "meeting-minutes"],
   },
   {
@@ -302,12 +307,12 @@ export function pickExportFormats(
       ? 64
       : 10,
     "haiku": transcriptLength > 0 && transcriptLength < 600 ? 65 : 30,
-    // The party trick: below Summary, above the situational tail — visible
-    // whenever there's real content to present.
-    [DECK_PROMPT_ID]: transcriptLength >= 200 ? 68 : 20,
+    // Deck lives in its own dedicated Slide-o-Matic studio card in the drawer,
+    // so pickExportFormats reserves all 6 grid slots for Markdown document presets.
   };
 
   return markdownPrompts
+    .filter((p) => p.id !== DECK_PROMPT_ID)
     .map((p, i) => ({ p, s: score[p.id] ?? 0, i }))
     .sort((a, b) => b.s - a.s || a.i - b.i)
     .slice(0, EXPORT_SLOTS)

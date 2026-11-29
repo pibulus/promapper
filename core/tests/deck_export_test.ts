@@ -60,3 +60,35 @@ Deno.test("buildDeckUrl targets slideomatic's deck page", async () => {
     true,
   );
 });
+
+Deno.test("parseDeckJson survives surrounding prose, normalizes string body, and guards empty pillars", () => {
+  const noisy = "Sure! Here is your deck:\n```json\n" +
+    JSON.stringify([
+      { type: "title", title: "Lab Sync", subtitle: "Week 4" },
+      {
+        type: "pillars",
+        badge: "Tracks",
+        headline: "Empty pillars",
+        pillars: [],
+      },
+      { type: "standard", headline: "Next", body: "Line one\nLine two" },
+    ]) +
+    "\n```\nLet me know if you want edits.";
+  const parsed = parseDeckJson(noisy);
+  assertEquals(parsed?.length, 3);
+  assertEquals(parsed?.[1].type, "standard");
+  assertEquals(parsed?.[2].body, ["Line one", "Line two"]);
+});
+
+Deno.test("encodeDeckParam wraps meta.name when title is supplied", async () => {
+  const param = await encodeDeckParam(deck, "Garden Plan");
+  const b64 = param.slice(3).replace(/-/g, "+").replace(/_/g, "/");
+  const binary = atob(b64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  const stream = new Blob([bytes]).stream()
+    .pipeThrough(new DecompressionStream("gzip"));
+  const decoded = JSON.parse(await new Response(stream).text());
+  assertEquals(decoded.meta.name, "Garden Plan");
+  assertEquals(decoded.slides, deck);
+});

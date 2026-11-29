@@ -2,9 +2,9 @@
  * MarkdownMaker Drawer Island — Export Studio
  *
  * Right-hand slide-in studio for turning mapped conversations into crisp
- * documents, summaries, decks, or custom artifacts — with instant formatted
- * document preview, inline Markdown editing, PDF/Markdown download, and local
- * snapshots.
+ * documents, action plans, summaries, Slide-o-Matic presentation decks, or
+ * instant zero-latency board Markdown — with formatted preview, visual slide
+ * cards, inline Markdown/JSON editing, PDF/file download, and local snapshots.
  */
 
 import { useComputed, useSignal } from "@preact/signals";
@@ -17,6 +17,7 @@ import {
   pickExportFormats,
 } from "../utils/markdownPrompts.ts";
 import { buildDeckUrl, parseDeckJson } from "../utils/deckExport.ts";
+import { buildInstantBoardMarkdown } from "../core/export/exportContext.ts";
 import {
   soundBloom,
   soundHover,
@@ -28,6 +29,7 @@ import { markdownService } from "../utils/markdownService.ts";
 import { formatMarkdownSafe } from "../utils/sanitize.ts";
 import { showToast, showUndoToast } from "../utils/toast.ts";
 import { resampleIntoFreshMap } from "@utils/resample.ts";
+import { isSpanish } from "../utils/i18n.ts";
 import ChonkyQrCard from "../components/ChonkyQrCard.tsx";
 import {
   deriveSnapshotTitle,
@@ -44,7 +46,8 @@ interface MarkdownMakerDrawerProps {
   conversationId: string;
 }
 
-const MIN_VISIBLE_MS = 650;
+const MIN_VISIBLE_MS = 450;
+const INSTANT_BOARD_ID = "instant-board";
 
 type SavedOutput = ExportSnapshot;
 
@@ -54,6 +57,7 @@ export default function MarkdownMakerDrawer(
   const selectedPromptId = useSignal<string | null>(null);
   const customPrompt = useSignal("");
   const customOpen = useSignal(false);
+  const showMoreFormats = useSignal(false);
   const markdown = useSignal("");
   const previewMode = useSignal<"rendered" | "raw">("rendered");
   const justCopied = useSignal(false);
@@ -69,7 +73,9 @@ export default function MarkdownMakerDrawer(
   const [shouldRender, setShouldRender] = useState(false);
   const [isAnimating, setIsAnimating] = useState(false);
 
-  const visiblePrompts = useComputed(() => {
+  const spanish = isSpanish();
+
+  const recommendedPrompts = useComputed(() => {
     const data = conversationData.value;
     return pickExportFormats({
       actionItemCount: data?.actionItems?.length ?? 0,
@@ -82,10 +88,31 @@ export default function MarkdownMakerDrawer(
     });
   });
 
+  const extraPrompts = useComputed(() => {
+    const topIds = new Set(recommendedPrompts.value.map((p) => p.id));
+    return markdownPrompts.filter(
+      (p) => p.id !== DECK_PROMPT_ID && !topIds.has(p.id),
+    );
+  });
+
+  const parsedDeckSlides = useComputed(() => {
+    if (!markdown.value.trim()) return null;
+    if (selectedPromptId.value !== DECK_PROMPT_ID) return null;
+    return parseDeckJson(markdown.value);
+  });
+
+  const isDeckView = useComputed(() =>
+    selectedPromptId.value === DECK_PROMPT_ID &&
+    parsedDeckSlides.value !== null
+  );
+
   const runningLabel = useComputed(() => {
     const id = selectedPromptId.value;
-    if (!id) return "custom export";
-    return markdownPrompts.find((p) => p.id === id)?.label ?? "custom export";
+    if (!id) return spanish ? "exportación personalizada" : "custom export";
+    if (id === DECK_PROMPT_ID) {
+      return spanish ? "deck de Slide-o-Matic" : "Slide-o-Matic deck";
+    }
+    return markdownPrompts.find((p) => p.id === id)?.label ?? "export";
   });
 
   useEffect(() => {
@@ -127,29 +154,44 @@ export default function MarkdownMakerDrawer(
 
   useEffect(() => {
     if (!isOpen) return;
-
     function handleEscape(event: KeyboardEvent) {
-      if (event.key === "Escape") {
-        onClose();
-      }
+      if (event.key === "Escape") onClose();
     }
-
     window.addEventListener("keydown", handleEscape);
     return () => window.removeEventListener("keydown", handleEscape);
   }, [isOpen, onClose]);
+
+  async function refreshDeckUrlFromContent(rawContent: string) {
+    const slides = parseDeckJson(rawContent);
+    if (!slides) {
+      deckUrl.value = null;
+      return null;
+    }
+    const projectTitle = conversationData.value?.conversation?.title;
+    const url = await buildDeckUrl(slides, projectTitle);
+    deckUrl.value = url;
+    return slides;
+  }
 
   function loadSavedOutputs() {
     savedOutputs.value = getSnapshotsFor(conversationId);
   }
 
+  function currentFormatLabel(): string {
+    if (selectedPromptId.value === INSTANT_BOARD_ID) return "Board";
+    if (selectedPromptId.value) {
+      return (
+        markdownPrompts.find((p) => p.id === selectedPromptId.value)?.label ||
+        "Custom"
+      );
+    }
+    return "Custom";
+  }
+
   function saveOutput() {
     if (!markdown.value || !conversationId) return;
 
-    const label = selectedPromptId.value
-      ? markdownPrompts.find((p) => p.id === selectedPromptId.value)?.label ||
-        "Custom"
-      : "Custom";
-
+    const label = currentFormatLabel();
     const allOutputs = getAllSnapshots();
     const existingIndex = activeDraftId.value
       ? allOutputs.findIndex((o) => o.id === activeDraftId.value)
@@ -197,16 +239,31 @@ export default function MarkdownMakerDrawer(
     );
   }
 
-  function loadDraft(
+  async function loadDraft(
     output: SavedOutput,
     mode: "rendered" | "raw" = "rendered",
   ) {
+    error.value = null;
+    formatHint.value = null;
     markdown.value = output.content;
     activeDraftId.value = output.id;
+
+    const isSavedDeck = output.prompt === "Deck" ||
+      parseDeckJson(output.content) !== null;
+    if (isSavedDeck) {
+      selectedPromptId.value = DECK_PROMPT_ID;
+      await refreshDeckUrlFromContent(output.content);
+    } else {
+      deckUrl.value = null;
+      const matched = markdownPrompts.find((p) => p.label === output.prompt);
+      selectedPromptId.value = matched?.id ??
+        (output.prompt === "Board" ? INSTANT_BOARD_ID : null);
+    }
+
     previewMode.value = mode;
     showToast(
       mode === "raw"
-        ? "Loaded in Markdown editor"
+        ? (isSavedDeck ? "Loaded deck JSON" : "Loaded in Markdown editor")
         : "Snapshot loaded into preview",
       "info",
     );
@@ -237,33 +294,79 @@ export default function MarkdownMakerDrawer(
     });
   }
 
-  async function generateFromPreset(promptId: string) {
-    const promptOption = markdownPrompts.find((p) => p.id === promptId);
-    if (!promptOption || !transcript.trim()) {
-      error.value = "No transcript content available yet.";
-      showToast("No transcript content available yet", "error");
+  function generateInstantBoard() {
+    const instant = buildInstantBoardMarkdown(
+      conversationData.value,
+      transcript,
+    );
+    if (!instant.trim()) {
+      showToast("Nothing on the board to export yet", "warning");
       return;
     }
-    await runExport(() =>
-      markdownService.generateMarkdown(
-        buildExportPrompt(promptOption),
-        transcript,
-        conversationData.value ?? undefined,
-      ), promptId);
+    error.value = null;
+    formatHint.value = null;
+    deckUrl.value = null;
+    selectedPromptId.value = INSTANT_BOARD_ID;
+    activeDraftId.value = null;
+    markdown.value = instant;
+    previewMode.value = "rendered";
+    soundBloom();
+    showToast(
+      spanish
+        ? "Markdown instantáneo del tablero listo"
+        : "Instant board Markdown ready",
+      "success",
+    );
+  }
+
+  async function generateFromPreset(promptId: string) {
+    const promptOption = markdownPrompts.find((p) => p.id === promptId);
+    const hasBoardContent = Boolean(
+      transcript.trim() ||
+        conversationData.value?.summary?.trim() ||
+        (conversationData.value?.actionItems?.length ?? 0) > 0,
+    );
+    if (!promptOption || !hasBoardContent) {
+      error.value = "No map or transcript content available yet.";
+      showToast("No content available to export yet", "error");
+      return;
+    }
+    const sourceText = transcript.trim() ||
+      conversationData.value?.summary?.trim() ||
+      conversationData.value?.conversation?.title || "Project map";
+    await runExport(
+      () =>
+        markdownService.generateMarkdown(
+          buildExportPrompt(promptOption),
+          sourceText,
+          conversationData.value ?? undefined,
+        ),
+      promptId,
+    );
   }
 
   async function generateFromCustom() {
-    if (!customPrompt.value.trim() || !transcript.trim()) {
+    const hasBoardContent = Boolean(
+      transcript.trim() ||
+        conversationData.value?.summary?.trim() ||
+        (conversationData.value?.actionItems?.length ?? 0) > 0,
+    );
+    if (!customPrompt.value.trim() || !hasBoardContent) {
       error.value = "Describe a format first so we know what to build.";
       showToast("Describe a format first", "warning");
       return;
     }
-    await runExport(() =>
-      markdownService.generateMarkdown(
-        customPrompt.value,
-        transcript,
-        conversationData.value ?? undefined,
-      ), null);
+    const sourceText = transcript.trim() ||
+      conversationData.value?.summary?.trim() || "Project map";
+    await runExport(
+      () =>
+        markdownService.generateMarkdown(
+          customPrompt.value,
+          sourceText,
+          conversationData.value ?? undefined,
+        ),
+      null,
+    );
   }
 
   async function runExport(
@@ -301,19 +404,25 @@ export default function MarkdownMakerDrawer(
         const slides = parseDeckJson(result);
         if (!slides) {
           error.value =
-            "The deck didn't come out cleanly — give it another go.";
+            "The slide deck didn't come out cleanly — give it another go.";
           showToast(
-            "The deck didn't come out cleanly — try again",
+            "The slide deck didn't come out cleanly — try again",
             "error",
           );
           return;
         }
-        const url = await buildDeckUrl(slides);
+        const projectTitle = conversationData.value?.conversation?.title;
+        const url = await buildDeckUrl(slides, projectTitle);
         markdown.value = JSON.stringify(slides, null, 2);
-        previewMode.value = "raw";
+        previewMode.value = "rendered";
         activeDraftId.value = null;
         deckUrl.value = url;
-        showToast("Deck ready — open it below", "success");
+        showToast(
+          spanish
+            ? `Deck listo (${slides.length} diapositivas) — ábrelo en Slide-o-Matic`
+            : `Deck ready (${slides.length} slides) — open in Slide-o-Matic`,
+          "success",
+        );
       } else {
         markdown.value = result;
         previewMode.value = "rendered";
@@ -364,40 +473,43 @@ export default function MarkdownMakerDrawer(
     });
   }
 
-  function downloadMarkdown() {
+  function downloadExportFile() {
     if (!markdown.value) return;
 
     try {
-      const blob = new Blob([markdown.value], { type: "text/markdown" });
+      const asJson = selectedPromptId.value === DECK_PROMPT_ID;
+      const blob = new Blob([markdown.value], {
+        type: asJson ? "application/json" : "text/markdown",
+      });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
 
-      const promptLabel = selectedPromptId.value
-        ? markdownPrompts.find((p) => p.id === selectedPromptId.value)?.label ||
-          "Export"
-        : "CustomExport";
+      const promptLabel = currentFormatLabel();
       const titleSlug = (conversationData.value?.conversation?.title ?? "")
-        .toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "")
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "")
         .slice(0, 40);
       const timestamp = new Date().toISOString().split("T")[0];
+      const ext = asJson ? "json" : "md";
       a.download = `${
         titleSlug ? titleSlug + "-" : ""
-      }${promptLabel}-${timestamp}.md`;
+      }${promptLabel}-${timestamp}.${ext}`;
 
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
 
-      showToast("Downloaded .md file", "success");
+      showToast(`Downloaded .${ext} file`, "success");
     } catch (_err) {
       showToast("Failed to download", "error");
     }
   }
 
   function downloadPDF() {
-    if (!markdown.value) return;
+    if (!markdown.value || selectedPromptId.value === DECK_PROMPT_ID) return;
 
     try {
       const printWindow = window.open("", "_blank");
@@ -406,10 +518,7 @@ export default function MarkdownMakerDrawer(
         return;
       }
 
-      const promptLabel = selectedPromptId.value
-        ? markdownPrompts.find((p) => p.id === selectedPromptId.value)?.label ||
-          "Export"
-        : "Custom Export";
+      const promptLabel = currentFormatLabel();
 
       const escapeHtml = (s: string) =>
         s
@@ -424,6 +533,7 @@ export default function MarkdownMakerDrawer(
           .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
           .replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<em>$2</em>")
           .replace(/`([^`]+)`/g, "<code>$1</code>");
+
       const renderPrintHtml = (md: string): string => {
         const out: string[] = [];
         let para: string[] = [];
@@ -515,6 +625,24 @@ export default function MarkdownMakerDrawer(
             out.push(`<h${level}>${inline(heading[2])}</h${level}>`);
             continue;
           }
+          const checkbox = line.match(/^\s*[-*•]\s+\[([ xX])\]\s+(.*)$/);
+          if (checkbox) {
+            flushPara();
+            if (list !== "ul") {
+              closeList();
+              out.push(`<ul class="task-list">`);
+              list = "ul";
+            }
+            const checked = checkbox[1].toLowerCase() === "x";
+            out.push(
+              `<li class="task-item${
+                checked ? " is-done" : ""
+              }"><span class="task-box">${checked ? "☑" : "☐"}</span> ${
+                inline(checkbox[2])
+              }</li>`,
+            );
+            continue;
+          }
           const bullet = line.match(/^\s*[-*•]\s+(.*)$/);
           const numbered = line.match(/^\s*\d+[.)]\s+(.*)$/);
           if (bullet || numbered) {
@@ -574,11 +702,11 @@ export default function MarkdownMakerDrawer(
                 margin-top: 1.5em;
               }
               h1 { font-size: 22pt; border-bottom: 1px solid ${RULE}; padding-bottom: 0.35em; }
-              h2 { font-size: 18pt; }
-              h3 { font-size: 14pt; }
-              h4 { font-size: 12pt; }
+              h2 { font-size: 16pt; margin-bottom: 0.45em; }
+              h3 { font-size: 13pt; }
+              h4 { font-size: 11.5pt; }
               p {
-                margin: 0.8em 0;
+                margin: 0.75em 0;
               }
               blockquote {
                 margin: 1em 0;
@@ -602,10 +730,10 @@ export default function MarkdownMakerDrawer(
               th { background: #faf3ea; }
               tr { break-inside: avoid; }
               code, pre {
-                background: #f3f4f6;
+                background: #faf3ea;
                 padding: 2px 6px;
-                border-radius: 3px;
-                font-family: 'Courier New', monospace;
+                border-radius: 4px;
+                font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
               }
               pre {
                 padding: 1em;
@@ -613,23 +741,43 @@ export default function MarkdownMakerDrawer(
               }
               ul, ol {
                 margin: 0.5em 0;
-                padding-left: 2em;
+                padding-left: 1.8em;
+              }
+              ul.task-list {
+                list-style: none;
+                padding-left: 0.4em;
               }
               li {
-                margin: 0.3em 0;
+                margin: 0.35em 0;
+              }
+              li.task-item {
+                display: flex;
+                align-items: baseline;
+                gap: 0.5em;
+              }
+              li.task-item.is-done {
+                color: #6b5d53;
+              }
+              .task-box {
+                font-size: 1.08em;
+                font-weight: 700;
               }
               .header {
-                text-align: center;
-                margin-bottom: 2em;
-                padding-bottom: 1em;
-                border-bottom: 1px solid ${RULE};
+                margin-bottom: 1.8em;
+                padding-bottom: 0.85em;
+                border-bottom: 2px solid ${INK};
+              }
+              .header h1 {
+                border-bottom: none;
+                margin: 0;
+                padding: 0;
               }
               .footer {
                 margin-top: 3em;
                 padding-top: 1em;
-                border-top: 1px solid #e5e7eb;
+                border-top: 1px solid ${RULE};
                 font-size: 9pt;
-                color: #6b7280;
+                color: #6b5d53;
                 text-align: center;
               }
             </style>
@@ -637,9 +785,9 @@ export default function MarkdownMakerDrawer(
           <body>
             <div class="header">
               <h1>${escapeHtml(docTitle)}</h1>
-              <p style="color: #6b7280; font-size: 11pt;">${
+              <p style="color: #6b5d53; font-size: 10.5pt; margin: 0.35em 0 0;">${
         escapeHtml(promptLabel)
-      } · ${new Date().toLocaleDateString()}</p>
+      } &middot; ${new Date().toLocaleDateString()}</p>
             </div>
             <div>${htmlContent}</div>
             <div class="footer">
@@ -662,13 +810,15 @@ export default function MarkdownMakerDrawer(
 
   if (!shouldRender) return null;
 
-  const renderedPreviewHtml = markdown.value && previewMode.value === "rendered"
-    ? formatMarkdownSafe(
-      selectedPromptId.value === DECK_PROMPT_ID
-        ? `\`\`\`json\n${markdown.value}\n\`\`\``
-        : markdown.value,
-    )
-    : "";
+  const renderedPreviewHtml =
+    markdown.value && previewMode.value === "rendered" &&
+      !isDeckView.value
+      ? formatMarkdownSafe(markdown.value)
+      : "";
+
+  const visibleGridPrompts = showMoreFormats.value
+    ? [...recommendedPrompts.value, ...extraPrompts.value]
+    : recommendedPrompts.value;
 
   return (
     <>
@@ -684,7 +834,7 @@ export default function MarkdownMakerDrawer(
         ref={drawerRef}
         role="dialog"
         aria-modal="true"
-        aria-label="Export conversation"
+        aria-label={spanish ? "Exportar conversación" : "Export conversation"}
         tabIndex={-1}
         class={`markdown-maker-drawer export-drawer ${
           isAnimating ? "is-open" : ""
@@ -696,10 +846,12 @@ export default function MarkdownMakerDrawer(
             <span class="card-header-icon" aria-hidden="true">
               <i class="fa fa-file-export"></i>
             </span>
-            <h3 class="card-header-heading">Export</h3>
+            <h3 class="card-header-heading">
+              {spanish ? "Estudio de Exportación" : "Export Studio"}
+            </h3>
             {savedOutputs.value.length > 0 && (
               <span class="card-header-count">
-                {savedOutputs.value.length} saved
+                {savedOutputs.value.length} {spanish ? "guardados" : "saved"}
               </span>
             )}
           </div>
@@ -708,7 +860,7 @@ export default function MarkdownMakerDrawer(
               type="button"
               onClick={onClose}
               class="card-icon-btn tooltip-btn"
-              data-tip="Close"
+              data-tip={spanish ? "Cerrar" : "Close"}
               data-tip-align="right"
               aria-label="Close export drawer"
             >
@@ -719,29 +871,50 @@ export default function MarkdownMakerDrawer(
 
         {/* Content */}
         <div class="flex-1 overflow-y-auto p-4 space-y-3.5">
-          {/* Format Picker Header + Contextual Six */}
-          <div>
+          {/* Format Picker Header + Instant Board + Custom */}
+          <div class="space-y-2.5">
             <div class="export-studio-lead">
-              <span>Choose a format fitted to this map</span>
-              <button
-                type="button"
-                class={`export-custom-pill ${
-                  customOpen.value ? "is-open" : ""
-                }`}
-                aria-expanded={customOpen.value}
-                onMouseEnter={soundHover}
-                onClick={() => {
-                  soundToggle(!customOpen.value);
-                  customOpen.value = !customOpen.value;
-                }}
-              >
-                <i class="fa fa-pen" aria-hidden="true"></i>
-                <span>Custom…</span>
-              </button>
+              <span>
+                {spanish ? "Documentos y planes" : "Documents & plans"}
+              </span>
+              <div class="inline-flex items-center gap-1.5">
+                <button
+                  type="button"
+                  class={`export-custom-pill ${
+                    selectedPromptId.value === INSTANT_BOARD_ID ? "is-open" : ""
+                  }`}
+                  title={spanish
+                    ? "Exportación instantánea sin espera (resumen, tareas y notas)"
+                    : "Zero-wait export of current summary, tasks, topics & notes"}
+                  onMouseEnter={soundHover}
+                  onClick={() => {
+                    soundTick();
+                    generateInstantBoard();
+                  }}
+                >
+                  <i class="fa fa-clipboard-list" aria-hidden="true"></i>
+                  <span>{spanish ? "Tablero .md" : "Instant .md"}</span>
+                </button>
+                <button
+                  type="button"
+                  class={`export-custom-pill ${
+                    customOpen.value ? "is-open" : ""
+                  }`}
+                  aria-expanded={customOpen.value}
+                  onMouseEnter={soundHover}
+                  onClick={() => {
+                    soundToggle(!customOpen.value);
+                    customOpen.value = !customOpen.value;
+                  }}
+                >
+                  <i class="fa fa-pen" aria-hidden="true"></i>
+                  <span>{spanish ? "A medida…" : "Custom…"}</span>
+                </button>
+              </div>
             </div>
 
             <div class="export-format-grid">
-              {visiblePrompts.value.map((promptOption) => (
+              {visibleGridPrompts.map((promptOption) => (
                 <button
                   key={promptOption.id}
                   type="button"
@@ -771,12 +944,81 @@ export default function MarkdownMakerDrawer(
               ))}
             </div>
 
+            {extraPrompts.value.length > 0 && (
+              <div class="flex justify-end">
+                <button
+                  type="button"
+                  class="text-[11px] font-mono font-bold text-[var(--color-text-secondary)] hover:text-[var(--ink-carbon)] inline-flex items-center gap-1 cursor-pointer py-0.5"
+                  onClick={() => {
+                    soundTick();
+                    showMoreFormats.value = !showMoreFormats.value;
+                  }}
+                >
+                  <span>
+                    {showMoreFormats.value
+                      ? (spanish ? "Menos formatos" : "Fewer formats")
+                      : (spanish
+                        ? `Más formatos (${extraPrompts.value.length})`
+                        : `More formats (${extraPrompts.value.length})`)}
+                  </span>
+                  <i
+                    class={`fa fa-chevron-down transition-transform ${
+                      showMoreFormats.value ? "rotate-180" : ""
+                    }`}
+                    aria-hidden="true"
+                  />
+                </button>
+              </div>
+            )}
+
+            {/* Dedicated Always-Visible Slide-o-Matic Presentation Channel */}
+            <div
+              class={`export-deck-banner ${
+                selectedPromptId.value === DECK_PROMPT_ID ? "is-selected" : ""
+              }`}
+            >
+              <div class="flex items-center gap-2.5 min-w-0">
+                <span class="export-chip__icon-box shrink-0" aria-hidden="true">
+                  <i class="fa fa-display export-chip__icon"></i>
+                </span>
+                <div class="min-w-0">
+                  <div class="font-bold text-xs text-[var(--ink-carbon)] leading-tight">
+                    Slide-o-Matic Deck
+                  </div>
+                  <div class="text-[11px] text-[var(--color-text-secondary)] leading-snug truncate">
+                    {spanish
+                      ? "6–9 diapositivas listas para presentar"
+                      : "6–9 slides built from this map, ready to present"}
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                class="export-action-btn export-action-btn--primary shrink-0"
+                disabled={loading.value}
+                onMouseEnter={soundHover}
+                onClick={() => {
+                  soundTick();
+                  generateFromPreset(DECK_PROMPT_ID);
+                }}
+              >
+                <i class="fa fa-display" aria-hidden="true"></i>
+                <span>
+                  {selectedPromptId.value === DECK_PROMPT_ID && deckUrl.value
+                    ? (spanish ? "Regenerar" : "Rebuild")
+                    : (spanish ? "Crear deck" : "Build slides")}
+                </span>
+              </button>
+            </div>
+
             {customOpen.value && (
               <div class="export-custom-body">
                 <textarea
                   id="custom-prompt-input"
                   class="export-textarea h-24"
-                  placeholder="Describe any document — a handoff memo, client update, packing list, project brief…"
+                  placeholder={spanish
+                    ? "Describe cualquier documento — memo de entrega, reporte a cliente, protocolo de laboratorio…"
+                    : "Describe any document — a handoff memo, client update, grant outline, project brief…"}
                   maxLength={5000}
                   value={customPrompt.value}
                   onInput={(e) =>
@@ -792,17 +1034,20 @@ export default function MarkdownMakerDrawer(
                     soundTick();
                     generateFromCustom();
                   }}
-                  disabled={loading.value || !customPrompt.value.trim() ||
-                    !transcript.trim()}
+                  disabled={loading.value || !customPrompt.value.trim()}
                 >
                   <i class="fa fa-wand-magic-sparkles" aria-hidden="true"></i>
-                  <span>Draft custom export</span>
+                  <span>
+                    {spanish
+                      ? "Generar exportación a medida"
+                      : "Draft custom export"}
+                  </span>
                 </button>
               </div>
             )}
           </div>
 
-          {/* Loading state — uses verified fa-spinner from subset */}
+          {/* Loading state */}
           {loading.value && (
             <div
               class="export-loading-card"
@@ -813,13 +1058,21 @@ export default function MarkdownMakerDrawer(
                 <i class="fa fa-spinner fa-spin"></i>
               </div>
               <div class="export-loading-copy">
-                <strong>Drafting {runningLabel.value}…</strong>
-                <span>Pulling structure, topics, and takeaways together</span>
+                <strong>
+                  {spanish
+                    ? `Preparando ${runningLabel.value}…`
+                    : `Drafting ${runningLabel.value}…`}
+                </strong>
+                <span>
+                  {spanish
+                    ? "Conectando decisiones, temas, notas y tareas"
+                    : "Pulling decisions, tasks, notes, and takeaways together"}
+                </span>
               </div>
             </div>
           )}
 
-          {/* Error Display — warm rose wash, never alarm-red */}
+          {/* Error Display */}
           {error.value && (
             <div class="export-note export-note--error" role="alert">
               <i class="fa fa-circle-exclamation" aria-hidden="true"></i>
@@ -835,29 +1088,41 @@ export default function MarkdownMakerDrawer(
             </div>
           )}
 
-          {/* Fresh deck — one tap opens it in Slideomatic */}
+          {/* Fresh or Restored Slide-o-Matic Deck Launch + QR */}
           {deckUrl.value && (
             <div class="space-y-2">
               <a
                 href={deckUrl.value}
                 target="_blank"
                 rel="noopener"
-                class="btn btn--primary w-full"
+                class="btn btn--primary w-full flex items-center justify-center gap-2"
               >
                 <i class="fa fa-display" aria-hidden="true"></i>
-                <span>Open slide deck</span>
+                <span>
+                  {spanish
+                    ? "Abrir presentación en Slide-o-Matic"
+                    : "Open in Slide-o-Matic"}
+                </span>
+                <i
+                  class="fa fa-arrow-up-right-from-square text-[11px]"
+                  aria-hidden="true"
+                />
               </a>
               <ChonkyQrCard
                 url={deckUrl.value}
-                title="Scan to open deck on phone"
-                subtitle="Beam presentation directly to another screen"
-                badge="Slideomatic"
+                title={spanish
+                  ? "Escanea para abrir en otro dispositivo"
+                  : "Scan to open deck on phone or projector"}
+                subtitle={spanish
+                  ? "Abre la presentación directamente en otra pantalla"
+                  : "Beam presentation directly to another screen"}
+                badge="Slide-o-Matic"
                 compact
               />
             </div>
           )}
 
-          {/* Document Preview & Markdown Editor Studio */}
+          {/* Document & Slide Preview Studio */}
           {markdown.value && (
             <div class="export-preview">
               <div class="export-preview-bar">
@@ -877,8 +1142,17 @@ export default function MarkdownMakerDrawer(
                       previewMode.value = "rendered";
                     }}
                   >
-                    <i class="fa fa-file-lines" aria-hidden="true"></i>
-                    <span>Preview</span>
+                    <i
+                      class={`fa ${
+                        isDeckView.value ? "fa-display" : "fa-file-lines"
+                      }`}
+                      aria-hidden="true"
+                    />
+                    <span>
+                      {isDeckView.value
+                        ? (spanish ? "Diapositivas" : "Slides")
+                        : (spanish ? "Vista" : "Preview")}
+                    </span>
                   </button>
                   <button
                     type="button"
@@ -892,47 +1166,79 @@ export default function MarkdownMakerDrawer(
                     }}
                   >
                     <i class="fa fa-pen" aria-hidden="true"></i>
-                    <span>Markdown</span>
+                    <span>{isDeckView.value ? "JSON" : "Markdown"}</span>
                   </button>
                 </div>
 
                 {activeDraftId.value && (
-                  <span class="export-draft-pill">Saved draft</span>
+                  <span class="export-draft-pill">
+                    {spanish ? "Guardado" : "Saved draft"}
+                  </span>
                 )}
               </div>
 
-              {/* Explicit labeled action bar — zero mystery meat */}
+              {/* Context-aware labeled action bar */}
               <div class="export-actions-bar">
+                {isDeckView.value && deckUrl.value
+                  ? (
+                    <a
+                      href={deckUrl.value}
+                      target="_blank"
+                      rel="noopener"
+                      class="export-action-btn export-action-btn--primary"
+                    >
+                      <i class="fa fa-display" aria-hidden="true"></i>
+                      <span>Slide-o-Matic</span>
+                      <i
+                        class="fa fa-arrow-up-right-from-square text-[10px]"
+                        aria-hidden="true"
+                      />
+                    </a>
+                  )
+                  : null}
                 <button
                   type="button"
-                  class="export-action-btn export-action-btn--primary"
+                  class={`export-action-btn ${
+                    isDeckView.value ? "" : "export-action-btn--primary"
+                  }`}
                   onClick={copyToClipboard}
                 >
                   <i
                     class={`fa ${justCopied.value ? "fa-check" : "fa-copy"}`}
                     aria-hidden="true"
-                  >
-                  </i>
-                  <span>{justCopied.value ? "Copied!" : "Copy"}</span>
+                  />
+                  <span>
+                    {justCopied.value
+                      ? (spanish ? "¡Copiado!" : "Copied!")
+                      : (spanish ? "Copiar" : "Copy")}
+                  </span>
                 </button>
                 <button
                   type="button"
                   class="export-action-btn tooltip-btn"
-                  data-tip="Download Markdown file"
-                  onClick={downloadMarkdown}
+                  data-tip={selectedPromptId.value === DECK_PROMPT_ID
+                    ? "Download Slide-o-Matic .json"
+                    : "Download Markdown file"}
+                  onClick={downloadExportFile}
                 >
                   <i class="fa fa-download" aria-hidden="true"></i>
-                  <span>.md</span>
+                  <span>
+                    {selectedPromptId.value === DECK_PROMPT_ID
+                      ? ".json"
+                      : ".md"}
+                  </span>
                 </button>
-                <button
-                  type="button"
-                  class="export-action-btn tooltip-btn"
-                  data-tip="Print or save as PDF"
-                  onClick={downloadPDF}
-                >
-                  <i class="fa fa-file-pdf" aria-hidden="true"></i>
-                  <span>PDF</span>
-                </button>
+                {selectedPromptId.value !== DECK_PROMPT_ID && (
+                  <button
+                    type="button"
+                    class="export-action-btn tooltip-btn"
+                    data-tip="Print or save as PDF"
+                    onClick={downloadPDF}
+                  >
+                    <i class="fa fa-file-pdf" aria-hidden="true"></i>
+                    <span>PDF</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   class="export-action-btn tooltip-btn"
@@ -942,22 +1248,109 @@ export default function MarkdownMakerDrawer(
                   onClick={saveOutput}
                 >
                   <i class="fa fa-save" aria-hidden="true"></i>
-                  <span>{activeDraftId.value ? "Update" : "Save"}</span>
+                  <span>
+                    {activeDraftId.value
+                      ? (spanish ? "Actualizar" : "Update")
+                      : (spanish ? "Guardar" : "Save")}
+                  </span>
                 </button>
-                <button
-                  type="button"
-                  class="export-action-btn tooltip-btn"
-                  data-tip="Turn this export into a fresh map"
-                  data-tip-align="right"
-                  onClick={() => resampleText(markdown.value)}
-                >
-                  <i class="fa fa-wand-magic-sparkles" aria-hidden="true"></i>
-                  <span>Resample</span>
-                </button>
+                {selectedPromptId.value !== DECK_PROMPT_ID && (
+                  <button
+                    type="button"
+                    class="export-action-btn tooltip-btn"
+                    data-tip="Turn this export into a fresh map"
+                    data-tip-align="right"
+                    onClick={() => resampleText(markdown.value)}
+                  >
+                    <i class="fa fa-wand-magic-sparkles" aria-hidden="true"></i>
+                    <span>Resample</span>
+                  </button>
+                )}
               </div>
 
               <div class="export-preview-body">
-                {previewMode.value === "rendered"
+                {previewMode.value === "rendered" && isDeckView.value &&
+                    parsedDeckSlides.value
+                  ? (
+                    <div class="space-y-2.5">
+                      {parsedDeckSlides.value.map((slide, idx) => {
+                        const sType = String(slide.type || "standard");
+                        const badge = typeof slide.badge === "string"
+                          ? slide.badge
+                          : sType.toUpperCase();
+                        const titleText = typeof slide.title === "string"
+                          ? slide.title
+                          : typeof slide.headline === "string"
+                          ? slide.headline
+                          : typeof slide.quote === "string"
+                          ? `“${slide.quote}”`
+                          : `Slide ${idx + 1}`;
+                        const subText = typeof slide.subtitle === "string"
+                          ? slide.subtitle
+                          : typeof slide.attribution === "string"
+                          ? `— ${slide.attribution}`
+                          : "";
+                        const bodyLines = Array.isArray(slide.body)
+                          ? slide.body.filter((b): b is string =>
+                            typeof b === "string"
+                          )
+                          : [];
+                        const pillars = Array.isArray(slide.pillars)
+                          ? (slide.pillars as Array<
+                            { title?: string; body?: string }
+                          >)
+                          : [];
+
+                        return (
+                          <div key={idx} class="export-slide-card">
+                            <div class="flex items-center justify-between gap-2 mb-1">
+                              <span class="text-[10px] font-mono font-black uppercase tracking-wide px-1.5 py-0.5 rounded bg-[var(--surface-white-warm)] border border-[var(--line-ink)]/40 text-[var(--ink-carbon)]">
+                                {idx + 1} · {badge}
+                              </span>
+                              <span class="text-[10px] font-mono text-[var(--color-text-secondary)]">
+                                {sType}
+                              </span>
+                            </div>
+                            <div class="font-bold text-sm text-[var(--ink-carbon)] leading-snug">
+                              {titleText}
+                            </div>
+                            {subText && (
+                              <p class="text-xs text-[var(--color-text-secondary)] mt-0.5">
+                                {subText}
+                              </p>
+                            )}
+                            {bodyLines.length > 0 && (
+                              <ul class="mt-1.5 space-y-0.5 text-xs text-[var(--ink-carbon)] list-disc pl-4">
+                                {bodyLines.map((line, li) => (
+                                  <li key={li}>{line}</li>
+                                ))}
+                              </ul>
+                            )}
+                            {pillars.length > 0 && (
+                              <div class="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                                {pillars.map((pil, pi) => (
+                                  <div
+                                    key={pi}
+                                    class="p-2 rounded-lg bg-[var(--surface-white-warm)] border border-[var(--line-ink)]/30"
+                                  >
+                                    <div class="text-xs font-bold text-[var(--ink-carbon)]">
+                                      {pil.title}
+                                    </div>
+                                    {pil.body && (
+                                      <div class="text-[11px] text-[var(--color-text-secondary)] mt-0.5 leading-snug">
+                                        {pil.body}
+                                      </div>
+                                    )}
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )
+                  : previewMode.value === "rendered"
                   ? (
                     <div
                       class="export-rendered-sheet"
@@ -967,11 +1360,15 @@ export default function MarkdownMakerDrawer(
                   : (
                     <textarea
                       value={markdown.value}
-                      onInput={(e) =>
-                        markdown.value =
-                          (e.target as HTMLTextAreaElement).value}
+                      onInput={(e) => {
+                        const val = (e.target as HTMLTextAreaElement).value;
+                        markdown.value = val;
+                        if (selectedPromptId.value === DECK_PROMPT_ID) {
+                          void refreshDeckUrlFromContent(val);
+                        }
+                      }}
                       spellcheck={false}
-                      aria-label="Generated markdown (editable)"
+                      aria-label="Generated export (editable)"
                       class="export-textarea export-preview-editor"
                     />
                   )}
@@ -987,10 +1384,15 @@ export default function MarkdownMakerDrawer(
               <div class="export-empty-icon" aria-hidden="true">
                 <i class="fa fa-file-lines"></i>
               </div>
-              <h4>Turn this map into a finished artifact</h4>
+              <h4>
+                {spanish
+                  ? "Convierte este mapa en un entregable listo"
+                  : "Turn this map into a finished artifact"}
+              </h4>
               <p>
-                Tap any format above to draft clean notes, summaries, or next
-                steps — ready to read, edit, copy, or print as PDF.
+                {spanish
+                  ? "Elige un formato arriba, exporta el tablero al instante en Markdown o crea una presentación lista en Slide-o-Matic."
+                  : "Tap any format above, grab instant board Markdown, or build a presentation deck straight into Slide-o-Matic."}
               </p>
             </div>
           )}
@@ -1001,7 +1403,9 @@ export default function MarkdownMakerDrawer(
               <div class="export-snaps-header">
                 <span class="inline-flex items-center gap-1.5">
                   <i class="fa fa-box-archive" aria-hidden="true"></i>
-                  <span>Saved snapshots</span>
+                  <span>
+                    {spanish ? "Versiones guardadas" : "Saved snapshots"}
+                  </span>
                 </span>
                 <span class="card-header-count">
                   {savedOutputs.value.length}
@@ -1019,7 +1423,9 @@ export default function MarkdownMakerDrawer(
                         <div class="flex-1 min-w-0">
                           <p class="export-snap-label truncate">
                             {output.title || output.prompt}
-                            {isActive ? " · active" : ""}
+                            {isActive
+                              ? (spanish ? " · activo" : " · active")
+                              : ""}
                           </p>
                           <p class="export-snap-date">
                             {output.prompt} ·{" "}
@@ -1038,9 +1444,9 @@ export default function MarkdownMakerDrawer(
                           <button
                             type="button"
                             class="card-icon-btn tooltip-btn"
-                            onClick={() => loadDraft(output, "raw")}
-                            data-tip="Edit Markdown"
-                            aria-label="Edit snapshot Markdown"
+                            onClick={() => void loadDraft(output, "raw")}
+                            data-tip="Edit source"
+                            aria-label="Edit snapshot source"
                           >
                             <i class="fa fa-pen" aria-hidden="true"></i>
                           </button>
@@ -1053,19 +1459,20 @@ export default function MarkdownMakerDrawer(
                           >
                             <i class="fa fa-copy" aria-hidden="true"></i>
                           </button>
-                          <button
-                            type="button"
-                            class="card-icon-btn tooltip-btn"
-                            onClick={() => resampleText(output.content)}
-                            data-tip="Resample into a fresh map"
-                            aria-label="Resample snapshot"
-                          >
-                            <i
-                              class="fa fa-wand-magic-sparkles"
-                              aria-hidden="true"
+                          {output.prompt !== "Deck" && (
+                            <button
+                              type="button"
+                              class="card-icon-btn tooltip-btn"
+                              onClick={() => resampleText(output.content)}
+                              data-tip="Resample into a fresh map"
+                              aria-label="Resample snapshot"
                             >
-                            </i>
-                          </button>
+                              <i
+                                class="fa fa-wand-magic-sparkles"
+                                aria-hidden="true"
+                              />
+                            </button>
+                          )}
                           <button
                             type="button"
                             class="card-icon-btn card-icon-btn--quiet tooltip-btn"
@@ -1080,7 +1487,7 @@ export default function MarkdownMakerDrawer(
                       </div>
                       <button
                         type="button"
-                        onClick={() => loadDraft(output, "rendered")}
+                        onClick={() => void loadDraft(output, "rendered")}
                         class="export-snap-body line-clamp-2"
                         aria-label="Open snapshot preview"
                       >

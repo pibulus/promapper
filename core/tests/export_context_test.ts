@@ -1,5 +1,8 @@
 import { assertEquals, assertStringIncludes } from "./_assert.ts";
-import { buildExportContext } from "../export/exportContext.ts";
+import {
+  buildExportContext,
+  buildInstantBoardMarkdown,
+} from "../export/exportContext.ts";
 import type { ConversationData } from "../types/conversation-data.ts";
 
 function data(): ConversationData {
@@ -100,4 +103,29 @@ Deno.test("buildExportContext surfaces the AI self-checkoff reason", () => {
     "Jon confirmed it's signed";
   const ctx = buildExportContext(d, "");
   assertStringIncludes(ctx, "reason: Jon confirmed it's signed");
+});
+
+Deno.test("buildExportContext includes user notes and magpie references, and buildInstantBoardMarkdown formats checkboxes", () => {
+  const d = data();
+  d.notes = "Check grant deadline with university finance.";
+  d.magpie = [
+    {
+      id: "m1",
+      kind: "link",
+      value: "https://example.org/protocol",
+      addedAt: "2026-11-30T00:00:00Z",
+    },
+  ];
+  const ctx = buildExportContext(d, "");
+  assertStringIncludes(ctx, "USER NOTES:\nCheck grant deadline");
+  assertStringIncludes(ctx, "https://example.org/protocol");
+
+  const md = buildInstantBoardMarkdown(d, "");
+  assertStringIncludes(md, "# Launch Sync");
+  assertStringIncludes(
+    md,
+    "- [ ] Lock the budget *(@Mae · due 2026-07-01)*",
+  );
+  assertStringIncludes(md, "- [x] Sign supplier *(@Jon)*");
+  assertStringIncludes(md, "## Notes\n\nCheck grant deadline");
 });
