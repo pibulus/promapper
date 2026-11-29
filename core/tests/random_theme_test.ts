@@ -20,6 +20,7 @@
 import { assert } from "./_assert.ts";
 import {
   contrast,
+  deriveStrong,
   generateThemeParts,
   HARMONIES,
   harmonyHues,
@@ -28,10 +29,7 @@ import {
   mixHex,
   NEON_CHROMA_CEILING,
   oklchToHex,
-  peakLightness,
   SOFT_BLACK,
-  solveBandAndInk,
-  solveBandSub,
   SURFACE_CREAM,
 } from "../theme/randomTheme.ts";
 import { SPEAKER_PALETTE } from "../theme/speakerColors.ts";
@@ -75,10 +73,11 @@ Deno.test("accents are NEON — every roll rides near its hue's chroma ceiling",
   const rand = seededRand(505);
   for (let i = 0; i < 300; i++) {
     const { chroma, lightness, hue } = generateThemeParts(rand);
-    // The usable band: below 0.74 an accent reads mid-tone and heavy (Aug 2026 —
-    // "fresh, spritzy, lighter"), above 0.90 it washes out.
+    // The usable band: below 0.67 an accent reads mid-tone/officey, above 0.90
+    // it washes out. 0.67–0.90 stays airy and modern while giving cobalt and
+    // violet real saturation & pop.
     assert(
-      lightness >= 0.74 && lightness <= 0.90,
+      lightness >= 0.67 && lightness <= 0.90,
       `outside the usable band: L${lightness}`,
     );
     // Neon means riding the ceiling. maxChroma varies ~3x between hues, so
@@ -286,14 +285,13 @@ Deno.test("NO MAROON: no roll ever produces a mid-dark warm ink", () => {
     const { theme } = generateThemeParts(rand);
     const strong = theme.cssVars?.["--accent-strong"] as string;
     const [L, C, H] = hexToOklch(strong);
-    // The veto arc is red → rust → olive. Deep aubergine (H ~330) sits on
-    // the purple side and stays allowed; violet must keep its chroma, and no
-    // smooth hue function can separate 331 from 315.
-    const warm = H >= 345 || H <= 120;
+    // The veto arc is red → rust → olive-mud (345°..130°). Vivid magenta
+    // (<= 344°) and crisp emerald (>= 131°) stay allowed and vibrant.
+    const warm = H >= 345 || H <= 130;
     const maroon = warm && C > 0.06 && L < 0.62;
     assert(
       !maroon,
-      `maroon ${strong} (L ${L.toFixed(2)} C ${C.toFixed(2)} H ${
+      `maroon/mud ${strong} (L ${L.toFixed(2)} C ${C.toFixed(2)} H ${
         H.toFixed(0)
       })`,
     );
@@ -375,38 +373,47 @@ Deno.test("oklch round-trip sanity", () => {
 // Each asserts a RELATIONSHIP, never a pinned hex (see the #fff4e8 lesson).
 // ===================================================================
 
-Deno.test("header band sub-text clears AA against its own band, every roll", () => {
-  // Was a flat rgba alpha (0.66/0.72). Blending the solved ink back toward the
-  // band it was just solved against failed AA on 63% of 3000 rolls, worst
-  // 3.67:1. solveBandSub walks up to the quietest alpha that still clears.
+Deno.test("CTA plate hover deepens cleanly and clears AA on every roll", () => {
+  // Rolls used to omit --cta-plate-hover, falling back to CSS's 80% mix with
+  // pale cream — which washed buttons LIGHTER on hover on 75% of rolls.
   const rand = seededRand(9112);
   let worst = Infinity;
   for (let i = 0; i < 300; i++) {
-    const bandHue = wrap(rand() * 360);
-    const { band, ink } = solveBandAndInk(bandHue, peakLightness(bandHue));
-    const sub = solveBandSub(band, ink);
-    // rgba(r,g,b,a) -> composite it over the band the way the browser will
-    const m = sub.match(/rgba\((\d+),(\d+),(\d+),([\d.]+)\)/);
-    const composited = m
-      ? mixHex(
-        `#${
-          [m[1], m[2], m[3]].map((v) => (+v).toString(16).padStart(2, "0"))
-            .join("")
-        }`,
-        band,
-        Number(m[4]),
-      )
-      : sub;
-    const c = contrast(composited, band);
+    const { theme } = generateThemeParts(rand);
+    const plate = theme.cssVars?.["--cta-plate"] as string;
+    const hover = theme.cssVars?.["--cta-plate-hover"] as string;
+    assert(!!hover?.startsWith("#"), "roll missing --cta-plate-hover");
+    const [pL] = hexToOklch(plate);
+    const [hL] = hexToOklch(hover);
+    assert(
+      hL <= pL + 0.005,
+      `hover washed lighter than rest plate: ${plate} (L${
+        pL.toFixed(2)
+      }) -> ${hover} (L${hL.toFixed(2)})`,
+    );
+    const c = contrast(SOFT_BLACK, hover);
     worst = Math.min(worst, c);
     assert(
       c >= 4.5,
-      `band sub-text ${composited} on band ${band} is ${
-        c.toFixed(2)
-      }:1 (need 4.5)`,
+      `CTA hover ${hover} vs soft-black is ${c.toFixed(2)}:1 (need 4.5)`,
     );
   }
-  assert(worst >= 4.5, `worst band-sub contrast was ${worst.toFixed(2)}:1`);
+  assert(worst >= 4.5, `worst CTA hover contrast was ${worst.toFixed(2)}:1`);
+});
+
+Deno.test("fresh greens and hot pinks keep vibrant deep ink instead of espresso", () => {
+  // Hot pink (Bubblegum H=2°, fuchsia H=348°) pivots into vibrant candy
+  // magenta; lush emerald (H=150°) stays vibrant emerald — never mud/espresso.
+  for (const hue of [342, 355, 2, 145, 155]) {
+    const strong = deriveStrong(hue, 0.21);
+    const [, C, H] = hexToOklch(strong);
+    assert(
+      C >= 0.11,
+      `hue ${hue}° lost chroma to espresso: ${strong} (C=${C.toFixed(3)} H=${
+        H.toFixed(0)
+      })`,
+    );
+  }
 });
 
 Deno.test("no harmony collapses the accent and the band onto one hue", () => {

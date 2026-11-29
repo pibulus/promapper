@@ -58,19 +58,6 @@
      TOKYO HI-FI FUNCTIONALISM TOKENS
      The Tactile Desk Archetype · Japanese Stationery & Swiss Typography
      ================================================================ */
-  /* Layer 0, the Aperol sunset desk: sun-washed peach into prosecco light
-     under a bitter-orange haze. Low chroma so it never bands; static (paint
-     tax law), the softness is all in the long falloff. The board on top
-     stays opaque paper, so the haze lives only outside it. */
-  --surface-desk: radial-gradient(
-    ellipse 80% 60% at 68% 0%,
-    rgba(255, 94, 54, 0.16),
-    transparent 70%
-  ), radial-gradient(
-    ellipse 95% 75% at 50% 40%,
-    rgba(255, 235, 170, 0.22),
-    transparent 80%
-  ), #FFF3EA;
   --surface-board: #fffef7; /* warm near-white, never #fff (house law) */
   /* Layer 1 is a warm mat and the modules are cream paper with a shaded
      header: TalkType's page cream (#fff6e6) carried one layer deeper, so the
@@ -269,34 +256,21 @@
      by construction (edit here → propagates to every card/button/chip).
      ================================================================ */
 
-  /* --accent-strong = a deeper shade of the bright accent for the rare spot that
-     needs accent-on-which-white-sits. Bright --color-accent stays the pop. */
-  --accent-strong: color-mix(in srgb, var(--color-accent) 72%, #1b1020);
+  /* --accent-strong / --accent-ink / --accent-fill default to DAYBREAK's
+     AA-solved OKLCH companion (#2b61e6: 4.75:1 on cream, 5.25:1 with warm
+     white). Both curated themes and SHUFFLE rolls override these through the
+     same OKLCH solver pipeline (core/theme/randomTheme.ts). */
+  --accent-strong: #2b61e6;
+  --accent-ink: #2b61e6; /* accent-colored text/icons/borders */
+  --accent-fill: #2b61e6; /* accent solids that carry warm-white ink */
 
-  /* Accent INDIRECTIONS — how pastel shuffle rolls stay readable without
-     touching the named themes. Named themes: both resolve to the raw accent
-     (zero visual change). A pastel roll overrides both with its solved deep
-     companion, so accent-colored words/borders and white-on-accent fills
-     pass AA by construction while surfaces stay pastel. */
-  --accent-ink: var(--color-accent); /* accent-colored text/icons/borders */
-  --accent-fill: var(--color-accent); /* accent solids that carry white ink */
-
-  /* Card header — a REAL colored hat (July 9 holistic pass): the band is a
-     55% accent tint over cream with DARK ink. This is where the accent
-     speaks on every card, playing against the warm ground (which is always
-     a different family). One recipe for named themes AND dice rolls —
-     guarded by theme_contrast_test + random_theme_test sweeps. */
-  /* Mixed against a WARMER cream than the card surface — sunshine in the
-     band without raising the accent % (which fails GRAPE's AA sweep). */
-  --header-band: color-mix(in srgb, var(--color-accent) 62%, #ffefdc);
-  /* Header ink leans toward true ink — theme-tinted but DARK (the plain
-     text color read smoky/fading on the band, July 20). */
-  --header-band-ink: color-mix(in srgb, var(--color-text) 65%, var(--soft-black));
-  --header-band-sub: color-mix(in srgb, var(--color-text) 55%, transparent);
+  /* Card header band — mono tint solved per theme/roll. */
+  --header-band: #7698f3;
+  --header-band-ink: #1e1714;
 
   /* Module header wash — 30% wash of the solved band over the surface header
-     to bring the rolled palette subtly into the working board card headers
-     while keeping stamped tabs and card paper clean and legible. */
+     to bring the active palette into working board card headers while keeping
+     stamped tabs and card paper clean and legible. */
   --module-header-wash: color-mix(
     in srgb,
     var(--header-band) 30%,
@@ -304,23 +278,19 @@
   );
 
   /* MONO HEADERS (July 20 ruling): every card band is THE accent band —
-     one colour, consistent across the rack. The colour relationships live
-     between the LAYERS (ground family ↔ band ↔ CTA plate — the trio law in
-     docs/COLOR-SYSTEM.md), never between header hues. */
+     one colour, consistent across the rack. */
 
   /* LINE INK — borders/outlines are a warm sepia-black, one notch off the
      true ink ("borders should not be all absolute black", July 20). */
   --line-ink: color-mix(in srgb, var(--soft-black) 85%, #fff7ef);
 
-  /* CTA CANDY PLATE (v3, July 20 — the TalkType-marigold move): primary
-     buttons are the accent as a BRIGHT candy fill with warm-black ink and
-     a chunky toybrut border. Dark-with-white-ink kept reading murky
-     ("still too dark and garish"); accent-with-dark-ink is the pastel-punk
-     classic. 70% over band cream = the header band's louder sibling —
-     warm-black ink clears AA on every theme and every roll (test-pinned). */
-  --cta-plate: color-mix(in srgb, var(--color-accent) 70%, #ffefdc);
+  /* CTA CANDY PLATE — bright fill with warm-black ink and a chunky toybrut
+     border. Defaults match DAYBREAK's solved plate + richer hover pair; every
+     named theme and SHUFFLE roll overrides both so hover always deepens cleanly
+     while clearing WCAG AA (>= 4.6:1). */
+  --cta-plate: #6990f5;
   --cta-plate-border: var(--line-ink);
-  --cta-plate-hover: color-mix(in srgb, var(--color-accent) 80%, #ffefdc);
+  --cta-plate-hover: #5780f0;
 
   /* One button system: identical height + radius across every variant. */
   --btn-height: 2.75rem; /* 44px — iOS touch target */
@@ -3260,12 +3230,12 @@ html.is-board-dragging [data-tip]::before {
   animation: dice-wobble 0.15s ease-in-out infinite;
 }
 .dice-stage.is-nat20 {
-  border-color: #c026d3;
-  background: color-mix(in srgb, #c026d3 8%, var(--surface-cream));
+  border-color: #9b26c8;
+  background: color-mix(in srgb, #c75ef2 14%, var(--surface-cream));
 }
 .dice-stage.is-nat1 {
-  border-color: #d97706;
-  background: color-mix(in srgb, #d97706 8%, var(--surface-cream));
+  border-color: var(--line-ink);
+  background: color-mix(in srgb, #ffd166 28%, var(--surface-cream));
 }
 @keyframes dice-wobble {
   0%,
@@ -3289,7 +3259,7 @@ html.is-board-dragging [data-tip]::before {
   letter-spacing: -0.02em;
 }
 .dice-stage.is-nat20 .dice-stage__total {
-  color: #c026d3;
+  color: #9b26c8;
 }
 .dice-nat-badge {
   font-size: 0.6rem;
@@ -3301,12 +3271,13 @@ html.is-board-dragging [data-tip]::before {
   border: 1.5px solid currentColor;
 }
 .dice-nat-badge.nat20 {
-  color: #c026d3;
-  background: color-mix(in srgb, #c026d3 12%, var(--surface-cream));
+  color: #9b26c8;
+  background: color-mix(in srgb, #c75ef2 16%, var(--surface-cream));
 }
 .dice-nat-badge.nat1 {
-  color: #d97706;
-  background: color-mix(in srgb, #d97706 14%, var(--surface-cream));
+  color: var(--soft-black);
+  border-color: var(--line-ink);
+  background: #ffd166;
 }
 .dice-stage__notation {
   font-size: var(--tiny-size);
@@ -4715,8 +4686,18 @@ html.is-board-dragging [data-tip]::before {
   align-items: center;
   padding: 0.12rem 0.5rem;
   border-radius: 999px;
-  background: var(--surface-item-hover);
-  color: var(--person-color, var(--ink-secondary));
+  background: color-mix(
+    in srgb,
+    var(--person-color, transparent) 10%,
+    var(--surface-item-hover)
+  );
+  /* 62% speaker hue mixed into warm-black clears WCAG AA (5.57–6.89:1) for all
+     8 speaker hues while keeping each speaker's lively border & tint vivid. */
+  color: color-mix(
+    in srgb,
+    var(--person-color, var(--ink-secondary)) 62%,
+    var(--soft-black)
+  );
   border: 1px solid
     color-mix(in srgb, var(--person-color, var(--border-subtle)) 55%,
     transparent);
@@ -5538,7 +5519,7 @@ html.is-board-dragging [data-tip]::before {
   justify-content: center;
   border-radius: 6px;
   border: 1px solid var(--border-subtle, #E2DCD2);
-  background: var(--surface-item, #FFFFFF);
+  background: var(--surface-item, #fffef7);
   color: var(--ink-secondary, #52525B);
   cursor: pointer;
   font-size: 0.85rem;
@@ -6966,6 +6947,42 @@ a:focus-visible {
 .theme-roll-btn:active {
   transform: translate(1px, 1px);
   box-shadow: 1px 1px 0 var(--line-ink);
+}
+
+.theme-roll-btn.is-active {
+  box-shadow: 2.5px 2.5px 0 var(--line-ink);
+}
+
+.theme-roll-btn__dot {
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 50%;
+  background: var(--soft-black);
+  flex-shrink: 0;
+}
+
+@media (max-width: 540px) {
+  .theme-popover {
+    position: fixed;
+    left: 50%;
+    right: auto;
+    bottom: calc(3.6rem + env(safe-area-inset-bottom, 0px));
+    width: min(17.5rem, calc(100vw - 1.5rem));
+    transform: translateX(-50%);
+    animation: popover-spring-up-mobile 180ms
+      cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+}
+
+@keyframes popover-spring-up-mobile {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 6px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
 }
 
 /* ===================================================================

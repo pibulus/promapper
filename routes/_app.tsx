@@ -98,10 +98,10 @@ export default function App({ Component, url }: PageProps) {
 var saved=localStorage.getItem("promapper-theme");
 if(!saved)return;
 var parsed=JSON.parse(saved);
-if(!parsed)return;
+if(!parsed||parsed.v!==15)return;
 var cv=null;
 if(parsed.name==="SHUFFLE"){
-if(parsed.v!==14||!parsed.custom||!parsed.custom.vars)return;
+if(!parsed.custom||!parsed.custom.vars)return;
 cv=parsed.custom.vars;
 }else if(parsed.vars){
 cv=parsed.vars;

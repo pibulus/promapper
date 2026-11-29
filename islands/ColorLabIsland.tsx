@@ -10,11 +10,7 @@
 
 import { useSignal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
-import {
-  composeTheme,
-  CURATED_PAIRS,
-  deriveStrong,
-} from "@core/theme/randomTheme.ts";
+import { composeTheme, CURATED_PAIRS } from "@core/theme/randomTheme.ts";
 import { hexToOklch, oklchToHex } from "@core/theme/oklch.ts";
 import { createThemeSystem } from "@core/theme/themeEngine.ts";
 import { proMapperThemeConfig } from "@core/theme/themes.ts";
@@ -57,11 +53,12 @@ const GROUND_PRESETS: ReadonlyArray<[string, number]> = [
 
 export default function ColorLabIsland() {
   const aH = useSignal(350);
-  const aL = useSignal(0.66);
-  const aC = useSignal(0.2);
+  const aL = useSignal(0.70);
+  const aC = useSignal(0.21);
+  const bandOff = useSignal(0);
   const gH = useSignal(48);
-  const gL = useSignal(0.86);
-  const gC = useSignal(0.09);
+  const gL = useSignal(0.90);
+  const gC = useSignal(0.065);
   const copied = useSignal(false);
   const previewTarget = useSignal("/example");
   const frameRef = useRef<HTMLIFrameElement>(null);
@@ -74,6 +71,7 @@ export default function ColorLabIsland() {
       hue: aH.value,
       lightness: aL.value,
       chroma: aC.value,
+      bandHue: (aH.value + bandOff.value + 360) % 360,
       bgHue: gH.value,
       groundL: gL.value,
       groundC: gC.value,
@@ -87,9 +85,12 @@ export default function ColorLabIsland() {
     }, 350);
   }
 
-  // Paint the initial state once on mount.
+  // Paint the initial state once on mount and clean up pending reload timer.
   useEffect(() => {
     apply();
+    return () => {
+      clearTimeout(reloadTimer.current);
+    };
   }, []);
 
   function set(sig: { value: number }, v: number) {
@@ -112,7 +113,7 @@ export default function ColorLabIsland() {
 
   function loadAccentHex(hex: string) {
     const [L, C, H] = hexToOklch(hex);
-    aL.value = Math.min(0.72, Math.max(0.5, L));
+    aL.value = Math.min(0.90, Math.max(0.50, L));
     aC.value = C;
     aH.value = H;
     apply();
@@ -137,14 +138,16 @@ export default function ColorLabIsland() {
     hue: aH.value,
     lightness: aL.value,
     chroma: aC.value,
+    bandHue: (aH.value + bandOff.value + 360) % 360,
     bgHue: gH.value,
     groundL: gL.value,
     groundC: gC.value,
   });
   const accentHex = preview.theme.accent;
-  const strong = deriveStrong(aH.value, aC.value);
+  const strong = preview.theme.cssVars?.["--accent-strong"] as string;
   const band = preview.theme.cssVars?.["--header-band"] as string;
   const plate = preview.theme.cssVars?.["--cta-plate"] as string;
+  const plateHover = preview.theme.cssVars?.["--cta-plate-hover"] as string;
   const groundHex = oklchToHex(gL.value, gC.value, gH.value);
 
   const slider = (
@@ -183,6 +186,7 @@ export default function ColorLabIsland() {
             ["accent", accentHex],
             ["band", band],
             ["plate", plate],
+            ["hover", plateHover],
             ["strong", strong],
             ["ground", groundHex],
           ].map(([name, hex]) => (
@@ -196,8 +200,9 @@ export default function ColorLabIsland() {
 
         <h2>Accent</h2>
         {slider("hue", aH, 0, 366, 1)}
-        {slider("lightness", aL, 0.45, 0.78, 0.005)}
+        {slider("lightness", aL, 0.45, 0.90, 0.005)}
         {slider("chroma", aC, 0.05, 0.3, 0.005)}
+        {slider("band offset°", bandOff, 0, 300, 5)}
         <div class="color-lab-chips">
           {ACCENT_PRESETS.map(([name, hex]) => (
             <button
@@ -211,10 +216,10 @@ export default function ColorLabIsland() {
           ))}
         </div>
 
-        <h2>Ground (feeds --gradient-bg; live board uses static desk)</h2>
+        <h2>Ground (tints board desk via --color-base-solid)</h2>
         <p class="color-lab-hint">
-          Feeds --gradient-bg and color lab preview. Live boards stay anchored
-          on the warm desk.
+          Drives --color-base-solid (board desk wash) and --gradient-bg (lab
+          preview).
         </p>
         <div class="color-lab-chips">
           {HARMONY_MODES.map(([name, offsets]) => (
@@ -315,8 +320,10 @@ export default function ColorLabIsland() {
               padding: "0.35rem 0.5rem",
               background: previewTarget.value === "/example"
                 ? "var(--accent-strong, #1b1020)"
-                : "var(--surface-white-warm, #fff)",
-              color: previewTarget.value === "/example" ? "#fff" : "inherit",
+                : "var(--surface-white-warm, #fffef7)",
+              color: previewTarget.value === "/example"
+                ? "var(--surface-white-warm, #fffef7)"
+                : "inherit",
               border: "1.5px solid var(--line-ink)",
               borderRadius: "var(--border-radius-sm)",
               cursor: "pointer",
@@ -337,8 +344,10 @@ export default function ColorLabIsland() {
               padding: "0.35rem 0.5rem",
               background: previewTarget.value === "/"
                 ? "var(--accent-strong, #1b1020)"
-                : "var(--surface-white-warm, #fff)",
-              color: previewTarget.value === "/" ? "#fff" : "inherit",
+                : "var(--surface-white-warm, #fffef7)",
+              color: previewTarget.value === "/"
+                ? "var(--surface-white-warm, #fffef7)"
+                : "inherit",
               border: "1.5px solid var(--line-ink)",
               borderRadius: "var(--border-radius-sm)",
               cursor: "pointer",

@@ -1,9 +1,7 @@
 /**
- * Guard: the FOUC script in _app.tsx handles SHUFFLE rolls (the only theme
- * source a user ever SEES since Aug 2026 — though the named themes are not
- * dead: they remain the crash-safe fallback, see docs/COLOR-SYSTEM.md). It
- * must restore saved vars and check the current schema version so old rolls
- * get discarded rather than replaying frozen vars forever.
+ * Guard: the FOUC script in _app.tsx restores BOTH curated named themes and
+ * SHUFFLE rolls before first paint, and enforces the current schema version
+ * across both so stale pre-upgrade cached vars never replay.
  */
 
 import { assertEquals } from "./_assert.ts";
@@ -13,7 +11,7 @@ const appSource = await Deno.readTextFile(
   new URL("../../routes/_app.tsx", import.meta.url),
 );
 
-Deno.test("FOUC script restores SHUFFLE rolls from localStorage", () => {
+Deno.test("FOUC script restores SHUFFLE and curated themes from localStorage", () => {
   assertEquals(
     appSource.includes('"SHUFFLE"'),
     true,
@@ -24,12 +22,25 @@ Deno.test("FOUC script restores SHUFFLE rolls from localStorage", () => {
     true,
     "FOUC script must apply saved vars from custom.vars",
   );
+  assertEquals(
+    appSource.includes("parsed.vars"),
+    true,
+    "FOUC script must apply saved vars for named themes",
+  );
 });
 
-Deno.test("FOUC script checks the current SHUFFLE_SCHEMA_VERSION", () => {
+Deno.test("FOUC script checks the current schema version before applying any cached vars", () => {
+  const versionCheck = `parsed.v!==${SHUFFLE_SCHEMA_VERSION}`;
+  const versionIdx = appSource.indexOf(versionCheck);
+  const shuffleIdx = appSource.indexOf('parsed.name==="SHUFFLE"');
   assertEquals(
-    appSource.includes(`parsed.v!==${SHUFFLE_SCHEMA_VERSION}`),
+    versionIdx !== -1,
     true,
     `FOUC script must check v===${SHUFFLE_SCHEMA_VERSION} (bump both together)`,
+  );
+  assertEquals(
+    versionIdx < shuffleIdx,
+    true,
+    "FOUC script must gate both named themes and SHUFFLE behind schema version",
   );
 });

@@ -15,12 +15,30 @@
 import type { Theme, ThemeSystemConfig } from "./types.ts";
 export type { Theme, ThemeSystemConfig };
 
-/** Persisted SHUFFLE rolls carry their generator's schema version. Bump this
- * whenever the generator's taste changes materially — stale saved rolls are
- * then DISCARDED on load (falling back to the default theme) instead of
- * replaying frozen old vars forever. Mirror the literal in the _app.tsx FOUC
- * script. */
-export const SHUFFLE_SCHEMA_VERSION = 14;
+/** Persisted theme caches (both SHUFFLE rolls and curated named-theme FOUC
+ * var maps) carry this schema version. Bump whenever tokens or generator taste
+ * change materially — stale saved payloads are discarded on first paint instead
+ * of replaying frozen old vars forever. Mirror the literal in _app.tsx. */
+export const SHUFFLE_SCHEMA_VERSION = 15;
+
+/** All theme-managed extra CSS vars that any named theme, SHUFFLE roll, or
+ * legacy FOUC cache might paint on :root — cleared when a new theme omits them
+ * so stale inline properties never linger across switches or schema upgrades. */
+const MANAGED_CSS_VAR_KEYS = [
+  "--color-base-solid",
+  "--shadow-soft",
+  "--gradient-bg",
+  "--accent-strong",
+  "--accent-ink",
+  "--accent-fill",
+  "--header-band",
+  "--header-band-ink",
+  "--header-band-sub",
+  "--cta-plate",
+  "--cta-plate-hover",
+  "--accent-2",
+  "--accent-3",
+];
 
 // ===================================================================
 // THEME SYSTEM CLASS
@@ -114,20 +132,29 @@ export class ThemeSystem {
       this.setCSSVar(root, `${prefix}-base-solid`, theme.base);
     }
 
-    // Optional fields
+    // Optional fields — clear when omitted so previous themes don't bleed through
     if (theme.textSecondary) {
       this.setCSSVar(root, `${prefix}-text-secondary`, theme.textSecondary);
+    } else {
+      root.style.removeProperty(`${prefix}-text-secondary`);
     }
     if (theme.shadow) {
       this.setCSSVar(root, `${prefix}-shadow`, theme.shadow);
+    } else {
+      root.style.removeProperty(`${prefix}-shadow`);
     }
 
-    // Extra cssVars overrides (e.g. --shadow-soft, --gradient-bg). Clear any
-    // extras the PREVIOUS theme set that this one doesn't redefine, so a
-    // theme-specific var doesn't leak across the switch as inline residue.
+    // Extra cssVars overrides. Clear both previously tracked keys AND any known
+    // theme-managed keys left by an older FOUC paint before hydration.
     const nextKeys = theme.cssVars ? Object.keys(theme.cssVars) : [];
-    for (const stale of this.appliedCssVarKeys) {
-      if (!nextKeys.includes(stale)) root.style.removeProperty(stale);
+    const nextKeySet = new Set(nextKeys);
+    for (
+      const stale of new Set([
+        ...this.appliedCssVarKeys,
+        ...MANAGED_CSS_VAR_KEYS,
+      ])
+    ) {
+      if (!nextKeySet.has(stale)) root.style.removeProperty(stale);
     }
     if (theme.cssVars) {
       for (const [key, value] of Object.entries(theme.cssVars)) {
@@ -231,6 +258,9 @@ export class ThemeSystem {
     if (theme.textSecondary) {
       vars[`${prefix}-text-secondary`] = theme.textSecondary;
     }
+    if (theme.shadow) {
+      vars[`${prefix}-shadow`] = theme.shadow;
+    }
     for (const [k, v] of Object.entries(theme.cssVars ?? {})) {
       vars[k] = String(v);
     }
@@ -242,15 +272,16 @@ export class ThemeSystem {
       const storageKey = this.config.storageKey || "app-theme";
       try {
         const flatVars = this.themeToVars(theme);
-        // Persist a flat CSS-var map for both curated themes and SHUFFLE rolls
-        // so the FOUC script in _app.tsx paints saved preferences before hydration.
+        // Persist a schema-versioned flat CSS-var map for both curated themes
+        // and SHUFFLE rolls so the FOUC script in _app.tsx paints saved
+        // preferences before hydration and cleanly drops stale caches on bump.
         const payload: Record<string, unknown> = {
           name: theme.name,
+          v: SHUFFLE_SCHEMA_VERSION,
           timestamp: Date.now(),
           vars: flatVars,
         };
         if (theme.name === "SHUFFLE") {
-          payload.v = SHUFFLE_SCHEMA_VERSION;
           payload.custom = { theme, vars: flatVars };
         }
         localStorage.setItem(storageKey, JSON.stringify(payload));

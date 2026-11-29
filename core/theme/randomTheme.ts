@@ -240,27 +240,45 @@ export const BAND_CREAM = "#ffefdc";
  * hue is honest in both.
  */
 export function mudRisk(hue: number): number {
-  // Centre 55° (amber) with an 80° half-width covers red → chartreuse plus
-  // the wine edge at 330–360. A 25° shoulder keeps the transition smooth so
-  // neighbouring rolls don't jump between espresso and colour.
-  const raw = Math.abs(wrap(hue) - 55) % 360;
-  const dist = raw > 180 ? 360 - raw : raw;
-  if (dist <= 80) return 1;
-  if (dist >= 105) return 0;
-  return 1 - (dist - 80) / 25;
+  // True maroon/rust/amber/olive-mud sits on warm hues from coral-red through
+  // chartreuse-olive (5°..131°). Hot pinks (336°..4°) pivot cleanly into
+  // vibrant candy-magenta in deriveStrong(), and greens from 132°+ stay lush
+  // emerald — never crushed into brown espresso and never maroon/mud.
+  const h = wrap(hue);
+  if (h > 4 && h < 132) return 1;
+  return 0;
 }
 
 export function deriveStrong(hue: number, chroma: number): string {
-  const risk = mudRisk(hue);
-  const c = Math.min(chroma, 0.18) * (1 - risk) + 0.04 * risk;
-  // Mud-prone hues start their walk already deep, so they read as ink from
-  // the first step instead of passing through brick on the way down.
-  const startL = 0.60 * (1 - risk) + 0.32 * risk;
-  for (let L = startL; L >= 0.2; L -= 0.005) {
-    const hex = oklchToHex(L, c, hue);
-    if (contrast(hex, SURFACE_CREAM) >= 4.6) return hex;
+  const h = wrap(hue);
+  // Hot pink / bubblegum hues (336°..4°): cooling the deep companion gently
+  // into vibrant electric magenta (336°..340°) preserves pink sparkle on icons
+  // & badges without ever crossing into maroon (H >= 345°).
+  let targetHue = h;
+  if (h >= 336 || h <= 4) {
+    const offset = h >= 336 ? h - 336 : h + 24; // 0..28
+    targetHue = 336 + (offset / 28) * 4; // 336°..340°
+  } else if (h >= 132 && h < 146) {
+    // Lime-chartreuse edge: nudge gently toward crisp botanical emerald (146°)
+    // so icons stay fresh green instead of army-olive.
+    targetHue = 146;
   }
-  return oklchToHex(0.2, c, hue);
+
+  const risk = h >= 132 && h < 146 ? 0 : mudRisk(targetHue);
+  const c = Math.min(Math.max(chroma, 0.14), 0.21) * (1 - risk) + 0.038 * risk;
+  // Mud-prone hues start their walk already deep, so they read as warm
+  // roasted espresso ink from the first step instead of passing through brick.
+  const startL = 0.62 * (1 - risk) + 0.32 * risk;
+  for (let L = startL; L >= 0.2; L -= 0.005) {
+    const hex = oklchToHex(L, c, targetHue);
+    if (
+      contrast(hex, SURFACE_CREAM) >= 4.65 &&
+      contrast(hex, WARM_WHITE) >= 4.65
+    ) {
+      return hex;
+    }
+  }
+  return oklchToHex(0.2, c, targetHue);
 }
 
 const wrap = (h: number) => ((h % 360) + 360) % 360;
@@ -402,18 +420,16 @@ export function harmonyHues(
 /**
  * The lightness at which THIS hue is most vivid. In OKLCH the sRGB chroma
  * ceiling peaks at a different L for every hue: yellow-green tops out bright
- * (~0.85), blue tops out deep (~0.47). One shared L register keeps hues at
+ * (~0.88), blue tops out deep (~0.47). One shared L register keeps hues at
  * equal perceived WEIGHT but costs them their vividness — which is the exact
- * trade that turned lime into khaki. Neon wants the peak.
+ * trade that turned lime into khaki.
  *
- * Clamped to [0.74, 0.90]: the high floor is the whole aesthetic — "fresh,
- * spritzy, light". Below 0.74 accents start reading as mid-tone solids;
- * at 0.74+ they're pastel-bright with whatever chroma the gamut offers.
- * The cost: deep-peak hues (blue ~0.47, violet ~0.52) lose their maximum
- * chroma, but they gain the airy register that makes the system feel alive.
+ * Clamped to [0.68, 0.90]: high enough to stay fresh, airy, and candy-modern
+ * (never heavy corporate navy/purple below 0.60), while giving cobalt and
+ * violet ~25–35% more saturation and pop than the old 0.74 pastel choke.
  */
 export function peakLightness(hue: number): number {
-  let bestL = 0.74;
+  let bestL = 0.68;
   let bestC = 0;
   for (let L = 0.45; L <= 0.95; L += 0.01) {
     const c = maxChroma(L, wrap(hue));
@@ -422,19 +438,16 @@ export function peakLightness(hue: number): number {
       bestL = L;
     }
   }
-  return Math.min(0.90, Math.max(0.74, bestL));
+  return Math.min(0.90, Math.max(0.68, bestL));
 }
 
 /**
  * The chroma a NEON accent is allowed, before its hue's own gamut ceiling.
  *
- * The wheel is wildly lopsided: magenta tops out at C 0.315 while cobalt and
- * amber sit near 0.19. Riding 94% of each hue's own ceiling therefore made
- * fuchsia scream at C 0.296 while everything else lived at 0.15–0.20 — "the
- * fuchsia is a bit much". 0.21 is the sweet spot: vivid enough to sing,
- * capped enough that magenta/violet don't shout past the rest.
+ * 0.225 gives lush modern saturation & pop across the wheel while keeping
+ * huge-gamut magentas/violets from shouting past everything else.
  */
-export const NEON_CHROMA_CEILING = 0.21;
+export const NEON_CHROMA_CEILING = 0.225;
 
 /** An accent riding its hue's own sRGB chroma ceiling, capped so the hues
  * with enormous gamuts (magenta, violet) don't shout past the rest. */
@@ -488,52 +501,73 @@ export function solveBandAndInk(
 }
 
 /**
- * The header band's SUB-text (the quiet "1 of 4 done" line).
- *
- * This used to be a flat alpha — 0.66 for dark ink, 0.72 for light. The
- * problem is arithmetic, not luck: solveBandAndInk walks until the ink JUST
- * clears 4.5:1 with no headroom by design, and then blending that ink back
- * toward the very band it was solved against can only lose contrast. Measured
- * over 3000 rolls, the flat 0.66 failed AA on 63% of them (worst 3.67:1).
- *
- * So solve it the same way the ink itself is solved. Walk UP from a genuinely
- * quiet alpha and stop at the FIRST one that clears AA — the quietest legible
- * value, not the safest loud one, so sub-text still reads as sub-text. In
- * practice this lands 0.62-0.76 (median 0.72). Terminates by construction:
- * alpha 1.0 is the solved ink, which already clears 4.5:1.
- */
-export function solveBandSub(band: string, ink: string): string {
-  const [r, g, b] = hexToRgb(ink);
-  // INTEGER steps on purpose. Accumulating `a += 0.02` drifts, and the drift
-  // is not cosmetic: a float of 0.7400000000000001 measured 4.501 while the
-  // `rgba(...,0.74)` actually emitted recomposited to 4.457 — the solver
-  // passing on a value it never ships. step/50 is exact to two decimals, so
-  // what we test IS what the browser paints.
-  for (let step = 30; step <= 50; step++) {
-    const alpha = step / 50;
-    if (contrast(mixHex(ink, band, alpha), band) >= 4.5) {
-      return `rgba(${r},${g},${b},${alpha})`;
-    }
-  }
-  return ink;
-}
-
-/**
  * The CTA plate stays a CANDY plate: bright fill, warm-black ink — the taste
  * ruling that survived three rounds (dark fill + white ink was vetoed twice).
- * So unlike the band it can only move one way: light enough that dark ink
- * lands, and no lighter.
+ * Targets >= 5.15:1 at rest so hover can step slightly deeper/richer while
+ * still holding WCAG AA (>= 4.6:1).
  */
 export function solvePlate(hue: number, lightness: number): string {
   const at = (L: number) => {
     const c = Math.min(maxChroma(L, wrap(hue)) * 0.94, NEON_CHROMA_CEILING);
     return oklchToHex(L, c, wrap(hue));
   };
-  for (let L = Math.max(lightness, 0.6); L <= 0.92; L += 0.01) {
+  for (let L = Math.max(lightness, 0.65); L <= 0.92; L += 0.01) {
     const plate = at(L);
-    if (contrast(plate, SOFT_BLACK) >= 4.5) return plate;
+    if (contrast(plate, SOFT_BLACK) >= 5.15) return plate;
   }
   return mixHex(at(0.92), BAND_CREAM, 0.8);
+}
+
+/**
+ * Tactile hover state for a candy CTA plate: steps slightly deeper and
+ * punchier in OKLCH so hovering feels richer instead of washing pale, while
+ * guaranteeing warm-black ink still clears WCAG AA (>= 4.6:1).
+ */
+export function solvePlateHover(plateHex: string): string {
+  const [L, C, H] = hexToOklch(plateHex);
+  for (const dL of [-0.045, -0.035, -0.025, -0.015]) {
+    const nextL = Math.max(0.55, L + dL);
+    const nextC = Math.min(
+      maxChroma(nextL, H) * 0.96,
+      Math.max(C * 1.12, C + 0.015),
+      NEON_CHROMA_CEILING + 0.02,
+    );
+    const cand = oklchToHex(nextL, nextC, H);
+    if (contrast(cand, SOFT_BLACK) >= 4.6) return cand;
+  }
+  const nextL = Math.min(0.94, L + 0.035);
+  return oklchToHex(
+    nextL,
+    Math.min(maxChroma(nextL, H) * 0.96, NEON_CHROMA_CEILING),
+    H,
+  );
+}
+
+/**
+ * Shared OKLCH contrast solver for curated named themes so named palettes and
+ * SHUFFLE rolls obey the exact same AA & no-maroon/no-mud laws.
+ */
+export function solveNamedThemeTokens(
+  accentHex: string,
+): Record<string, string> {
+  const [L, C, H] = hexToOklch(accentHex);
+  const strong = deriveStrong(H, C);
+  const band = mixHex(accentHex, BAND_CREAM, 0.66);
+  const bandInk = contrast(band, SOFT_BLACK) >= 4.5 ? SOFT_BLACK : WARM_WHITE;
+  const rawPlate = mixHex(accentHex, BAND_CREAM, 0.72);
+  const plate = contrast(rawPlate, SOFT_BLACK) >= 5.15
+    ? rawPlate
+    : solvePlate(H, Math.max(L, 0.65));
+  const plateHover = solvePlateHover(plate);
+  return {
+    "--accent-strong": strong,
+    "--accent-ink": strong,
+    "--accent-fill": strong,
+    "--header-band": band,
+    "--header-band-ink": bandInk,
+    "--cta-plate": plate,
+    "--cta-plate-hover": plateHover,
+  };
 }
 
 export interface ShuffleParts {
@@ -617,7 +651,7 @@ export function generateThemeParts(
   const nudge = (rand() - 0.5) * 0.04;
   const lightness = Math.min(
     0.90,
-    Math.max(0.74, peakLightness(accentHue) + nudge),
+    Math.max(0.67, peakLightness(accentHue) + nudge),
   );
   const accentHex = neonAt(lightness, accentHue);
   const [, chroma] = hexToOklch(accentHex);
@@ -629,31 +663,18 @@ export function generateThemeParts(
   // 137.5°, only analogous sits close and that's weighted rare).
   const bandHue = wrap(H[2 % H.length]);
 
-  // GROUND VIBES: three proven families — peach, aqua, lavender — that Pablo
-  // actually liked. Each is very light, very low chroma: airy, warm/cool,
-  // never competing. The dice picks a family; the accent and band come from
-  // harmony math on top. This replaces the harmony-base-hue ground which
-  // could land on ugly ranges (olive, mud, grey-green).
-  // Aug 20: chroma +40% and the floor dropped from L 0.96 to 0.94. At the
-  // old register every roll landed on near-white and Pablo read the whole
-  // app as dim — the ground is still paper, just paper you can name the
-  // colour of. Two knobs: these ranges and the groundL below.
-  //
-  // 🚨 Aug 21: raising chroma here does almost NOTHING on its own, and that is
-  // why the Aug 20 pass didn't land. oklchToHex clamps chroma to the sRGB
-  // ceiling at the requested L, and near-white has almost no room: measured at
-  // the old L 0.947, peach delivered 43% of the chroma it asked for and
-  // lavender 59% (aqua 100% — which is why only aqua rolls ever looked right).
-  // LIGHTNESS is what buys chroma headroom, so groundL below is the knob that
-  // matters. At L 0.90 the same requests deliver 83/99/101%. Don't reach for
-  // these ranges again before checking what the clamp is actually returning.
+  // GROUND VIBES: five proven airy pastel families — peach, sakura blush,
+  // mint dew, aqua pool, lavender cloud — all very light and low chroma so
+  // the room feels lush and fresh without ever competing or turning muddy.
   const GROUND_VIBES: Array<{ hue: [number, number]; c: [number, number] }> = [
-    { hue: [40, 60], c: [0.055, 0.085] }, // peach — the warm orangey fresh one
-    { hue: [185, 205], c: [0.042, 0.063] }, // aqua — the light airy cool one
-    { hue: [280, 300], c: [0.035, 0.056] }, // lavender — soft warm purple cloud
+    { hue: [40, 60], c: [0.055, 0.085] }, // peach sunrise
+    { hue: [345, 365], c: [0.042, 0.064] }, // sakura blush
+    { hue: [158, 175], c: [0.042, 0.062] }, // mint dew
+    { hue: [185, 205], c: [0.042, 0.063] }, // aqua pool
+    { hue: [280, 300], c: [0.038, 0.058] }, // lavender cloud
   ];
   const gv = GROUND_VIBES[Math.floor(rand() * GROUND_VIBES.length)];
-  const gHue = gv.hue[0] + rand() * (gv.hue[1] - gv.hue[0]);
+  const gHue = wrap(gv.hue[0] + rand() * (gv.hue[1] - gv.hue[0]));
   const gC = gv.c[0] + rand() * (gv.c[1] - gv.c[0]);
 
   return composeTheme({
@@ -697,6 +718,7 @@ export function composeTheme(input: ComposeInput): ShuffleParts {
   const bHue = wrap(input.bandHue ?? hue);
   const { band, ink: bandInk } = solveBandAndInk(bHue, peakLightness(bHue));
   const plate = solvePlate(hue, lightness);
+  const plateHover = solvePlateHover(plate);
 
   // PAPER SKY: the ground is a barely-tinted paper that still travels — two
   // whisper washes hug the top corners in the ground family, and the accent
@@ -771,8 +793,8 @@ export function composeTheme(input: ComposeInput): ShuffleParts {
       // saturated band the old "text 65% into soft-black" recipe was a coin
       // flip. Deep bands get warm-white, bright ones warm-black.
       "--header-band-ink": bandInk,
-      "--header-band-sub": solveBandSub(band, bandInk),
       "--cta-plate": plate,
+      "--cta-plate-hover": plateHover,
       // The harmony's companions. Nodes, speakers and module chrome only —
       // never a second header band (headers stay MONO).
       "--accent-2": secondary,

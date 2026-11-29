@@ -85,7 +85,7 @@ export default function ThemeSwitcher() {
 
   useEffect(() => {
     if (!isOpen.value) return;
-    function onDocPointerDown(e: MouseEvent) {
+    function onDocPointerDown(e: PointerEvent) {
       if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
         isOpen.value = false;
       }
@@ -93,10 +93,10 @@ export default function ThemeSwitcher() {
     function onKeyDown(e: KeyboardEvent) {
       if (e.key === "Escape") isOpen.value = false;
     }
-    document.addEventListener("mousedown", onDocPointerDown);
+    document.addEventListener("pointerdown", onDocPointerDown);
     document.addEventListener("keydown", onKeyDown);
     return () => {
-      document.removeEventListener("mousedown", onDocPointerDown);
+      document.removeEventListener("pointerdown", onDocPointerDown);
       document.removeEventListener("keydown", onKeyDown);
     };
   }, [isOpen.value]);
@@ -179,9 +179,13 @@ export default function ThemeSwitcher() {
             class={`theme-roll-btn${
               activeName.value === "SHUFFLE" ? " is-active" : ""
             }`}
+            aria-pressed={activeName.value === "SHUFFLE"}
           >
             <i class="fa fa-dice-five" aria-hidden="true"></i>
             <span>{es ? "Tirar vibra nueva" : "Roll fresh vibe"}</span>
+            {activeName.value === "SHUFFLE" && (
+              <span class="theme-roll-btn__dot" aria-hidden="true" />
+            )}
           </button>
         </div>
       )}

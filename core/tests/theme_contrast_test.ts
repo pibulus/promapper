@@ -9,6 +9,7 @@
 
 import { assertEquals } from "./_assert.ts";
 import { proMapperThemes } from "../theme/themes.ts";
+import { hexToOklch } from "../theme/oklch.ts";
 
 function relLuminance(hex: string): number {
   const h = hex.replace("#", "");
@@ -39,52 +40,86 @@ function mix(a: string, b: string, aWeight: number): string {
   return "#" + out.join("");
 }
 
-// The default card surface (--surface-card → --soft-cream). Cool themes nudge it
-// but stay near this lightness, so it's a faithful contrast baseline.
+// Card paper (#FDFBF7) and warm cream (#fbf1e4). Solving against cream is the
+// stricter check — passing it guarantees card paper and warm-white too.
 const CARD_SURFACE = "#fbf1e4";
+const CARD_PAPER = "#FDFBF7";
 const BAND_CREAM = "#ffefdc"; // mirror of randomTheme.BAND_CREAM / styles.css
-const DEEPEN = "#1b1020"; // CSS: --accent-strong = color-mix(accent 72%, #1b1020)
+const DEEPEN = "#1b1020"; // legacy fallback if a theme omits --accent-strong
+const SOFT_BLACK = "#1e1714";
+const WARM_WHITE = "#fffef7";
 
-Deno.test("every theme's VIVID header band passes AA with white text", () => {
+Deno.test("every theme's --accent-strong, --accent-ink & --accent-fill pass AA with NO MAROON/MUD", () => {
   for (const theme of proMapperThemes) {
-    // CSS: band is built on --accent-strong (accent 72% + deepen), white ink.
-    // GOLD overrides --accent-strong to a deeper shade (its hue is light).
     const strong = theme.cssVars?.["--accent-strong"] ??
       mix(theme.accent, DEEPEN, 0.72);
-    const ratio = contrast("#fffef7", strong);
+    const ink = theme.cssVars?.["--accent-ink"] ?? theme.accent;
+    const fill = theme.cssVars?.["--accent-fill"] ?? theme.accent;
+
+    const whiteOnStrong = contrast(WARM_WHITE, strong);
+    const whiteOnFill = contrast(WARM_WHITE, fill);
+    const inkOnCream = contrast(ink, CARD_SURFACE);
+    const inkOnCard = contrast(ink, CARD_PAPER);
+
     assertEquals(
-      ratio >= 4.5,
+      whiteOnStrong >= 4.5,
       true,
-      `Theme "${theme.name}" header band ${strong} vs white is ${
-        ratio.toFixed(2)
-      }:1 — below the 4.5:1 AA floor (deepen --accent-strong for this theme)`,
+      `Theme "${theme.name}" --accent-strong ${strong} vs warm-white is ${
+        whiteOnStrong.toFixed(2)
+      }:1 — below AA`,
+    );
+    assertEquals(
+      whiteOnFill >= 4.5,
+      true,
+      `Theme "${theme.name}" --accent-fill ${fill} vs warm-white is ${
+        whiteOnFill.toFixed(2)
+      }:1 — below AA`,
+    );
+    assertEquals(
+      inkOnCream >= 4.5,
+      true,
+      `Theme "${theme.name}" --accent-ink ${ink} on cream is ${
+        inkOnCream.toFixed(2)
+      }:1 — below AA`,
+    );
+    assertEquals(
+      inkOnCard >= 4.5,
+      true,
+      `Theme "${theme.name}" --accent-ink ${ink} on card paper is ${
+        inkOnCard.toFixed(2)
+      }:1 — below AA`,
+    );
+
+    const [L, C, H] = hexToOklch(strong);
+    const warm = H >= 345 || H <= 130;
+    const maroonOrMud = warm && C > 0.06 && L < 0.62;
+    assertEquals(
+      maroonOrMud,
+      false,
+      `Theme "${theme.name}" --accent-strong ${strong} (L=${L.toFixed(2)} C=${
+        C.toFixed(3)
+      } H=${H.toFixed(0)}) triggers NO MAROON / NO MUD veto`,
     );
   }
 });
 
-Deno.test("every theme's ink passes AA on the 62% header band", () => {
-  // CSS: --header-band = color-mix(accent 62%, #ffefdc warm cream), dark ink.
-  // One recipe for named themes AND shuffle rolls (rolls have their own
-  // 300-roll sweep in random_theme_test.ts).
+Deno.test("every theme's header band ink passes AA on --header-band", () => {
   for (const theme of proMapperThemes) {
-    const band = mix(theme.accent, BAND_CREAM, 0.62);
-    const ratio = contrast(theme.text, band);
+    const band = theme.cssVars?.["--header-band"] ??
+      mix(theme.accent, BAND_CREAM, 0.62);
+    const bandInk = theme.cssVars?.["--header-band-ink"] ?? theme.text;
+    const ratio = contrast(bandInk, band);
     assertEquals(
       ratio >= 4.5,
       true,
-      `Theme "${theme.name}" ink on band ${band} is ${
+      `Theme "${theme.name}" band ink ${bandInk} on band ${band} is ${
         ratio.toFixed(2)
-      }:1 — below the 4.5:1 AA floor`,
+      }:1 — below AA`,
     );
   }
 });
 
-Deno.test("headers are MONO and the CTA plate carries white ink on every theme", () => {
-  // July 20 ruling: no supporting band hues, ever — the colour
-  // relationships live between layers (ground ↔ band ↔ plate), not between
-  // header hues. The candy CTA plate (RAW accent 70% over band cream)
-  // must carry warm-black ink on every named theme.
-  const SOFT_BLACK = "#1e1714";
+Deno.test("headers are MONO and CTA plate + hover carry warm-black ink on every theme", () => {
   for (const theme of proMapperThemes) {
     assertEquals(
       theme.cssVars?.["--band-hue-b"],
@@ -96,14 +131,25 @@ Deno.test("headers are MONO and the CTA plate carries white ink on every theme",
       undefined,
       `Theme "${theme.name}" defines --band-hue-c — the carnival is banned`,
     );
-    const plate = mix(theme.accent, BAND_CREAM, 0.7);
+    const plate = theme.cssVars?.["--cta-plate"] ??
+      mix(theme.accent, BAND_CREAM, 0.7);
+    const hover = theme.cssVars?.["--cta-plate-hover"] ??
+      mix(theme.accent, BAND_CREAM, 0.8);
     const ratio = contrast(SOFT_BLACK, plate);
+    const hoverRatio = contrast(SOFT_BLACK, hover);
     assertEquals(
       ratio >= 4.5,
       true,
-      `Theme "${theme.name}" CTA plate ${plate} vs white is ${
+      `Theme "${theme.name}" CTA plate ${plate} vs soft-black is ${
         ratio.toFixed(2)
-      }:1 — below the 4.5:1 AA floor`,
+      }:1 — below AA`,
+    );
+    assertEquals(
+      hoverRatio >= 4.5,
+      true,
+      `Theme "${theme.name}" CTA hover ${hover} vs soft-black is ${
+        hoverRatio.toFixed(2)
+      }:1 — below AA`,
     );
   }
 });
@@ -150,7 +196,8 @@ Deno.test("every named theme's module header wash passes AA with dark ink", () =
   const PRIMARY_INK = "#18181b";
   const SECONDARY_INK = "#52525b";
   for (const theme of proMapperThemes) {
-    const band = mix(theme.accent, BAND_CREAM, 0.62);
+    const band = theme.cssVars?.["--header-band"] ??
+      mix(theme.accent, BAND_CREAM, 0.62);
     const wash = mix(band, SURFACE_HEADER, 0.30);
     const cPrimary = contrast(PRIMARY_INK, wash);
     const cSecondary = contrast(SECONDARY_INK, wash);

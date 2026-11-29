@@ -10,18 +10,22 @@ and `routes/_app.tsx` restores its variables before paint. Named themes in
 
 ## Current visible contract (November 2026)
 
-The page ground is a place: `.mapper-scene` uses the fixed warm
-`--surface-desk`, and the porch has its own fixed dawn and sky. Choosing one of
-the 6 curated palettes in the **Palette Studio** (`Daybreak` default,
-`Bubblegum`, `Sky`, `Grape`, `Lime`, `Gold`) or rolling a fresh OKLCH shuffle
-changes the accent, its companion band, plates, and active controls. On the
-working board, every card and module header wears a **30% wash of
-`--header-band` over `--surface-header`** with a unified `.card-header-icon`
-badge, sentence-case `Inter` heading, and `.card-header-count` pill; card paper,
-warm sepia borders, and speaker identity colors stay stable. This gives each
-palette or roll a visible dashboard footprint without making every card a
-saturated slab. The generated `--gradient-bg` currently appears only in
-`/dev/colors`.
+The dashboard backdrop (`.mapper-scene`) breathes subtly with the active theme:
+it layers a 38% top radial wash and 16% base mix of `--color-base-solid` plus a
+9% `--color-accent` glow over `#fffaf3`, while the porch keeps its own fixed
+warm `--surface-dawn`. Choosing one of the 6 curated palettes in the **Palette
+Studio** (`Daybreak` default, `Bubblegum`, `Sky`, `Grape`, `Lime`, `Gold`) or
+rolling a fresh OKLCH shuffle runs through **one shared OKLCH contrast solver**
+(`core/theme/randomTheme.ts`), setting AA-verified `--accent-strong`,
+`--accent-ink`, `--accent-fill`, `--header-band`, `--header-band-ink`,
+`--cta-plate`, and `--cta-plate-hover`. On the working board, every card and
+module header wears a **30% wash of `--header-band` over `--surface-header`**
+with a unified `.card-header-icon` badge, sentence-case `Inter` heading, and
+`.card-header-count` pill; card paper (`--surface-card`, `#FDFBF7`) and warm
+sepia borders stay stable. Speaker identity colors (`speakerColors.ts`) keep
+vivid unmixed borders/stripes while mixing `62%` with `--soft-black` for AA chip
+and transcript-header text (`5.57–6.89:1`). The full `--gradient-bg` mesh is
+used in `/dev/colors`.
 
 The July ground-journey and full-strength header-band descriptions below record
 earlier versions of the app. The rules above describe the current screen.
@@ -65,15 +69,15 @@ Relationships live BETWEEN these layers, never inside one of them.
 
 ## The tiers (value hierarchy, desk → ink)
 
-| Tier | Layer          | OKLCH / CSS register                                      | Rule                                                 |
-| ---- | -------------- | --------------------------------------------------------- | ---------------------------------------------------- |
-| T0   | Desk ground    | `--surface-desk` (porch dawn; dev `--gradient-bg`)        | Fixed warm place; scene stays stable across rolls    |
-| T1   | Shell & lines  | `--line-ink` / carbon borders                             | Tactile toybrut outlines, never stark black          |
-| T2   | Card face      | `#fbf1e4` paper cream (`--surface-card`)                  | Solid stationery, never glass                        |
-| T3   | Header wash    | `--module-header-wash` (30% band over `--surface-header`) | **MONO wash across card headers; tabs stay legible** |
-| T4   | Chips / washes | accent 4–20% mixes                                        | Tinted accents derived from `--color-accent`         |
-| T5   | CTA plates     | `--cta-plate` (accent 70% over band cream)                | Bright candy fill with dark ink, chunky border       |
-| T6   | Ink            | `--ink-primary` / `--ink-secondary`                       | High-contrast ink, always passes WCAG AA             |
+| Tier | Layer          | OKLCH / CSS register                                       | Rule                                                 |
+| ---- | -------------- | ---------------------------------------------------------- | ---------------------------------------------------- |
+| T0   | Desk ground    | `.mapper-scene` (`--color-base-solid` wash over `#fffaf3`) | Gentle theme-tinted paper backdrop; porch keeps dawn |
+| T1   | Shell & lines  | `--line-ink` / carbon borders                              | Tactile toybrut outlines, never stark black          |
+| T2   | Card face      | `#FDFBF7` card paper (`--surface-card`) / `#fbf1e4` cream  | Solid stationery, never glass                        |
+| T3   | Header wash    | `--module-header-wash` (30% band over `--surface-header`)  | **MONO wash across card headers; tabs stay legible** |
+| T4   | Chips / washes | accent 4–20% mixes                                         | Tinted accents derived from `--color-accent`         |
+| T5   | CTA plates     | `--cta-plate` + solved deeper `--cta-plate-hover`          | Bright candy fill with dark ink, chunky border       |
+| T6   | Ink            | `--ink-primary` / `--ink-secondary`                        | High-contrast ink, always passes WCAG AA             |
 
 Saturation is a budget: T5 plates grab attention, T3 header wash anchors the
 cards, T0/T2 paper stays quiet and warm, T6 ink stays razor-sharp. Nothing else
@@ -105,7 +109,7 @@ toggle knobs, progress). Anything button-shaped takes the plate.
 
 | Theme              | accent                       | ground journey                     |
 | ------------------ | ---------------------------- | ---------------------------------- |
-| DAYBREAK (default) | `#4a7bc9` cobalt             | sunrise coral→cream (the original) |
+| DAYBREAK (default) | `#2f6bff` electric cobalt    | sunrise coral→cream (the original) |
 | BUBBLEGUM          | `#ff2e88` hot pink           | warm pink→rose (H 20→352)          |
 | SKY                | `#0095ff` electric blue      | pool cyan→periwinkle (H 205→232)   |
 | GRAPE              | `#8335ff` electric violet ⚡ | pink→lavender dusk (H 345→312)     |
@@ -196,8 +200,9 @@ never a loosening of the cohesion rules.
 - Contrast swept over 300 seeded rolls: ink/band, white/strong, strong/cream,
   ink/every-bg-layer, white/CTA-plate.
 
-`SHUFFLE_SCHEMA_VERSION = 14` (themeEngine + FOUC script) — older rolls are
-discarded on load, falling back to DAYBREAK.
+`SHUFFLE_SCHEMA_VERSION = 15` (themeEngine + FOUC script) — gates BOTH curated
+named-theme caches and `SHUFFLE` rolls so stale pre-upgrade vars are discarded
+on load, falling back cleanly to DAYBREAK.
 
 ## NEON OFFICE — the generator (July 26, 2026, supersedes the curated deck)
 

@@ -1,23 +1,31 @@
 /**
  * ProMapper - Curated Pastel-Punk Themes
  *
- * 5 on-brand themes: warm, white-background-friendly, zero neon.
- * The first theme (PEACH) exactly reproduces the styles.css default values
- * so the default look is unchanged when no saved preference exists.
+ * 6 curated palettes (Daybreak, Bubblegum, Sky, Grape, Lime, Gold): fresh,
+ * airy, warm-paper friendly, zero maroon/mud, and AA-verified through the same
+ * OKLCH solver pipeline (`solveNamedThemeTokens`) that backs the randomiser.
  *
  * CSS variable contract (set by ThemeSystem.applyTheme):
  *   --color-base          gradient or solid background
  *   --color-base-solid    solid fallback extracted from gradient
- *   --color-secondary     cards / sections (usually translucent white)
- *   --color-accent        CTAs / highlights
+ *   --color-secondary     cards / sections (translucent warm cream)
+ *   --color-accent        vivid brand accent
  *   --color-text          primary text
  *   --color-text-secondary muted / helper text
  *   --color-border        border colour
- *   --gradient-bg         page-level decorative gradient (in cssVars)
- *   --shadow-soft         standard card shadow (in cssVars)
+ *   --accent-strong       AA-solved deep companion (icons, fills, focus)
+ *   --accent-ink          AA-solved accent ink on cards & cream
+ *   --accent-fill         AA-solved accent fill carrying warm-white text
+ *   --header-band         mono header band tint
+ *   --header-band-ink     solved ink over --header-band
+ *   --cta-plate           candy CTA plate (bright fill + warm-black ink)
+ *   --cta-plate-hover     deeper/punchier hover state (AA-checked)
+ *   --gradient-bg         decorative sky mesh (used by /dev/colors lab)
+ *   --shadow-soft         standard card shadow
  */
 
 import type { Theme, ThemeSystemConfig } from "@core/theme/types.ts";
+import { solveNamedThemeTokens } from "@core/theme/randomTheme.ts";
 
 // ===================================================================
 // THEME DEFINITIONS
@@ -58,6 +66,7 @@ export const daybreak: Theme = {
     "--color-base-solid": "#ffb98a",
     "--shadow-soft": "0 4px 12px rgba(47, 107, 255, 0.16)",
     "--gradient-bg": WARM_BG,
+    ...solveNamedThemeTokens("#2f6bff"),
   },
 };
 
@@ -75,6 +84,7 @@ export const bubblegum: Theme = {
     "--shadow-soft": "0 4px 12px rgba(255, 77, 151, 0.12)",
     "--gradient-bg":
       "radial-gradient(circle at 18% 0%, rgba(255,185,184,0.85), transparent 52%), radial-gradient(circle at 82% 6%, rgba(255,186,215,0.7), transparent 52%), linear-gradient(168deg, #ffbcc7 0%, #ffddeb 38%, #fff4e8 78%)",
+    ...solveNamedThemeTokens("#ff2e88"),
   },
 };
 
@@ -95,6 +105,7 @@ export const sky: Theme = {
     "--shadow-soft": "0 4px 12px rgba(10, 166, 255, 0.12)",
     "--gradient-bg":
       "radial-gradient(circle at 18% 0%, rgba(157,238,247,0.85), transparent 52%), radial-gradient(circle at 82% 6%, rgba(176,227,255,0.7), transparent 52%), linear-gradient(168deg, #a0edfb 0%, #cff2ff 38%, #fff4e8 78%)",
+    ...solveNamedThemeTokens("#0095ff"),
   },
 };
 
@@ -115,6 +126,7 @@ export const grape: Theme = {
     "--shadow-soft": "0 4px 12px rgba(131, 53, 255, 0.12)",
     "--gradient-bg":
       "radial-gradient(circle at 18% 0%, rgba(251,181,220,0.85), transparent 52%), radial-gradient(circle at 82% 6%, rgba(225,190,247,0.7), transparent 52%), linear-gradient(168deg, #f3bced 0%, #f5deff 38%, #fff4e8 78%)",
+    ...solveNamedThemeTokens("#8335ff"),
   },
 };
 
@@ -135,11 +147,12 @@ export const lime: Theme = {
     "--shadow-soft": "0 4px 12px rgba(16, 181, 80, 0.12)",
     "--gradient-bg":
       "radial-gradient(circle at 18% 0%, rgba(162,240,224,0.85), transparent 52%), radial-gradient(circle at 82% 6%, rgba(162,237,244,0.7), transparent 52%), linear-gradient(168deg, #a0efe9 0%, #ccf5f4 38%, #fff4e8 78%)",
+    ...solveNamedThemeTokens("#0fb255"),
   },
 };
 
 /**
- * Gold — bright confident gold pop (the GOOD yellow, never vom-mustard).
+ * Gold — bright confident gold pop (the GOOD yellow, never olive/mustard).
  */
 export const gold: Theme = {
   name: "GOLD",
@@ -153,9 +166,9 @@ export const gold: Theme = {
   cssVars: {
     "--color-base-solid": "#ffdec2",
     "--shadow-soft": "0 4px 12px rgba(245, 179, 0, 0.14)",
-    "--accent-strong": "#a06a00",
     "--gradient-bg":
       "radial-gradient(circle at 18% 0%, rgba(255,195,149,0.85), transparent 52%), radial-gradient(circle at 82% 6%, rgba(250,203,141,0.7), transparent 52%), linear-gradient(168deg, #ffc895 0%, #fee3c5 38%, #fff4e8 78%)",
+    ...solveNamedThemeTokens("#f5a300"),
   },
 };
 
