@@ -20,9 +20,9 @@ what yours is, it becomes yours.
 | :-----------------------------------------------------------------------------------------: | :-------------------------------------------------------------------------------------: |
 | ![Front page — talk it out, paste a rant, or drop a recording](static/promo/front-page.png) | ![Dashboard — transcript, summary, action items, topic map](static/promo/dashboard.png) |
 
-|                         The module rack                         |                           In a pocket                           |
-| :-------------------------------------------------------------: | :-------------------------------------------------------------: |
-| ![Modules — Notes, Ask, Takes, Sound](static/promo/modules.png) | ![Mobile — the same board, one column](static/promo/mobile.png) |
+|                         Export Studio & Slide-o-Matic                         |                           In a pocket                           |
+| :---------------------------------------------------------------------------: | :-------------------------------------------------------------: |
+| ![Export Studio — Markdown, Plans, Chronicles & Slide-o-Matic deck](static/promo/modules.png) | ![Mobile — the same board, one column](static/promo/mobile.png) |
 
 Every roll of the dice re-tints the whole app from curated color pairs — your
 screenshots may be wearing a different sky.
