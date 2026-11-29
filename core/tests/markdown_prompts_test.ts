@@ -7,8 +7,10 @@
 import { assert, assertEquals } from "./_assert.ts";
 import {
   buildExportPrompt,
+  DECK_PROMPT_ID,
   EXPORT_SLOTS,
   FORMAT_MISMATCH_PREFIX,
+  isDeckWorthy,
   markdownPrompts,
   parseFormatMismatch,
   pickExportFormats,
@@ -182,4 +184,72 @@ Deno.test("picker reserves all 6 grid slots for Markdown presets while Deck live
   }).map((p) => p.id);
   assertEquals(picked.length, EXPORT_SLOTS);
   assertEquals(picked.includes("slide-deck"), false);
+});
+
+Deno.test("isDeckWorthy hides slideshow prompt for quick voice errands and surfaces it for substantive maps", () => {
+  // Quick errand / 1-liner: should NOT offer slideshow upfront
+  assertEquals(
+    isDeckWorthy({
+      actionItemCount: 2,
+      completedActionCount: 0,
+      topicCount: 1,
+      transcriptLength: 68,
+      speakerCount: 1,
+      summaryLength: 55,
+    }),
+    false,
+  );
+
+  // Empty board: should NOT offer slideshow upfront
+  assertEquals(
+    isDeckWorthy({
+      actionItemCount: 0,
+      completedActionCount: 0,
+      topicCount: 0,
+      transcriptLength: 0,
+      speakerCount: 0,
+    }),
+    false,
+  );
+
+  // Multi-topic brainstorm / meeting: SHOULD offer Slide-o-Matic deck
+  assertEquals(
+    isDeckWorthy({
+      actionItemCount: 3,
+      completedActionCount: 1,
+      topicCount: 4,
+      transcriptLength: 920,
+      speakerCount: 3,
+      summaryLength: 210,
+    }),
+    true,
+  );
+
+  // Resampled/imported board with 3+ topics and real summary even with short transcript
+  assertEquals(
+    isDeckWorthy({
+      actionItemCount: 1,
+      completedActionCount: 0,
+      topicCount: 3,
+      transcriptLength: 120,
+      speakerCount: 1,
+      summaryLength: 160,
+    }),
+    true,
+  );
+});
+
+Deno.test("slide-deck prompt teaches Slide-o-Matic layouts, visual representers, and stays under API prompt ceiling", () => {
+  const deckPreset = markdownPrompts.find((p) => p.id === DECK_PROMPT_ID);
+  assert(deckPreset !== undefined);
+  const fullPrompt = buildExportPrompt(deckPreset!);
+  assert(
+    fullPrompt.length < 7500,
+    `prompt length ${fullPrompt.length} exceeds safe cap`,
+  );
+  for (
+    const token of ["split", "pillars", "scroll", "chart", "table", "notes"]
+  ) {
+    assert(fullPrompt.includes(token), `deck prompt missing "${token}"`);
+  }
 });

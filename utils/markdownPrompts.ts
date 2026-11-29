@@ -190,27 +190,43 @@ Ground each one in a specific moment (quote or closely paraphrase, with the spea
     icon: "fa-display",
     description: "The whole map as slides, ready to present",
     short: "Ready to present",
+    suggestInstead: ["summary-report", "action-plan"],
     prompt:
-      `Turn this conversation into a short presentation deck (6 to 9 slides) as JSON for a slide app.
+      `Design a sharp, presentable Slide-o-Matic deck (4 to 10 slides, scaled to the actual substance — never pad thin material) as JSON. Every multi-point brainstorm, meeting, research sync, lecture, or project plan suits a deck; ONLY trigger FORMAT_MISMATCH if the input is a single trivial errand, mic check, or greeting with fewer than 2 real ideas.
 
-Return ONLY a JSON array of slide objects — no markdown wrapper, no code fences, no prose before or after.
+Return ONLY a JSON array of slide objects — no markdown wrapper, no \`\`\`json fences, no prose before or after.
 
-VALID SLIDE TYPES (use ONLY these, never invent new ones):
-- "title" — keys: type, title, subtitle
-- "standard" — keys: type, badge, headline, body:["line","line"]
-- "quote" — keys: type, quote, attribution
-- "pillars" — keys: type, badge, headline, pillars:[{title,body}]
+SLIDE-O-MATIC HOUSE DESIGN RULES:
+- ONE core idea per slide. Vary layout rhythm across the deck — never stack 4 plain "standard" bullet slides in a row.
+- Headlines: 7 words or fewer, no trailing period, no "Introduction to" / "Overview of" filler (the badge already names the section).
+- Sovereign voice: never lecture the audience as "you/your". Lead with kinetic verbs, concrete nouns, or crisp claims.
+- Body copy: at most 4 short lines (~12 words each) on "standard" slides. Prefix true list items with "- " (renders Slide-o-Matic's accent-bar bullets); leave prose lines unprefixed.
+- Rich inline text: use **bold**, *italic*, \`code\`, and inline links "**[Label](https://...)**" whenever SAVED REFERENCES & LINKS or real URLs appear in context.
+- Presenter notes: include a concise "notes" string on slides with speaker talking points, nuances, or open threads from USER NOTES and TRANSCRIPT.
+- Image slots: add "image": {"src": "", "alt": "2-4 plain stock-search words"} ONLY on 1–2 "standard" slides where a visual genuinely earns its place. Leave "src" empty ("") — Slide-o-Matic's image engine fills empty slots from "alt".
 
-SHAPE OF THE DECK:
-1. Open with a "title" slide: the project title, with a subtitle that frames what this is really about.
-2. Follow with 3 to 6 content slides covering the key themes — "standard" for narrative points, "pillars" when 2 to 4 parallel ideas belong together. Real substance from the conversation, not a list of topic names.
-3. If someone said something genuinely memorable, give it a "quote" slide with the speaker as attribution.
-4. Close with a "standard" slide (badge: "Next steps") of the open action items with their owners. If everything is done, close with the outcome instead.
+VALID SLIDE TYPES (use ONLY these exact schemas):
+- "title" — {"type":"title", "eyebrow":"Session or speakers", "title":"Project Title", "subtitle":"Sharp 1-line thesis or outcome", "footnote":"Optional date/context", "notes":"..."}
+- "standard" — {"type":"standard", "badge":"Section", "headline":"...", "body":["Prose or - bullet", ...], "image":{"src":"","alt":"..."}, "notes":"..."}
+- "split" — {"type":"split", "badge":"Comparison", "headline":"...", "left":{"badge":"Side A", "headline":"...", "body":["- ..."]}, "right":{"badge":"Side B", "headline":"...", "body":["- ..."]}, "notes":"..."} — use for tradeoffs, Before/After, Options A vs B, or Done vs Open!
+- "pillars" — {"type":"pillars", "badge":"Themes", "headline":"...", "pillars":[{"title":"...", "copy":"1-2 tight sentences"}], "notes":"..."} — use for 2 to 4 parallel workstreams, findings, or pillars.
+- "quote" — {"type":"quote", "quote":"Exact memorable line spoken", "attribution":"Speaker Name", "notes":"..."} — ONLY when a real memorable quote exists in TRANSCRIPT; NEVER invent quotes.
+- "scroll" — {"type":"scroll", "badge":"Deep dive", "headline":"...", "lead":"1-sentence framing", "body":["## Section", "copy", ...], "notes":"..."} — at most 1 per deck, ONLY when dense reference specs or protocols genuinely need room.
 
-RULES:
-- "body" is always an array of strings; each string is one line or bullet.
-- Keep slides light: at most 5 body lines per slide, headlines under 10 words.
-- This is a presentation, not a dump — pick what matters and give it an arc.`,
+INLINE VISUAL REPRESENTERS (place as objects inside "standard" or "scroll" body[] when data warrants):
+- Vector chart (ONLY from real numbers stated in the conversation — NEVER invent data):
+  {"chart": "bar" | "hbar" | "donut", "title": "Metric Title", "unit": "", "items": [{"label": "Item", "value": 42}]}
+- Ruled table (great for structured comparisons or a closing Owner / Task / Timing roadmap when 3+ tasks exist):
+  {"table": {"headers": ["Task", "Owner", "Timing"], "rows": [["Ship prototype", "Sam", "Friday"]]}}
+- Code card (only if commands, config, or snippets were discussed):
+  {"code": "command or snippet", "lang": "bash", "title": "terminal"}
+- Callout box (for a critical decision, risk, or unasked question):
+  {"callout": "info" | "warning" | "question" | "pull", "title": "Short title", "body": "1-2 tight lines"}
+
+ARC OF THE DECK:
+1. Open with a "title" slide framing the thesis, session context (eyebrow), and stakes.
+2. Build 2 to 7 varied middle slides ("standard", "split", "pillars", optional real "quote", inline chart/table/callout where earned) synthesizing the actual arguments, decisions, numbers, and connections — never a bare list of topic names.
+3. Close with clear momentum: an action roadmap ("standard" with a ruled table or "- " owner bullets, or "split" pairing Completed vs Next) or, if zero tasks exist, the sharpest open question ahead.`,
   },
   {
     id: "campaign-chronicle",
@@ -269,6 +285,44 @@ export interface ConversationTraits {
   topicCount: number;
   transcriptLength: number;
   speakerCount: number;
+}
+
+export interface DeckWorthinessTraits extends ConversationTraits {
+  summaryLength?: number;
+  noteLength?: number;
+}
+
+/**
+ * Decide whether the captured map has enough real substance to offer a
+ * prominent Slide-o-Matic presentation upfront. Quick 1-sentence reminders or
+ * shopping notes stay uncluttered; multi-topic maps, meetings, research syncs,
+ * and substantive brainstorms unlock the Slide-o-Matic studio banner.
+ */
+export function isDeckWorthy(traits: DeckWorthinessTraits): boolean {
+  const {
+    actionItemCount,
+    topicCount,
+    transcriptLength,
+    summaryLength = 0,
+    noteLength = 0,
+  } = traits;
+
+  // ~70+ spoken words (~30s+ of real talk) gives enough arc for a 4-8 slide deck
+  if (transcriptLength >= 420) return true;
+  // Multi-topic map with genuine prose or tasks (not 3 empty 1-word stubs)
+  if (
+    topicCount >= 3 &&
+    (transcriptLength >= 180 || summaryLength >= 120 || noteLength >= 120 ||
+      actionItemCount >= 2)
+  ) {
+    return true;
+  }
+  // Structured execution board across multiple topics
+  if (actionItemCount >= 4 && topicCount >= 2) return true;
+  // Imported/resampled summary or dense user notes even when raw audio/text is short
+  if (summaryLength >= 260 || noteLength >= 260) return true;
+
+  return false;
 }
 
 /** The drawer shows exactly this many formats — contextual six of the

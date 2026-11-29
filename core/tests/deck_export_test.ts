@@ -92,3 +92,86 @@ Deno.test("encodeDeckParam wraps meta.name when title is supplied", async () => 
   assertEquals(decoded.meta.name, "Garden Plan");
   assertEquals(decoded.slides, deck);
 });
+
+Deno.test("parseDeckJson sanitizes image URLs to empty-src slots and preserves Slide-o-Matic visual representers", () => {
+  const raw = JSON.stringify([
+    {
+      type: "title",
+      eyebrow: "Lab Sync",
+      title: "STT Cascade",
+      subtitle: "91% cost drop",
+      notes: ["Open with Groq numbers", "Mention fallback"],
+    },
+    {
+      type: "standard",
+      badge: "Metrics",
+      headline: "Cost per audio hour",
+      image: {
+        src: "https://images.unsplash.com/photo-fake-dead-url",
+        alt: "retro studio microphone",
+      },
+      body: [
+        "- Groq leads primary batch path",
+        {
+          chart: "hbar",
+          title: "Hourly STT Rate",
+          prefix: "$",
+          items: [
+            { label: "Deepgram", value: "$0.46" },
+            { label: "Groq Turbo", value: 0.04 },
+          ],
+        },
+        {
+          table: {
+            headers: ["Lane", "Provider"],
+            rows: [["Batch", "Groq"], ["Live WS", "Deepgram"]],
+          },
+        },
+        {
+          callout: "warning",
+          title: "BYO Key Isolation",
+          body: "Never consume house keys on BYO traffic.",
+        },
+      ],
+    },
+    {
+      type: "split",
+      badge: "Tradeoffs",
+      headline: "Batch vs Streaming",
+      left: {
+        badge: "Groq",
+        headline: "Batch chunks",
+        body: "- $0.04/hr\n- Sub-second turnaround",
+        image: "sound wave oscilloscope",
+      },
+      right: {
+        badge: "Deepgram",
+        headline: "Live WebSocket",
+        body: ["- Interim partials", "- Speaker diarization"],
+      },
+    },
+  ]);
+
+  const parsed = parseDeckJson(raw);
+  assertEquals(parsed?.length, 3);
+
+  // Array notes joined cleanly for Slide-o-Matic presenter view
+  assertEquals(parsed?.[0].notes, "Open with Groq numbers\nMention fallback");
+
+  // Hallucinated Unsplash URL stripped while keeping stock-findable alt
+  assertEquals(parsed?.[1].image, { src: "", alt: "retro studio microphone" });
+
+  // Body keeps bullet string + normalized chart (with string "$0.46" parsed to 0.46) + table + callout
+  const body = parsed?.[1].body as unknown[];
+  assertEquals(body.length, 4);
+  assertEquals(
+    (body[1] as { items: Array<{ label: string; value: number }> }).items[0]
+      .value,
+    0.46,
+  );
+
+  // Split slide normalizes string body + bare string image on left column
+  const left = parsed?.[2].left as Record<string, unknown>;
+  assertEquals(left.body, ["- $0.04/hr", "- Sub-second turnaround"]);
+  assertEquals(left.image, { src: "", alt: "sound wave oscilloscope" });
+});

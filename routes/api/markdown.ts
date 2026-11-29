@@ -12,9 +12,9 @@ import { getAIService } from "@services/ai.ts";
 import { buildExportContext } from "@core/export/exportContext.ts";
 import { SHARE_ROOM_LIMITS } from "@core/realtime/shareProtocol.ts";
 
-// Cap the format-instruction prompt (enough for detailed presets, not enough for
-// novel-length injection) and reuse the shared transcript ceiling for the body.
-const MAX_PROMPT_LENGTH = 5_000;
+// Cap the format-instruction prompt (enough for detailed presets + schema rules,
+// not enough for novel-length injection) and reuse the shared transcript ceiling.
+const MAX_PROMPT_LENGTH = 8_000;
 const MAX_TEXT_LENGTH = SHARE_ROOM_LIMITS.MAX_TRANSCRIPT_LENGTH;
 const MARKDOWN_TIMEOUT_MS = 45_000;
 
