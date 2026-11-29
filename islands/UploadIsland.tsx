@@ -33,7 +33,11 @@ import {
   hasCachedOfflineWhisper,
   transcribeWithOfflineWhisper,
 } from "../utils/offlineWhisper.ts";
-import { t } from "../utils/i18n.ts";
+import {
+  beginLiveStreamHandoff,
+  cancelLiveStreamHandoff,
+} from "../utils/liveStreamHandoff.ts";
+import { isSpanish, t } from "../utils/i18n.ts";
 
 // Module-level so pasted text survives the hero unmounting during processing
 // (an error remounts the hero — losing the paste would sting).
@@ -69,10 +73,15 @@ export default function UploadIsland(
   const deepgramClientRef = useRef<DeepgramLiveClient | null>(null);
   const journalRef = useRef<TakeJournal | null>(null);
   const unsubsRef = useRef<Array<() => void>>([]);
+  const recordingStartedAtRef = useRef<number>(0);
+  const porchHadSpeechRef = useRef<boolean>(false);
+  const autoBloomingRef = useRef<boolean>(false);
+  const nextAutoBloomSecRef = useRef<number>(20);
 
   // Free tier caps single takes at 10 mins; Supporters & BYOK unlock 30 mins
   // on the Porch (and 4-hour rolling marathon takes inside the board).
   const MAX_RECORDING_TIME = hasProAccess.value ? 30 * 60 : 10 * 60;
+  const PORCH_AUTO_BLOOM_SECONDS = 20;
   const WARNING_TIME = 30;
 
   const timeRemaining = useComputed(() =>
@@ -118,6 +127,17 @@ export default function UploadIsland(
     } catch {
       // Ignore URL parsing errors
     }
+  }, []);
+
+  // Clean up Porch mic if unmounted without handing off to the live board.
+  useEffect(() => {
+    return () => {
+      if (!autoBloomingRef.current) {
+        deepgramClientRef.current?.disconnect();
+        deepgramClientRef.current = null;
+        cleanup();
+      }
+    };
   }, []);
 
   async function startRecording() {
@@ -212,12 +232,51 @@ export default function UploadIsland(
       mediaRecorder.start(250);
       mediaRecorderRef.current = mediaRecorder;
       streamRef.current = stream;
+      recordingStartedAtRef.current = Date.now();
+      porchHadSpeechRef.current = false;
+      autoBloomingRef.current = false;
+      nextAutoBloomSecRef.current = PORCH_AUTO_BLOOM_SECONDS;
       isRecording.value = true;
       recordingTime.value = 0;
       showTimeWarning.value = false;
 
       recordingTimerRef.current = setInterval(() => {
-        recordingTime.value++;
+        recordingTime.value = Math.floor(
+          (Date.now() - recordingStartedAtRef.current) / 1000,
+        );
+
+        // Detect real speech via either WebAudio RMS or Deepgram live words so
+        // 20s of silent coffee-pouring doesn't auto-bloom an empty board.
+        if (!porchHadSpeechRef.current) {
+          if (
+            liveTranscript.value.trim().length > 15 ||
+            liveInterim.value.trim().length > 15
+          ) {
+            porchHadSpeechRef.current = true;
+          } else if (analyserRef.current) {
+            const buf = new Uint8Array(analyserRef.current.fftSize);
+            analyserRef.current.getByteTimeDomainData(buf);
+            let sq = 0;
+            for (let i = 0; i < buf.length; i++) {
+              const n = (buf[i] - 128) / 128;
+              sq += n * n;
+            }
+            if (Math.sqrt(sq / buf.length) > 0.01) {
+              porchHadSpeechRef.current = true;
+            }
+          }
+        }
+
+        if (
+          recordingTime.value >= nextAutoBloomSecRef.current &&
+          !autoBloomingRef.current
+        ) {
+          if (porchHadSpeechRef.current) {
+            void autoBloomToLiveBoard();
+            return;
+          }
+          nextAutoBloomSecRef.current = recordingTime.value + 10;
+        }
 
         if (timeRemaining.value <= WARNING_TIME && !showTimeWarning.value) {
           showTimeWarning.value = true;
@@ -230,6 +289,189 @@ export default function UploadIsland(
     } catch (error) {
       console.error("Error starting recording:", error);
       showToast(blockedMicMessage(error) ?? i18n.micError, "error");
+    }
+  }
+
+  /**
+   * Porch Auto-Bloom: when a recording crosses ~20s of real speech (a meeting
+   * or group catch-up rather than a quick voice note), seal the opening audio,
+   * park the open MediaStream on a bridge recorder so 0ms of speech is lost,
+   * seed the initial board via `/api/process`, and unfold the live board!
+   */
+  async function autoBloomToLiveBoard() {
+    if (
+      autoBloomingRef.current || !mediaRecorderRef.current || !streamRef.current
+    ) {
+      return;
+    }
+    autoBloomingRef.current = true;
+
+    const firstRecorder = mediaRecorderRef.current;
+    const stream = streamRef.current;
+    const mimeType = firstRecorder.mimeType || "audio/webm";
+    const startedAt = recordingStartedAtRef.current || Date.now();
+
+    // Detach refs before cleanup so `stream` tracks stay hot for AudioRecorder.
+    mediaRecorderRef.current = null;
+    streamRef.current = null;
+    if (recordingTimerRef.current) {
+      clearInterval(recordingTimerRef.current);
+      recordingTimerRef.current = null;
+    }
+    if (audioContextRef.current && audioContextRef.current.state !== "closed") {
+      audioContextRef.current.close().catch(() => {});
+      audioContextRef.current = null;
+    }
+    analyserRef.current = null;
+
+    await Promise.race([
+      new Promise<void>((resolve) => {
+        firstRecorder.onstop = () => resolve();
+        try {
+          if (firstRecorder.state !== "inactive") firstRecorder.stop();
+          else resolve();
+        } catch {
+          resolve();
+        }
+      }),
+      new Promise<void>((resolve) => setTimeout(resolve, 2500)),
+    ]);
+
+    const openingBlob = new Blob(audioChunksRef.current, { type: mimeType });
+    audioChunksRef.current = [];
+    if (journalRef.current) {
+      linkPendingJournal(openingBlob, journalRef.current.takeId);
+    }
+
+    // Immediately start the bridge recorder on `stream` (0ms gap while `/api/process` runs).
+    beginLiveStreamHandoff(stream, startedAt, mimeType);
+
+    // Tear down Porch Deepgram WS (AudioRecorder takes over with Groq 12s chunks).
+    let openingLiveText = "";
+    const client = deepgramClientRef.current;
+    const wasConnected = isLiveConnected.value;
+    const wasHibernated = client ? client.state.hibernated.value : false;
+    const hadError = client ? client.state.error.value !== null : false;
+    if (client) {
+      try {
+        if (!wasHibernated) {
+          openingLiveText = await client.finish(1500);
+        }
+      } catch {
+        // Fallback to openingBlob below
+      } finally {
+        client.disconnect();
+        if (deepgramClientRef.current === client) {
+          deepgramClientRef.current = null;
+        }
+      }
+    }
+    unsubsRef.current.forEach((fn) => fn());
+    unsubsRef.current = [];
+    isRecording.value = false;
+    isProcessing.value = true;
+    pendingAudio.value = openingBlob;
+
+    try {
+      await ensureApiSession();
+      const raw = await enqueueApiRequest(async ({ signal }) => {
+        if (
+          wasConnected && !wasHibernated && !hadError &&
+          openingLiveText.trim().length >= 25
+        ) {
+          const res = await fetch("/api/process", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ text: openingLiveText.trim() }),
+            signal,
+          });
+          if (res.ok) return res.json();
+        }
+
+        if (localWhisperSignal.value) {
+          const localText = await transcribeWithOfflineWhisper(openingBlob);
+          if (!localText.trim()) throw new Error(i18n.noSpeechWarning);
+          const localRes = await fetch("/api/process", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ text: localText }),
+            signal,
+          });
+          if (!localRes.ok) {
+            const err = await localRes.json().catch(() => ({}));
+            throw new Error(err.error || "Processing failed");
+          }
+          return localRes.json();
+        }
+
+        const ext = openingBlob.type.includes("mp4")
+          ? "m4a"
+          : openingBlob.type.includes("ogg")
+          ? "ogg"
+          : "webm";
+        const fd = new FormData();
+        fd.append("audio", openingBlob, `recording.${ext}`);
+        const res = await fetch("/api/process", {
+          method: "POST",
+          body: fd,
+          signal,
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          const canRescue =
+            (res.status === 429 && Boolean(err.use_local_whisper)) ||
+            (res.status >= 500 && (await hasCachedOfflineWhisper()));
+          if (canRescue) {
+            const localText = await transcribeWithOfflineWhisper(openingBlob);
+            if (!localText.trim()) throw new Error(i18n.noSpeechWarning);
+            const fallbackRes = await fetch("/api/process", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ text: localText }),
+              signal,
+            });
+            if (!fallbackRes.ok) {
+              const fbErr = await fallbackRes.json().catch(() => ({}));
+              throw new Error(fbErr.error || "Processing failed");
+            }
+            return fallbackRes.json();
+          }
+          throw new Error(err.error || "Processing failed");
+        }
+        return res.json();
+      });
+
+      const flowResult = coerceFlowResult(raw);
+      if (
+        !flowResult ||
+        (!flowResult.transcript?.text && flowResult.nodes.length === 0)
+      ) {
+        await cancelLiveStreamHandoff(true);
+        letGoOfPendingAudio();
+        showToast(i18n.noSpeechWarning, "warning");
+        return;
+      }
+
+      resetModules();
+      letGoOfPendingAudio();
+      liveTranscript.value = "";
+      liveInterim.value = "";
+      conversationData.value = flowResult;
+      soundBloom();
+      showToast(
+        isSpanish()
+          ? "Tablero en vivo activo — transcripción y tareas se actualizan solas mientras hablan"
+          : "Live board active — transcript & tasks update automatically as you talk",
+        "success",
+        5000,
+      );
+    } catch (err) {
+      console.error("❌ Auto-bloom failed:", err);
+      await cancelLiveStreamHandoff(true);
+      showPendingAudioFailure(err, i18n.processFailed);
+    } finally {
+      isProcessing.value = false;
+      autoBloomingRef.current = false;
     }
   }
 

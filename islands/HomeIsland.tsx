@@ -96,8 +96,9 @@ import AuthModalIsland from "./AuthModalIsland.tsx";
 import VoicePanel from "./VoicePanel.tsx";
 import { isSpanish, type Locale, t } from "@utils/i18n.ts";
 
-const SILENCE_FLUSH_MS = 2_000;
-const MAX_CHUNK_MS = 30_000;
+const SILENCE_FLUSH_MS = 1_800;
+const MIN_CHUNK_MS = 10_200;
+const MAX_CHUNK_MS = 16_000;
 /** When more than this many segments wait, pause recording and let the person
  * save a backup. Never discard speech to keep a meeting running. */
 const MAX_PENDING_CHUNKS = 20;
@@ -644,7 +645,8 @@ export default function HomeIsland({ lang }: HomeIslandProps = {}) {
 
         if (
           chunksRef.current.length > 0 &&
-          (silenceDuration > SILENCE_FLUSH_MS || chunkAge > MAX_CHUNK_MS)
+          ((chunkAge >= MIN_CHUNK_MS && silenceDuration > SILENCE_FLUSH_MS) ||
+            chunkAge >= MAX_CHUNK_MS)
         ) {
           sendChunk();
           chunkStartRef.current = now;

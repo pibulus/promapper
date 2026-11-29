@@ -19,6 +19,7 @@
  * console and the text goes back in the buffer for the next round.
  */
 
+import { signal } from "@preact/signals";
 import { clearUndo, conversationData } from "@signals/conversationStore.ts";
 import { reconcileAppendResult } from "@core/orchestration/append-reconcile.ts";
 import {
@@ -32,6 +33,9 @@ import { ensureApiSession } from "@utils/apiAuth.ts";
 
 /** How often the ticker re-checks the time leg of the policy. */
 const TICK_MS = 5_000;
+
+/** Reactive indicator so the header dock can pulse softly while live analysis runs. */
+export const liveAnalysisInFlight = signal(false);
 
 let pendingText = "";
 let pendingSpeakers: string[] = [];
@@ -49,6 +53,53 @@ function currentState(): LiveAnalysisState {
     oldestPendingAt,
     inFlight,
   };
+}
+
+/**
+ * Append a newly transcribed chunk directly onto the open local conversation's
+ * transcript (for single-laptop / table live mode without a multiplayer room),
+ * notify the sketchboard, and feed the 30-second live analysis loop.
+ */
+export function appendLocalLiveTranscriptChunk(
+  text: string,
+  speakers: string[] = [],
+): void {
+  const trimmed = text.trim();
+  if (!trimmed) return;
+  const current = conversationData.value;
+  if (!current) return;
+
+  const prevText =
+    (current.transcript?.text ?? current.conversation?.transcript ?? "").trim();
+  const nextText = prevText ? `${prevText}\n\n${trimmed}` : trimmed;
+  const prevSpeakers = Array.isArray(current.transcript?.speakers)
+    ? current.transcript.speakers
+    : [];
+  const mergedSpeakers = [...prevSpeakers];
+  for (const s of speakers) {
+    if (s && !mergedSpeakers.includes(s)) mergedSpeakers.push(s);
+  }
+
+  conversationData.value = {
+    ...current,
+    conversation: {
+      ...current.conversation,
+      transcript: nextText,
+    },
+    transcript: {
+      ...current.transcript,
+      text: nextText,
+      speakers: mergedSpeakers,
+    },
+  };
+
+  (
+    globalThis as typeof globalThis & {
+      __onTranscriptChunk?: () => void;
+    }
+  ).__onTranscriptChunk?.();
+
+  noteLiveChunk(trimmed, speakers);
 }
 
 /**
@@ -85,6 +136,13 @@ export function noteLiveChunk(text: string, speakers: string[] = []): void {
  * is intentional, so the flush floor applies but the cooldown doesn't.
  */
 export async function flushLiveAnalysis(): Promise<void> {
+  // If a background round is currently running while the user stops, wait for
+  // it to settle first so any newly arrived tail text isn't stranded behind
+  // `inFlight === true`.
+  const waitStart = Date.now();
+  while (inFlight && Date.now() - waitStart < 20_000) {
+    await new Promise((r) => setTimeout(r, 150));
+  }
   if (!shouldFlushLiveAnalysis(currentState())) return;
   await runAnalysis();
 }
@@ -117,6 +175,7 @@ async function runAnalysis(): Promise<void> {
   chunkCount = 0;
   oldestPendingAt = 0;
   inFlight = true;
+  liveAnalysisInFlight.value = true;
   lastRunAt = Date.now();
 
   try {
@@ -200,5 +259,6 @@ async function runAnalysis(): Promise<void> {
     if (!oldestPendingAt) oldestPendingAt = Date.now();
   } finally {
     inFlight = false;
+    liveAnalysisInFlight.value = false;
   }
 }

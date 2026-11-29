@@ -66,6 +66,13 @@ export interface RecorderHandle {
    * implementation for why slicing chunks cannot work.
    */
   rotateRecording: () => Promise<Blob | null>;
+  /** Adopt an already-open MediaStream + running MediaRecorder (Porch → Board auto-bloom). */
+  adoptRecording: (handoff: {
+    stream: MediaStream;
+    recorder: MediaRecorder;
+    chunks: Blob[];
+    startedAt: number;
+  }) => void;
   /** Full teardown — stops stream tracks, closes recorder. */
   cleanup: () => void;
 }
@@ -423,6 +430,57 @@ export function useRecorder(opts: RecorderOptions = {}): RecorderHandle {
     return blob;
   }
 
+  function adoptRecording(handoff: {
+    stream: MediaStream;
+    recorder: MediaRecorder;
+    chunks: Blob[];
+    startedAt: number;
+  }): void {
+    if (isRecording.value || mediaRecorderRef.current) return;
+    clearTimer();
+
+    streamRef.current = handoff.stream;
+    mediaRecorderRef.current = handoff.recorder;
+    chunksRef.current = handoff.chunks;
+
+    handoff.recorder.ondataavailable = (e) => {
+      if (e.data.size > 0) {
+        chunksRef.current.push(e.data);
+        onChunk?.(e.data);
+      }
+    };
+
+    onTakeStart?.(handoff.recorder);
+    isRecording.value = true;
+    recordingTime.value = Math.max(
+      0,
+      Math.floor((Date.now() - handoff.startedAt) / 1000),
+    );
+    showTimeWarning.value = false;
+    silenced.current = false;
+    isStartingRecording.current = false;
+    void requestWakeLock();
+
+    const startedAt = handoff.startedAt;
+    timerRef.current = setInterval(() => {
+      recordingTime.value = Math.floor((Date.now() - startedAt) / 1000);
+      const remaining = maxDurationSeconds
+        ? maxDurationSeconds - recordingTime.value
+        : Infinity;
+      if (
+        warnAtSecondsLeft > 0 && remaining <= warnAtSecondsLeft &&
+        !showTimeWarning.value && maxDurationSeconds > 0
+      ) {
+        showTimeWarning.value = true;
+      }
+      if (
+        maxDurationSeconds > 0 && recordingTime.value >= maxDurationSeconds
+      ) {
+        stopRecording();
+      }
+    }, 1000) as unknown as number;
+  }
+
   function cleanup(): void {
     isStartingRecording.current = false;
     clearTimer();
@@ -477,6 +535,7 @@ export function useRecorder(opts: RecorderOptions = {}): RecorderHandle {
     startRecording,
     stopRecording,
     rotateRecording,
+    adoptRecording,
     cleanup,
   };
 }

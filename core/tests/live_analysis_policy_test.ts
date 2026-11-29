@@ -145,3 +145,11 @@ Deno.test("flush never doubles an in-flight run", () => {
     false,
   );
 });
+
+Deno.test("policy defaults target ~30s live catch-up cadence (2 chunks / 30s cooldown / 45s max wait)", () => {
+  assertEquals(LIVE_ANALYSIS_EVERY, 2);
+  assertEquals(LIVE_ANALYSIS_COOLDOWN_MS, 30_000);
+  assertEquals(LIVE_ANALYSIS_MAX_WAIT_MS, 45_000);
+  assertEquals(LIVE_ANALYSIS_MIN_NEW_CHARS, 140);
+  assertEquals(LIVE_ANALYSIS_FLUSH_MIN_CHARS, 40);
+});

@@ -11,27 +11,27 @@
  * trigger behavior is unit-testable without a browser.
  */
 
-/** Fire an analysis run every Nth transcript chunk. */
-export const LIVE_ANALYSIS_EVERY = 3;
+/** Fire an analysis run every Nth transcript chunk (~12-15s/chunk => ~25-30s). */
+export const LIVE_ANALYSIS_EVERY = 2;
 
 /** Minimum ms between runs so back-to-back chunks don't stack model calls. */
 export const LIVE_ANALYSIS_COOLDOWN_MS = 30_000;
 
 /** Skip a round when barely anything new was said ("yeah" / "okay"). */
-export const LIVE_ANALYSIS_MIN_NEW_CHARS = 200;
+export const LIVE_ANALYSIS_MIN_NEW_CHARS = 140;
 
 /**
  * Time leg of "every N chunks OR M seconds": if enough text has been waiting
  * this long without the chunk counter tripping, run anyway.
  */
-export const LIVE_ANALYSIS_MAX_WAIT_MS = 90_000;
+export const LIVE_ANALYSIS_MAX_WAIT_MS = 45_000;
 
 /**
  * End-of-recording flush floor — lower than the in-flight minimum because the
  * tail of a meeting is intentional, but a two-word goodbye still isn't worth
  * a model round-trip.
  */
-export const LIVE_ANALYSIS_FLUSH_MIN_CHARS = 80;
+export const LIVE_ANALYSIS_FLUSH_MIN_CHARS = 40;
 
 export interface LiveAnalysisState {
   /** Accumulated not-yet-analyzed transcript characters. */

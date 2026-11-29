@@ -24,6 +24,13 @@ import { hasProAccess, localWhisperSignal } from "@signals/supporterStore.ts";
 import { reconcileAppendResult } from "@core/orchestration/append-reconcile.ts";
 import { clearUndo, conversationData } from "@signals/conversationStore.ts";
 import {
+  appendLocalLiveTranscriptChunk,
+  flushLiveAnalysis,
+  liveAnalysisInFlight,
+  resetLiveAnalysis,
+} from "@signals/liveAnalysis.ts";
+import { claimLiveStreamHandoff } from "../utils/liveStreamHandoff.ts";
+import {
   computeAppendReceipt,
   formatAppendReceipt,
 } from "@core/orchestration/append-receipt.ts";
@@ -87,12 +94,27 @@ export default function AudioRecorder(
   // Processing feedback: elapsed time + cycling messages.
   const processingTime = useSignal(0);
   const processingStartRef = useRef<number | null>(null);
-  const lastRotatedMinuteRef = useRef<number>(0);
+
+  // Rolling live-board mode: engages automatically after ~10.5s of speech (or
+  // immediately when handed off from Porch Auto-Bloom) so transcript grows
+  // every ~12s and action items / topics / summary update live every ~30s.
+  const liveChunkedModeRef = useRef(false);
+  const liveChunkQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const closedJournalsRef = useRef<TakeJournal[]>([]);
+  const silenceMonitorRef = useRef<number | null>(null);
+  const monitorAudioCtxRef = useRef<AudioContext | null>(null);
+  const chunkStartRef = useRef<number>(0);
+  const lastSpeechRef = useRef<number>(0);
+  const chunkHadSpeechRef = useRef<boolean>(false);
+  const liveLimitNotifiedRef = useRef<boolean>(false);
 
   // Free tier caps single takes at 10 mins; Supporters & BYOK unlock 4-hour
-  // marathon sessions with rolling 15-minute auto-appends.
+  // live sessions.
   const MAX_RECORDING_TIME = hasProAccess.value ? 4 * 60 * 60 : 10 * 60;
-  const MARATHON_CHUNK_SECONDS = 15 * 60;
+  const LIVE_CHUNK_MIN_MS = 10_500;
+  const LIVE_CHUNK_MAX_MS = 16_000;
+  const LIVE_SILENCE_FLUSH_MS = 1_800;
+  const LIVE_SPEAKING_RMS = 0.008;
   const WARNING_TIME = 30;
   const MIN_BACKUP_DURATION = 30;
 
@@ -144,10 +166,12 @@ export default function AudioRecorder(
     recordingTime,
     isProcessing,
     showTimeWarning,
-    startRecording,
+    startRecording: _startRecording,
     stopRecording,
     rotateRecording,
+    adoptRecording,
     streamRef,
+    chunksRef,
   } = useRecorder({
     maxDurationSeconds: MAX_RECORDING_TIME,
     warnAtSecondsLeft: WARNING_TIME,
@@ -159,13 +183,16 @@ export default function AudioRecorder(
       "audio/ogg;codecs=opus",
       "",
     ],
-    // Matches the server's MIN_AUDIO_SIZE — blink-taps bail kindly without
-    // the upload round-trip.
-    minBlobBytes: 1024,
+    // Blink-tap floor is checked inside onStop only for non-chunked quick takes,
+    // so stopping a live meeting right after a chunk boundary still flushes cleanly.
+    minBlobBytes: 0,
+    onBeforeStart: ensureApiSession,
     // Journal the take as it records, so a crash mid-take leaves something
-    // to hand back (utils/takeRecovery.ts). The take keeps the journal's id
-    // below, which is what lets recovery tell a saved take from a lost one.
+    // to hand back (utils/takeRecovery.ts).
     onTakeStart: (recorder) => {
+      if (journalRef.current) {
+        closedJournalsRef.current.push(journalRef.current);
+      }
       journalUnsafe.value = false;
       journalRef.current = startJournal(recorder, {
         conversationId,
@@ -180,47 +207,257 @@ export default function AudioRecorder(
       });
     },
     onStop: async (blob) => {
-      lastRotatedMinuteRef.current = 0;
+      teardownSilenceMonitor();
+      const wasLiveChunked = liveChunkedModeRef.current;
+      liveChunkedModeRef.current = false;
+
+      if (wasLiveChunked) {
+        const tailJournal = journalRef.current;
+        journalRef.current = null;
+        if (blob.size >= 512 && chunkHadSpeechRef.current) {
+          enqueueLiveChunk(blob, tailJournal);
+        } else if (tailJournal) {
+          await tailJournal.whenFlushed();
+          await clearTake(tailJournal.takeId);
+        }
+        await liveChunkQueueRef.current.catch(() => {});
+        await flushLiveAnalysis();
+        soundBloom();
+        if (onRecordingComplete) onRecordingComplete();
+        showToast("Live session wrapped — board is up to date", "success");
+        return;
+      }
+
+      if (blob.size < 1024) {
+        if (journalRef.current) {
+          const j = journalRef.current;
+          journalRef.current = null;
+          await j.whenFlushed();
+          await clearTake(j.takeId);
+        }
+        showToast(
+          "That recording came through empty — we didn't catch any audio. Give it another go.",
+          "info",
+        );
+        return;
+      }
+
       const take = await persistRecordedTake(blob, recordingTime.value);
+      journalRef.current = null;
       await processAudioAppend(blob, take.id);
     },
   });
 
-  /**
-   * Slice the current recording into a self-contained Take, save it to
-   * IndexedDB, and map it in the background while keeping the microphone open.
-   */
-  async function rotateAndMapChunk(isAutoMarathon = false) {
-    if (!isRecording.value || appendingRef.current) return;
-    const chunkDuration = recordingTime.value;
-    const blob = await rotateRecording();
-    if (!blob || blob.size < 1024) return;
-    const take = await persistRecordedTake(blob, chunkDuration);
-    showToast(
-      isAutoMarathon
-        ? "15-min marathon chunk saved — mapping in background while mic stays live…"
-        : "Chunk saved — mapping in background while mic stays live…",
-      "info",
-    );
-    void processAudioAppend(blob, take.id);
+  function teardownSilenceMonitor() {
+    if (silenceMonitorRef.current) {
+      clearInterval(silenceMonitorRef.current);
+      silenceMonitorRef.current = null;
+    }
+    if (monitorAudioCtxRef.current) {
+      monitorAudioCtxRef.current.close().catch(() => {});
+      monitorAudioCtxRef.current = null;
+    }
   }
 
-  // Rolling 15-minute marathon auto-append for Supporters & BYOK.
-  useEffect(() => {
-    if (!isRecording.value) {
-      lastRotatedMinuteRef.current = 0;
+  async function startRecording() {
+    liveChunkedModeRef.current = false;
+    liveLimitNotifiedRef.current = false;
+    closedJournalsRef.current = [];
+    await _startRecording();
+  }
+
+  async function deliverLocalLiveChunk(
+    blob: Blob,
+    rawJournal?: TakeJournal | null,
+  ): Promise<void> {
+    const targetConversationId = conversationId;
+    try {
+      let text = "";
+      let speakers: string[] = [];
+
+      if (localWhisperSignal.value) {
+        text = await transcribeWithOfflineWhisper(blob);
+      } else {
+        const ext = blob.type.includes("mp4")
+          ? "m4a"
+          : blob.type.includes("ogg")
+          ? "ogg"
+          : "webm";
+        const form = new FormData();
+        form.append("audio", blob, `chunk.${ext}`);
+        const res = await fetch("/api/live/chunk", {
+          method: "POST",
+          body: form,
+        });
+        if (!res.ok) {
+          const errBody = await res.json().catch(() => ({}));
+          const canRescueLocally =
+            (res.status === 429 && Boolean(errBody?.use_local_whisper)) ||
+            (res.status >= 500 && (await hasCachedOfflineWhisper()));
+          if (canRescueLocally) {
+            text = await transcribeWithOfflineWhisper(blob);
+          } else {
+            if (res.status === 429 && !liveLimitNotifiedRef.current) {
+              liveLimitNotifiedRef.current = true;
+              showToast(
+                typeof errBody?.error === "string" && errBody.error.trim()
+                  ? errBody.error
+                  : "Today's cloud audio allowance is reached — the map keeps everything so far.",
+                "warning",
+                7000,
+              );
+            }
+            return;
+          }
+        } else {
+          liveLimitNotifiedRef.current = false;
+          const payload = await res.json().catch(() => null);
+          text = typeof payload?.text === "string" ? payload.text : "";
+          speakers = Array.isArray(payload?.speakers)
+            ? payload.speakers.filter((s: unknown): s is string =>
+              typeof s === "string"
+            )
+            : [];
+        }
+      }
+
+      if (
+        text.trim() &&
+        conversationData.value?.conversation.id === targetConversationId
+      ) {
+        appendLocalLiveTranscriptChunk(text, speakers);
+      }
+
+      if (rawJournal) {
+        await rawJournal.whenFlushed();
+        await clearTake(rawJournal.takeId);
+      }
+    } catch (err) {
+      console.warn("[AudioRecorder] Live chunk transcription failed:", err);
+    }
+  }
+
+  function enqueueLiveChunk(blob: Blob, rawJournal?: TakeJournal | null) {
+    liveChunkQueueRef.current = liveChunkQueueRef.current
+      .catch(() => {})
+      .then(() => deliverLocalLiveChunk(blob, rawJournal));
+  }
+
+  async function flushLiveRollingChunk() {
+    if (!isRecording.value) return;
+    liveChunkedModeRef.current = true;
+    chunkHadSpeechRef.current = false;
+    chunkStartRef.current = Date.now();
+    lastSpeechRef.current = Date.now();
+
+    const blob = await rotateRecording();
+    const rawJournal = closedJournalsRef.current.shift() ?? null;
+    if (!blob || blob.size < 512) {
+      if (rawJournal) {
+        await rawJournal.whenFlushed();
+        await clearTake(rawJournal.takeId);
+      }
       return;
     }
-    const elapsed = recordingTime.value;
-    if (
-      elapsed > 0 &&
-      elapsed % MARATHON_CHUNK_SECONDS === 0 &&
-      lastRotatedMinuteRef.current !== elapsed
-    ) {
-      lastRotatedMinuteRef.current = elapsed;
-      void rotateAndMapChunk(true);
+    enqueueLiveChunk(blob, rawJournal);
+  }
+
+  // Adopt an open MediaStream handed off from Porch Auto-Bloom on mount.
+  useEffect(() => {
+    const handoff = claimLiveStreamHandoff();
+    if (handoff) {
+      liveChunkedModeRef.current = true;
+      liveLimitNotifiedRef.current = false;
+      adoptRecording(handoff);
     }
-  }, [recordingTime.value, isRecording.value]);
+    return () => teardownSilenceMonitor();
+  }, []);
+
+  // Attach WebAudio RMS speech/pause monitor whenever recording is active so
+  // talks > 10.5s automatically stream live chunks (~12s transcript, ~30s map).
+  useEffect(() => {
+    teardownSilenceMonitor();
+    if (!isRecording.value || !streamRef.current) return;
+
+    const nowInit = Date.now();
+    chunkStartRef.current = nowInit;
+    lastSpeechRef.current = nowInit;
+    chunkHadSpeechRef.current = liveChunkedModeRef.current;
+
+    try {
+      const audioCtx = new AudioContext();
+      monitorAudioCtxRef.current = audioCtx;
+      if (audioCtx.state === "suspended") {
+        audioCtx.resume().catch(() => {});
+      }
+      const source = audioCtx.createMediaStreamSource(streamRef.current);
+      const analyser = audioCtx.createAnalyser();
+      analyser.fftSize = 1024;
+      source.connect(analyser);
+      const data = new Uint8Array(analyser.fftSize);
+
+      silenceMonitorRef.current = setInterval(() => {
+        if (!isRecording.value) return;
+        analyser.getByteTimeDomainData(data);
+        let sumSq = 0;
+        for (let i = 0; i < data.length; i++) {
+          const norm = (data[i] - 128) / 128;
+          sumSq += norm * norm;
+        }
+        const rms = Math.sqrt(sumSq / data.length);
+        const now = Date.now();
+
+        if (rms > LIVE_SPEAKING_RMS) {
+          if (!chunkHadSpeechRef.current) {
+            chunkHadSpeechRef.current = true;
+            chunkStartRef.current = now;
+          }
+          lastSpeechRef.current = now;
+        }
+
+        if (!chunkHadSpeechRef.current) {
+          // Pure silence since last flush: rotate & discard every 45s so a long
+          // silent reading stretch doesn't prepend 45s of dead air to the next sentence.
+          if (
+            liveChunkedModeRef.current &&
+            now - chunkStartRef.current >= 45_000 &&
+            chunksRef.current.length > 0
+          ) {
+            chunkStartRef.current = now;
+            void rotateRecording().then(async () => {
+              const silentJ = closedJournalsRef.current.shift();
+              if (silentJ) {
+                await silentJ.whenFlushed();
+                await clearTake(silentJ.takeId);
+              }
+            });
+          }
+          return;
+        }
+
+        const chunkAge = now - chunkStartRef.current;
+        const silenceDuration = now - lastSpeechRef.current;
+        if (
+          chunksRef.current.length > 0 &&
+          ((chunkAge >= LIVE_CHUNK_MIN_MS &&
+            silenceDuration >= LIVE_SILENCE_FLUSH_MS) ||
+            chunkAge >= LIVE_CHUNK_MAX_MS)
+        ) {
+          void flushLiveRollingChunk();
+        }
+      }, 200) as unknown as number;
+    } catch {
+      // Fallback fixed-cadence flush if AudioContext creation is blocked.
+      silenceMonitorRef.current = setInterval(() => {
+        if (isRecording.value && chunksRef.current.length > 0) {
+          chunkHadSpeechRef.current = true;
+          void flushLiveRollingChunk();
+        }
+      }, LIVE_CHUNK_MAX_MS) as unknown as number;
+    }
+
+    return () => teardownSilenceMonitor();
+  }, [isRecording.value]);
 
   const timeRemaining = useComputed(() =>
     MAX_RECORDING_TIME - recordingTime.value
@@ -259,6 +496,7 @@ export default function AudioRecorder(
     retryRecordingReady.value = false;
     lastRecordingBlobRef.current = null;
     lastTakeIdRef.current = null;
+    resetLiveAnalysis();
 
     let cancelled = false;
     (async () => {
@@ -564,18 +802,19 @@ export default function AudioRecorder(
       {isRecording.value
         ? (
           <div class="inline-flex items-center gap-1.5">
-            {recordingTime.value >= 15 && !appendingRef.current && (
-              <button
-                type="button"
-                class="header-icon-btn"
-                onClick={() => void rotateAndMapChunk(false)}
-                aria-label="Map current chunk and keep recording"
-                title="Map current chunk in background & keep mic rolling"
-                data-tip="Map chunk & keep rolling"
-                data-tip-align="right"
+            {liveAnalysisInFlight.value && (
+              <span
+                class="soft-kicker-pill text-[10px] px-2 py-1 animate-pulse flex items-center gap-1.5"
+                role="status"
+                title="Updating action items, topics, and summary from live speech"
               >
-                <i class="fa fa-layer-group" aria-hidden="true" />
-              </button>
+                <span
+                  class="w-1.5 h-1.5 rounded-full shrink-0"
+                  style={{ background: "var(--color-accent)" }}
+                  aria-hidden="true"
+                />
+                <span>Updating…</span>
+              </span>
             )}
             <button
               type="button"
@@ -584,7 +823,7 @@ export default function AudioRecorder(
               aria-label={`Stop recording (${formatTime(recordingTime.value)})`}
               title={showTimeWarning.value
                 ? `Auto-stop in ${formatTime(timeRemaining.value)}`
-                : "Stop and map this take"}
+                : "Stop recording"}
             >
               {
                 /* Live level meter — silence is visible, "is it hearing me?"
