@@ -102,17 +102,17 @@ export default function SharedConversationLoader({ shareId }: Props) {
 
   if (!hasConversation) {
     return (
-      <div class="shared-panel">
-        <div class="shared-panel__icon">
+      <div class="shared-panel" role="alert">
+        <div class="shared-panel__icon" aria-hidden="true">
           <i class="fa fa-link-slash" aria-hidden="true"></i>
         </div>
-        <h2 class="shared-panel__title">Conversation Not Found</h2>
+        <h1 class="shared-panel__title">Shared map not found.</h1>
         <p class="shared-panel__body mb-6">
           {loadError.value ||
-            "This share link may have expired or doesn't exist."}
+            "This share link expired or points somewhere empty."}
         </p>
         <a href="/" class="btn btn--accent">
-          Go to Home
+          Back to ProMapper
         </a>
       </div>
     );

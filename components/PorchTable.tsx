@@ -267,7 +267,7 @@ export default function PorchTable({ lang }: PorchTableProps = {}) {
         style={{ gridColumn: "1 / -1" }}
         class="col-span-full mt-8 pt-5 border-t border-[#1e1714]/15 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-xs font-mono font-semibold text-[#1e1714]/75"
       >
-        <span class="uppercase tracking-wider text-[11px] font-bold text-[#1e1714]/55 px-2">
+        <span class="uppercase tracking-wider text-[11px] font-bold text-[#1e1714]/80 px-2">
           {spanish ? "Mesas:" : "Tables:"}
         </span>
         <a

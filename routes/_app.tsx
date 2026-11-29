@@ -144,6 +144,9 @@ for(var ck in cv){document.documentElement.style.setProperty(ck,cv[ck]);}
         />
       </head>
       <body>
+        <a href="#main-content" class="skip-link">
+          {isEs ? "Ir al contenido" : "Skip to content"}
+        </a>
         <div class="scroll-progress" aria-hidden="true"></div>
         <Component />
       </body>

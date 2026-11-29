@@ -10379,6 +10379,28 @@ label {
   width: fit-content;
 }
 
+/* Skip link for keyboard users */
+.skip-link {
+  position: fixed;
+  left: -9999px;
+  top: 0.75rem;
+  z-index: 9999;
+  padding: 0.55rem 1rem;
+  border-radius: 999px;
+  background: var(--color-text, #1e1714);
+  color: var(--surface-cream, #fffaf5);
+  font-family: var(--font-mono, monospace);
+  font-size: 0.85rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+.skip-link:focus,
+.skip-link:focus-visible {
+  left: 0.75rem;
+  outline: 3px solid var(--color-accent, #e07a5f);
+  outline-offset: 2px;
+}
+
 /* Shared-view status panels (loading / not-found / bad-link) — token-based,
    warm, no red/purple Tailwind one-offs. */
 .shared-panel {
@@ -10401,7 +10423,8 @@ label {
   margin-bottom: 0.5rem;
 }
 .shared-panel__body {
-  color: var(--color-text-secondary);
+  color: var(--color-text);
+  opacity: 0.84;
 }
 
 /* The "this is a shared snapshot" note above the dashboard */
@@ -11408,6 +11431,13 @@ html:has(.porch) {
   transition: color var(--transition-fast), text-decoration-color
     var(--transition-fast);
   white-space: nowrap;
+  min-height: 36px;
+}
+
+@media (pointer: coarse) {
+  .mapper-sample-take-btn {
+    min-height: 44px;
+  }
 }
 
 .mapper-sample-take-btn:hover,
