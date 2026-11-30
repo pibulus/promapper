@@ -16,6 +16,7 @@ interface ModalProps {
   initialFocusRef?: RefObject<HTMLElement>;
   children: ComponentChildren;
   showCloseBtn?: boolean;
+  zIndex?: number;
 }
 
 export default function Modal(
@@ -27,6 +28,7 @@ export default function Modal(
     initialFocusRef,
     children,
     showCloseBtn = true,
+    zIndex,
   }: ModalProps,
 ) {
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -112,8 +114,9 @@ export default function Modal(
   return (
     <BodyPortal>
       <div
-        class="fixed inset-0 flex items-center justify-center z-50 p-4"
+        class="fixed inset-0 flex items-center justify-center p-4"
         style={{
+          zIndex: zIndex ?? "var(--z-modal, 100)",
           background: "rgba(30,23,20,0.5)",
           backdropFilter: "blur(3px)",
         }}

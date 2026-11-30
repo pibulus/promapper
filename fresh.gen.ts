@@ -71,6 +71,7 @@ import * as $SharedWhiteboard from "./islands/SharedWhiteboard.tsx";
 import * as $SoundToggle from "./islands/SoundToggle.tsx";
 import * as $SupporterModal from "./islands/SupporterModal.tsx";
 import * as $ThemeSwitcher from "./islands/ThemeSwitcher.tsx";
+import * as $TopicThreadsViz from "./islands/TopicThreadsViz.tsx";
 import * as $TopicVisualizationsCard from "./islands/TopicVisualizationsCard.tsx";
 import * as $UploadIsland from "./islands/UploadIsland.tsx";
 import * as $VerticalStudioIsland from "./islands/VerticalStudioIsland.tsx";
@@ -158,6 +159,7 @@ const manifest = {
     "./islands/SoundToggle.tsx": $SoundToggle,
     "./islands/SupporterModal.tsx": $SupporterModal,
     "./islands/ThemeSwitcher.tsx": $ThemeSwitcher,
+    "./islands/TopicThreadsViz.tsx": $TopicThreadsViz,
     "./islands/TopicVisualizationsCard.tsx": $TopicVisualizationsCard,
     "./islands/UploadIsland.tsx": $UploadIsland,
     "./islands/VerticalStudioIsland.tsx": $VerticalStudioIsland,

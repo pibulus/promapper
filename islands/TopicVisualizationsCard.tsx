@@ -8,13 +8,13 @@
 import { useSignal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
 import { conversationData } from "@signals/conversationStore.ts";
+import { activeMapViz } from "@signals/topicLensStore.ts";
 import VisualizationSelector from "./VisualizationSelector.tsx";
 
 export default function TopicVisualizationsCard() {
   const isVisible = useSignal(false);
   const cardRef = useRef<HTMLDivElement>(null);
 
-  // Lazy load visualization when card becomes visible
   useEffect(() => {
     if (!cardRef.current) return;
 
@@ -37,6 +37,8 @@ export default function TopicVisualizationsCard() {
   }, []);
 
   const nodeCount = conversationData.value?.nodes?.length ?? 0;
+  const edgeCount = conversationData.value?.edges?.length ?? 0;
+  const isMapView = activeMapViz.value === "map";
 
   return (
     <div class="dashboard-card" ref={cardRef}>
@@ -49,15 +51,18 @@ export default function TopicVisualizationsCard() {
           {nodeCount > 0 && (
             <span class="card-header-count">
               {nodeCount} {nodeCount === 1 ? "topic" : "topics"}
+              {edgeCount > 0 && (
+                <span class="hidden sm:inline">· {edgeCount} links</span>
+              )}
             </span>
           )}
         </div>
         <div class="card-header-actions">
-          {isVisible.value && nodeCount > 0 && (
+          {isVisible.value && nodeCount > 0 && isMapView && (
             <>
               <button
                 type="button"
-                class="card-icon-btn tooltip-btn"
+                class="cursor-pointer"
                 data-tip="Save map as PNG"
                 aria-label="Save map as PNG"
                 onClick={() =>
@@ -69,8 +74,9 @@ export default function TopicVisualizationsCard() {
               </button>
               <button
                 type="button"
-                class="card-icon-btn tooltip-btn"
+                class="cursor-pointer"
                 data-tip="Open fullscreen"
+                data-tip-align="right"
                 aria-label="Open map fullscreen"
                 onClick={() =>
                   globalThis.dispatchEvent(

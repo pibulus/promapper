@@ -1,11 +1,71 @@
 /**
  * Emojimap — edge helpers.
  *
- * Pure functions for normalizing edge data, resolving node ids, and drawing the
- * gooey curved edge paths. No DOM/closure state — everything takes args.
+ * Pure functions for normalizing edge data, resolving node ids, semantic edge
+ * styling, and drawing gently-bowed quadratic curves (including De Casteljau
+ * rim-trimming so directional arrowheads land cleanly on target node borders).
  */
 
 import type { EdgeData, NodeData } from "./types.ts";
+import { type EdgeKind, normalizeEdgeKind } from "../../core/types/edge.ts";
+
+export interface EdgeKindMeta {
+  directional: boolean;
+  dashed: boolean;
+  shortLabel: string;
+  tone: "neutral" | "causal" | "tension" | "support";
+}
+
+const EDGE_KIND_META: Record<EdgeKind, EdgeKindMeta> = {
+  leads_to: {
+    directional: true,
+    dashed: false,
+    shortLabel: "leads to",
+    tone: "causal",
+  },
+  depends_on: {
+    directional: true,
+    dashed: false,
+    shortLabel: "depends on",
+    tone: "causal",
+  },
+  way_to: {
+    directional: true,
+    dashed: false,
+    shortLabel: "way to",
+    tone: "support",
+  },
+  supports: {
+    directional: true,
+    dashed: false,
+    shortLabel: "supports",
+    tone: "support",
+  },
+  risks: {
+    directional: true,
+    dashed: true,
+    shortLabel: "risks",
+    tone: "tension",
+  },
+  contrasts: {
+    directional: false,
+    dashed: true,
+    shortLabel: "contrasts",
+    tone: "tension",
+  },
+};
+
+const NEUTRAL_META: EdgeKindMeta = {
+  directional: false,
+  dashed: false,
+  shortLabel: "",
+  tone: "neutral",
+};
+
+export function edgeKindMeta(kind: unknown): EdgeKindMeta {
+  const known = normalizeEdgeKind(kind);
+  return known ? EDGE_KIND_META[known] : NEUTRAL_META;
+}
 
 /**
  * Normalize raw edge data into the {source, target, id} shape D3's force sim
@@ -18,8 +78,6 @@ export function mapEdges(edges: EdgeData[] = []): EdgeData[] {
     return [];
   }
 
-  // Track source->target pairs so a duplicate edge can't stack doubled link
-  // forces (which pull two nodes unnaturally tight).
   const seenPairs = new Set<string>();
 
   return edges.map((edge, i) => {
@@ -39,9 +97,7 @@ export function mapEdges(edges: EdgeData[] = []): EdgeData[] {
     }
 
     // Drop self-loops: a link from a node to itself makes the link force fight
-    // forever (distance can never be satisfied), so the sim never settles and
-    // the node jitters in place burning CPU/battery. The AI will eventually
-    // emit a self-referential edge — guard the render path, not just merge.
+    // forever (distance can never be satisfied), so the sim never settles.
     if (sourceId === targetId) {
       return null;
     }
@@ -60,6 +116,7 @@ export function mapEdges(edges: EdgeData[] = []): EdgeData[] {
       source: sourceId,
       target: targetId,
       id: edge.id || `${sourceId}-${targetId}-${i}`,
+      kind: normalizeEdgeKind(edge.kind),
     };
   }).filter(Boolean) as EdgeData[];
 }
@@ -83,31 +140,72 @@ export function nodeTouchesEdge(node: NodeData, edge: EdgeData | undefined) {
     getNodeId(edge.target) === node.id;
 }
 
-/**
- * Build a gently-bowed quadratic-curve path between two node positions. The
- * control point sits at the midpoint, pushed perpendicular to the line by a
- * fraction of its length — so every edge curves the same gentle amount
- * regardless of length, giving the whole map an elastic, "surface-tension"
- * feel instead of rigid wires. This is the core of the gooey look.
- */
-export function edgePath(d: any): string {
-  const sx = d.source && d.source.x !== undefined ? d.source.x : 0;
-  const sy = d.source && d.source.y !== undefined ? d.source.y : 0;
-  const tx = d.target && d.target.x !== undefined ? d.target.x : 0;
-  const ty = d.target && d.target.y !== undefined ? d.target.y : 0;
+export interface EdgeCurveGeometry {
+  sx: number;
+  sy: number;
+  cx: number;
+  cy: number;
+  tx: number;
+  ty: number;
+  len: number;
+}
+
+/** Compute the source, target, and gently-bowed quadratic control point. */
+export function edgeGeometry(d: any): EdgeCurveGeometry {
+  const sx = d.source && Number.isFinite(d.source.x) ? d.source.x : 0;
+  const sy = d.source && Number.isFinite(d.source.y) ? d.source.y : 0;
+  const tx = d.target && Number.isFinite(d.target.x) ? d.target.x : 0;
+  const ty = d.target && Number.isFinite(d.target.y) ? d.target.y : 0;
 
   const mx = (sx + tx) / 2;
   const my = (sy + ty) / 2;
   const dx = tx - sx;
   const dy = ty - sy;
-  // Perpendicular offset = ~14% of length, capped so long edges don't balloon.
   const len = Math.hypot(dx, dy) || 1;
   const bow = Math.min(len * 0.14, 40);
-  // Unit perpendicular (rotate the direction vector 90°).
   const px = -dy / len;
   const py = dx / len;
   const cx = mx + px * bow;
   const cy = my + py * bow;
 
+  return { sx, sy, cx, cy, tx, ty, len };
+}
+
+/**
+ * Build a gently-bowed quadratic-curve path between two node centers.
+ */
+export function edgePath(d: any): string {
+  const { sx, sy, cx, cy, tx, ty } = edgeGeometry(d);
   return `M${sx},${sy} Q${cx},${cy} ${tx},${ty}`;
+}
+
+/**
+ * Trim the quadratic curve slightly before the target node's disc rim using
+ * De Casteljau subdivision so SVG arrowheads kiss the circle rim cleanly
+ * instead of disappearing behind the node disc.
+ */
+export function edgeTrimmedPath(d: any, targetTrimPx: number): string {
+  const { sx, sy, cx, cy, tx, ty, len } = edgeGeometry(d);
+  if (targetTrimPx <= 0 || len <= targetTrimPx + 8) {
+    return `M${sx},${sy} Q${cx},${cy} ${tx},${ty}`;
+  }
+  const t = Math.max(0.35, Math.min(0.98, 1 - targetTrimPx / len));
+  const qx = sx + (cx - sx) * t;
+  const qy = sy + (cy - sy) * t;
+  const r2x = cx + (tx - cx) * t;
+  const r2y = cy + (ty - cy) * t;
+  const ex = qx + (r2x - qx) * t;
+  const ey = qy + (r2y - qy) * t;
+  return `M${sx},${sy} Q${qx.toFixed(2)},${qy.toFixed(2)} ${ex.toFixed(2)},${
+    ey.toFixed(2)
+  }`;
+}
+
+/** Exact midpoint on the quadratic Bezier curve (t = 0.5) for edge labels. */
+export function edgeMidpoint(d: any): { x: number; y: number } {
+  const { sx, sy, cx, cy, tx, ty } = edgeGeometry(d);
+  return {
+    x: 0.25 * sx + 0.5 * cx + 0.25 * tx,
+    y: 0.25 * sy + 0.5 * cy + 0.25 * ty,
+  };
 }

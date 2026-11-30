@@ -14,7 +14,10 @@ import {
   withUndo,
 } from "@signals/conversationStore.ts";
 import type { ConversationData } from "../core/types/conversation-data.ts";
+import type { EdgeKind } from "../core/types/edge.ts";
 import {
+  addActionItem as addActionItemOp,
+  addEdge as addEdgeOp,
   addTopic as addTopicOp,
   deleteEdge as deleteEdgeOp,
   deleteTopic as deleteTopicOp,
@@ -24,6 +27,8 @@ import {
   renameTopic as renameTopicOp,
   toggleActionItemStatus as toggleActionItemStatusOp,
   updateActionItems as updateActionItemsOp,
+  updateEdge as updateEdgeOp,
+  updateTopicEmoji as updateTopicEmojiOp,
 } from "../core/orchestration/conversation-ops.ts";
 
 type ActionItem = ConversationData["actionItems"][number];
@@ -134,6 +139,63 @@ export function deleteEdge(sourceId: string, targetId: string): void {
   withUndo(() => {
     conversationData.value = deleteEdgeOp(current, sourceId, targetId);
   });
+}
+
+export function addEdge(
+  input: {
+    sourceId: string;
+    targetId: string;
+    kind?: EdgeKind | null;
+    color?: string;
+  },
+): string | null {
+  const current = editableConversation();
+  if (!current) return null;
+  let newId: string | null = null;
+  withUndo(() => {
+    const { data, id } = addEdgeOp(current, input);
+    if (data !== current) {
+      conversationData.value = data;
+      newId = id;
+    }
+  });
+  return newId;
+}
+
+export function updateEdge(
+  sourceId: string,
+  targetId: string,
+  patch: { kind?: EdgeKind | null; reverse?: boolean },
+): void {
+  const current = editableConversation();
+  if (!current) return;
+  withUndo(() => {
+    conversationData.value = updateEdgeOp(current, sourceId, targetId, patch);
+  });
+}
+
+export function updateTopicEmoji(id: string, emoji: string): void {
+  const current = editableConversation();
+  if (!current) return;
+  withUndo(() => {
+    conversationData.value = updateTopicEmojiOp(current, id, emoji);
+  });
+}
+
+export function addActionItemFromTopic(
+  input: { description: string; assignee?: string | null },
+): string | null {
+  const current = editableConversation();
+  if (!current) return null;
+  let newId: string | null = null;
+  withUndo(() => {
+    const { data, id } = addActionItemOp(current, input);
+    if (id) {
+      conversationData.value = data;
+      newId = id;
+    }
+  });
+  return newId;
 }
 
 export function persistTopicPositions(

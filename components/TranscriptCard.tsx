@@ -6,7 +6,15 @@
 import { copyToClipboard } from "../utils/toast.ts";
 import { formatTranscriptSafe } from "../utils/sanitize.ts";
 import { useSignal } from "@preact/signals";
+import { useEffect, useRef } from "preact/hooks";
 import { openReader } from "@signals/readerStore.ts";
+import { conversationData } from "@signals/conversationStore.ts";
+import {
+  activeTopicId,
+  clearActiveTopic,
+  jumpToTranscriptTurn,
+} from "@signals/topicLensStore.ts";
+import { matchTopicEvidence } from "@utils/topicMatch.ts";
 import Modal from "./Modal.tsx";
 
 interface TranscriptCardProps {
@@ -22,6 +30,51 @@ export default function TranscriptCard(
 ) {
   const editingSpeaker = useSignal<string | null>(null);
   const speakerName = useSignal("");
+  const cardRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
+
+  const data = conversationData.value;
+  const activeTopic = activeTopicId.value
+    ? data?.nodes.find((n) => n.id === activeTopicId.value) ?? null
+    : null;
+  const topicEvidence = activeTopic
+    ? matchTopicEvidence(activeTopic, data)
+    : null;
+
+  // Highlight matching speaker turns when a topic is active on the map
+  useEffect(() => {
+    const container = contentRef.current;
+    if (!container) return;
+    const utterances = container.querySelectorAll<HTMLElement>(
+      ".transcript-utterance",
+    );
+    const matching = topicEvidence?.matchingTurnIndices;
+    utterances.forEach((el, idx) => {
+      const hit = Boolean(matching && matching.has(idx));
+      el.classList.toggle("is-topic-match", hit);
+    });
+  }, [activeTopicId.value, transcript?.text]);
+
+  // Smooth-scroll & pulse a specific turn when clicked from the Map inspector
+  useEffect(() => {
+    const req = jumpToTranscriptTurn.value;
+    if (!req) return;
+    const container = contentRef.current;
+    if (!container) return;
+    const utterances = container.querySelectorAll<HTMLElement>(
+      ".transcript-utterance",
+    );
+    const target = utterances[req.turnIndex];
+    if (!target) return;
+    cardRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    setTimeout(() => {
+      target.scrollIntoView({ behavior: "smooth", block: "center" });
+      target.classList.remove("is-topic-jump");
+      // Force reflow so repeat clicks replay the pulse
+      void target.offsetWidth;
+      target.classList.add("is-topic-jump");
+    }, 120);
+  }, [jumpToTranscriptTurn.value?.nonce]);
 
   function startRename(speaker: string) {
     editingSpeaker.value = speaker;
@@ -49,7 +102,7 @@ export default function TranscriptCard(
   const speakerCount = transcript?.speakers?.length ?? 0;
 
   return (
-    <div class="w-full h-full">
+    <div class="w-full h-full" ref={cardRef}>
       <div class="dashboard-card">
         <div class="dashboard-card-header">
           <div class="card-header-title">
@@ -112,13 +165,30 @@ export default function TranscriptCard(
             )
             : (
               <div class="relative">
-                {
-                  /* Speaker highlighting is XSS-safe (formatTranscriptSafe).
-                    Names are clickable IN PLACE: tap one to rename that
-                    speaker everywhere (the old bottom speaker strip is gone —
-                    it duplicated what the text already shows). */
-                }
+                {activeTopic && topicEvidence &&
+                  topicEvidence.mentions.length > 0 && (
+                  <div class="board-topic-lens-bar" role="status">
+                    <span>
+                      {activeTopic.emoji || "✨"}{" "}
+                      <strong>{activeTopic.label}</strong> ·{" "}
+                      {topicEvidence.mentions.length}{" "}
+                      {topicEvidence.mentions.length === 1
+                        ? "mention"
+                        : "mentions"}
+                    </span>
+                    <button
+                      type="button"
+                      class="board-topic-lens-clear"
+                      onClick={() =>
+                        clearActiveTopic()}
+                      aria-label="Clear topic highlight"
+                    >
+                      <i class="fa fa-xmark" aria-hidden="true"></i>
+                    </button>
+                  </div>
+                )}
                 <div
+                  ref={contentRef}
                   class="whitespace-pre-wrap leading-relaxed transcript-content"
                   onClick={(e) => {
                     const el = (e.target as HTMLElement).closest(

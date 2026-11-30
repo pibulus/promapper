@@ -1,10 +1,11 @@
 /**
  * Context Menu Component
  *
- * Right-click menu for graph interactions
+ * Right-click menu for graph interactions — portaled to body, clamped cleanly
+ * inside the viewport, and leak-free on rapid open/close.
  */
 
-import { useEffect } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import BodyPortal from "./BodyPortal.tsx";
 
 interface ContextMenuProps {
@@ -22,7 +23,25 @@ interface ContextMenuProps {
 export default function ContextMenu(
   { visible, x, y, items, onClose }: ContextMenuProps,
 ) {
-  // Close on click outside or escape
+  const menuRef = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState({ left: x, top: y });
+
+  // Clamp inside viewport so right-clicking near right/bottom edges never clips
+  useLayoutEffect(() => {
+    if (!visible) return;
+    const el = menuRef.current;
+    const pad = 12;
+    const w = el?.offsetWidth ?? 200;
+    const h = el?.offsetHeight ?? 180;
+    const maxLeft = Math.max(pad, globalThis.innerWidth - w - pad);
+    const maxTop = Math.max(pad, globalThis.innerHeight - h - pad);
+    setPos({
+      left: Math.min(Math.max(pad, x), maxLeft),
+      top: Math.min(Math.max(pad, y), maxTop),
+    });
+  }, [visible, x, y, items.length]);
+
+  // Close on click outside or Escape (clearing timer prevents listener leaks)
   useEffect(() => {
     if (!visible) return;
 
@@ -31,38 +50,42 @@ export default function ContextMenu(
       if (e.key === "Escape") onClose();
     };
 
-    // Small delay to prevent immediate close from the right-click event
-    setTimeout(() => {
-      document.addEventListener("click", handleClickOutside);
+    let attached = false;
+    const timer = setTimeout(() => {
+      attached = true;
+      document.addEventListener("pointerdown", handleClickOutside);
       document.addEventListener("contextmenu", handleClickOutside);
       document.addEventListener("keydown", handleEscape);
     }, 10);
 
     return () => {
-      document.removeEventListener("click", handleClickOutside);
-      document.removeEventListener("contextmenu", handleClickOutside);
-      document.removeEventListener("keydown", handleEscape);
+      clearTimeout(timer);
+      if (attached) {
+        document.removeEventListener("pointerdown", handleClickOutside);
+        document.removeEventListener("contextmenu", handleClickOutside);
+        document.removeEventListener("keydown", handleEscape);
+      }
     };
   }, [visible, onClose]);
 
   if (!visible) return null;
 
-  // Portaled: x/y are viewport coords (clientX/Y) — rendered inside a
-  // transformed flip card, position:fixed resolves against the card and the
-  // menu lands offset from the cursor.
   return (
     <BodyPortal>
       <div
+        ref={menuRef}
         class="context-menu"
         style={{
-          left: `${x}px`,
-          top: `${y}px`,
+          left: `${pos.left}px`,
+          top: `${pos.top}px`,
         }}
+        onPointerDown={(e) => e.stopPropagation()}
         onClick={(e) => e.stopPropagation()}
         onContextMenu={(e) => e.preventDefault()}
       >
         {items.map((item, index) => (
           <button
+            type="button"
             key={index}
             class="context-menu__item"
             onClick={() => {

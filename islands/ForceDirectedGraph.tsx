@@ -1,15 +1,15 @@
 /**
- * Force-Directed Graph - D3 Physics-Based Visualization
+ * Force-Directed Graph — Living Spatial Switchboard
  *
- * Refactored to use modular forceDirectedEmojimap
- * Shows topics as emoji nodes with physics simulation and draggable interactions
- *
- * Graph gestures:
- *   click         → select node / edge (inspector: focus / inline rename / remove / unlink)
- *   double-click  → focus mode (isolate node + neighbors, dim the rest)
- *   right-click   → contextual menu (node actions on a node, canvas actions on empty space)
- *   drag-to-node  → merge when released within MERGE_THRESHOLD (live preview)
- *   layout toggle → organic (loose physics) vs readable (spread out)
+ * Interactive D3 topic map with:
+ *   - 3 genuine spatial layouts: Organic (aspect-aware), Spread, Radial Hub
+ *   - Directional, typed edges (arrowheads, dashes, hover/toggle verb pills)
+ *   - Full undoable graph editing: + Topic, Link topics, Edit edge kind & flip
+ *     direction, Swap emoji, Inline rename, Drag-or-pick Merge, Remove
+ *   - Board Magnetism (zero extra AI calls): selecting a topic surfaces voices,
+ *     matching transcript quotes (click to jump!), related actions, 1-tap
+ *     "+ Action", and 1-tap "Ask about this"
+ *   - Crisp 2× retina SVG-to-PNG export & rock-solid Fullscreen modal
  */
 
 import { useEffect, useRef } from "preact/hooks";
@@ -24,18 +24,31 @@ import {
   EmojimapHandle,
   forceDirectedEmojimap,
 } from "../utils/forceDirectedEmojimap.ts";
+import type { LayoutMode } from "../utils/emojimap/types.ts";
 import {
+  addActionItemFromTopic,
+  addEdge,
   addTopic,
   deleteEdge,
   deleteTopic,
   mergeTopics,
   persistTopicPositions,
   renameTopic,
+  updateEdge,
+  updateTopicEmoji,
 } from "@signals/actionItemsStore.ts";
+import {
+  askAboutTopic,
+  focusMapTopicRequest,
+  jumpToTranscript,
+  setActiveTopic,
+} from "@signals/topicLensStore.ts";
 import { MAX_LABEL_LENGTH } from "@core/orchestration/conversation-ops.ts";
-import { edgePhrase } from "@core/types/edge.ts";
+import { EDGE_KINDS, type EdgeKind, edgePhrase } from "@core/types/edge.ts";
+import { speakerColor } from "@core/theme/speakerColors.ts";
+import { matchTopicEvidence } from "@utils/topicMatch.ts";
+import { exportTopicMapAsPng } from "@utils/exportMapPng.ts";
 import { showToast, showUndoToast } from "@utils/toast.ts";
-import * as htmlToImage from "html-to-image";
 import BodyPortal from "../components/BodyPortal.tsx";
 import ContextMenu from "../components/ContextMenu.tsx";
 import Modal from "../components/Modal.tsx";
@@ -44,8 +57,151 @@ interface ForceDirectedGraphProps {
   loading?: boolean;
 }
 
-// Default edge color: warm sepia-black (--ink-carbon), never grey or pure #000.
 const EDGE_INK = "#1e1714";
+
+const QUICK_EMOJIS = [
+  "✨",
+  "💡",
+  "🎯",
+  "🧭",
+  "🔥",
+  "⚡",
+  "🧩",
+  "📌",
+  "🛠️",
+  "📣",
+  "🌱",
+  "🧠",
+  "🗓️",
+  "⚖️",
+  "🚧",
+  "💬",
+];
+
+const LAYOUT_ORDER: LayoutMode[] = ["organic", "spread", "radial"];
+
+const LAYOUT_PRESETS: Record<
+  LayoutMode,
+  {
+    label: string;
+    tip: string;
+    linkDistance: number;
+    chargeStrength: number;
+    collisionRadius: number;
+  }
+> = {
+  organic: {
+    label: "Organic",
+    tip: "Organic layout — click to switch to Spread",
+    linkDistance: 118,
+    chargeStrength: -960,
+    collisionRadius: 76,
+  },
+  spread: {
+    label: "Spread",
+    tip: "Spread layout — click to switch to Radial hub",
+    linkDistance: 185,
+    chargeStrength: -1850,
+    collisionRadius: 98,
+  },
+  radial: {
+    label: "Radial",
+    tip: "Radial hub layout — click to switch to Organic",
+    linkDistance: 132,
+    chargeStrength: -720,
+    collisionRadius: 78,
+  },
+};
+
+const EDGE_KIND_ENTRIES = Object.entries(EDGE_KINDS) as [EdgeKind, string][];
+
+// Crisp 14×14 inline SVG micro-icons (zero FA subset ambiguity)
+function CrosshairIcon() {
+  return (
+    <svg
+      width="15"
+      height="15"
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.8"
+      stroke-linecap="round"
+      aria-hidden="true"
+    >
+      <circle cx="8" cy="8" r="4.2" />
+      <path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2" />
+    </svg>
+  );
+}
+
+function ZoomOutIcon() {
+  return (
+    <svg
+      width="14"
+      height="14"
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2"
+      stroke-linecap="round"
+      aria-hidden="true"
+    >
+      <path d="M3.5 8h9" />
+    </svg>
+  );
+}
+
+function ZoomInIcon() {
+  return (
+    <svg
+      width="14"
+      height="14"
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2"
+      stroke-linecap="round"
+      aria-hidden="true"
+    >
+      <path d="M8 3.5v9M3.5 8h9" />
+    </svg>
+  );
+}
+
+function RadialIcon() {
+  return (
+    <svg
+      width="14"
+      height="14"
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.7"
+      aria-hidden="true"
+    >
+      <circle cx="8" cy="8" r="2.2" fill="currentColor" stroke="none" />
+      <circle cx="8" cy="8" r="5.8" stroke-dasharray="2.5 2" />
+    </svg>
+  );
+}
+
+function LabelsPillIcon() {
+  return (
+    <svg
+      width="15"
+      height="15"
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.7"
+      stroke-linecap="round"
+      aria-hidden="true"
+    >
+      <rect x="2" y="4.2" width="12" height="7.6" rx="3.8" />
+      <path d="M5.2 8h5.6" />
+    </svg>
+  );
+}
 
 export default function ForceDirectedGraph(
   { loading = false }: ForceDirectedGraphProps,
@@ -54,57 +210,42 @@ export default function ForceDirectedGraph(
   const fullscreenContainerRef = useRef<HTMLDivElement | null>(null);
   const positionDebounceTimerRef = useRef<number | undefined>(undefined);
   const emojimapHandleRef = useRef<EmojimapHandle | null>(null);
+  const lastLayoutModeRef = useRef<LayoutMode>("organic");
 
   const isFullscreen = useSignal(false);
   const selectedNodeId = useSignal<string | null>(null);
   const selectedEdgeId = useSignal<string | null>(null);
-  // Focus mode: when set, the graph isolates this node + its neighbors.
   const focusedNodeId = useSignal<string | null>(null);
+  const linkingFromId = useSignal<string | null>(null);
+
   const showAddNode = useSignal(false);
   const newNodeLabel = useSignal("");
-  const newNodeEmoji = useSignal("");
+  const newNodeEmoji = useSignal("✨");
 
-  // Context menu state (contextual: node actions when right-clicking a node,
-  // canvas actions when right-clicking the paper plane)
   const contextMenuVisible = useSignal(false);
   const contextMenuX = useSignal(0);
   const contextMenuY = useSignal(0);
   const contextMenuNodeId = useSignal<string | null>(null);
 
-  // Inline rename state inside the node inspector card (no modal jump)
+  // Inline inspector sub-states
   const isRenamingInline = useSignal(false);
   const inlineRenameValue = useSignal("");
+  const editingEmoji = useSignal(false);
+  const customEmojiValue = useSignal("");
+  const pickingMerge = useSignal(false);
+  const pickingLinkTarget = useSignal(false);
 
-  // Simulation parameters
-  const linkDistance = useSignal(105);
-  const chargeStrength = useSignal(-880);
-  const collisionRadius = useSignal(72);
+  // Map view controls
+  const layoutMode = useSignal<LayoutMode>("organic");
+  const showEdgeLabels = useSignal(false);
+  const searchOpen = useSignal(false);
+  const searchQuery = useSignal("");
 
-  // Layout toggle: "organic" = cozy physics defaults, "readable" = spread out
-  const layoutMode = useSignal<"organic" | "readable">("organic");
-
-  // ===================================================================
-  // FORCE LAYOUT PRESETS
-  // ===================================================================
-
-  const LAYOUT_PRESETS = {
-    organic: { linkDistance: 105, chargeStrength: -880, collisionRadius: 72 },
-    readable: { linkDistance: 180, chargeStrength: -1800, collisionRadius: 92 },
-  };
-
-  function applyLayoutPreset(mode: "organic" | "readable") {
-    const preset = LAYOUT_PRESETS[mode];
-    linkDistance.value = preset.linkDistance;
-    chargeStrength.value = preset.chargeStrength;
-    collisionRadius.value = preset.collisionRadius;
-    layoutMode.value = mode;
+  function cycleLayout() {
+    const idx = LAYOUT_ORDER.indexOf(layoutMode.value);
+    layoutMode.value = LAYOUT_ORDER[(idx + 1) % LAYOUT_ORDER.length];
   }
 
-  function toggleLayout() {
-    applyLayoutPreset(layoutMode.value === "organic" ? "readable" : "organic");
-  }
-
-  // Debounced position persistence — 400 ms so dragging doesn't thrash autosave
   function handlePositionsChange(
     positions: Record<string, { x: number; y: number }>,
   ) {
@@ -114,8 +255,6 @@ export default function ForceDirectedGraph(
     }, 400) as unknown as number;
   }
 
-  // CLONE the nodes before they ever reach D3 so transient physics fields
-  // (x/y/vx/vy/fx/fy) never leak into autosave or live-sync payloads.
   const topics = useComputed(() =>
     (conversationData.value?.nodes || []).map((n) => ({
       ...n,
@@ -132,9 +271,60 @@ export default function ForceDirectedGraph(
     return rel.id || `${rel.source_topic_id}-${rel.target_topic_id}-${index}`;
   }
 
+  function buildD3Edges() {
+    return relationships.value.map((rel, index) => ({
+      id: getRelationshipId(rel, index),
+      source: rel.source_topic_id,
+      target: rel.target_topic_id,
+      color: EDGE_INK,
+      kind: rel.kind,
+    }));
+  }
+
   // ===================================================================
-  // FULLSCREEN & HEADER ACTION BRIDGE
+  // GRAPH MUTATION HELPERS
   // ===================================================================
+
+  function connectTopics(sourceId: string, targetId: string) {
+    if (isViewingShared.value || sourceId === targetId) {
+      linkingFromId.value = null;
+      pickingLinkTarget.value = false;
+      return;
+    }
+    const nodes = conversationData.value?.nodes ?? [];
+    const srcLabel = nodes.find((n) => n.id === sourceId)?.label ?? "topic";
+    const tgtLabel = nodes.find((n) => n.id === targetId)?.label ?? "topic";
+    const edgeId = addEdge({ sourceId, targetId, kind: "leads_to" });
+    linkingFromId.value = null;
+    pickingLinkTarget.value = false;
+    if (edgeId) {
+      selectedEdgeId.value = edgeId;
+      selectedNodeId.value = null;
+      if (canUndo()) {
+        showUndoToast(
+          `Linked "${srcLabel}" → "${tgtLabel}"`,
+          undoLastMutation,
+        );
+      }
+    }
+  }
+
+  function mergeTopicInto(sourceId: string, targetId: string) {
+    if (isViewingShared.value || sourceId === targetId) return;
+    const nodes = conversationData.value?.nodes ?? [];
+    const sourceLabel = nodes.find((n) => n.id === sourceId)?.label ?? "topic";
+    const targetLabel = nodes.find((n) => n.id === targetId)?.label ?? "topic";
+    mergeTopics(sourceId, targetId);
+    selectedNodeId.value = targetId;
+    selectedEdgeId.value = null;
+    pickingMerge.value = false;
+    if (canUndo()) {
+      showUndoToast(
+        `Merged "${sourceLabel}" into "${targetLabel}"`,
+        undoLastMutation,
+      );
+    }
+  }
 
   function toggleFullscreen() {
     isFullscreen.value = !isFullscreen.value;
@@ -177,33 +367,43 @@ export default function ForceDirectedGraph(
     const height = rect.height || container.offsetHeight ||
       Math.min(800, window.innerHeight * 0.6);
 
-    const edges = relationships.value.map((rel, index) => ({
-      id: getRelationshipId(rel, index),
-      source: rel.source_topic_id,
-      target: rel.target_topic_id,
-      color: EDGE_INK,
-    }));
-
+    const preset = LAYOUT_PRESETS[layoutMode.value];
+    lastLayoutModeRef.current = layoutMode.value;
     lastGraphSigRef.current = computeGraphSig();
 
     emojimapHandleRef.current = forceDirectedEmojimap(container, {
       nodes: topics.value,
-      edges,
+      edges: buildD3Edges(),
       seedPositions,
       config: {
         width,
         height,
         backgroundColor: "transparent",
-        linkDistance: linkDistance.value,
-        chargeStrength: chargeStrength.value,
-        collisionRadius: collisionRadius.value,
+        linkDistance: preset.linkDistance,
+        chargeStrength: preset.chargeStrength,
+        collisionRadius: preset.collisionRadius,
+        layoutMode: layoutMode.value,
+        showEdgeLabels: showEdgeLabels.value,
+        isFullscreen: isFullscreen.value,
+        selectedNodeId: selectedNodeId.value,
+        selectedEdgeId: selectedEdgeId.value,
+        linkingSourceId: linkingFromId.value,
         linkStrokeWidth: 2.5,
-        linkOpacity: 1,
+        linkOpacity: 0.85,
         onClickNode: (_event: MouseEvent, node: { id: string }) => {
+          if (linkingFromId.value) {
+            if (linkingFromId.value === node.id) {
+              linkingFromId.value = null;
+            } else {
+              connectTopics(linkingFromId.value, node.id);
+            }
+            return;
+          }
           selectedNodeId.value = node.id;
           selectedEdgeId.value = null;
         },
         onDoubleClickNode: (_event: MouseEvent, node: { id: string }) => {
+          if (linkingFromId.value) return;
           focusedNodeId.value = focusedNodeId.value === node.id
             ? null
             : node.id;
@@ -218,10 +418,18 @@ export default function ForceDirectedGraph(
           contextMenuVisible.value = true;
         },
         onClickEdge: (_event: MouseEvent, edge: { id?: string }) => {
+          if (linkingFromId.value) {
+            linkingFromId.value = null;
+            return;
+          }
           selectedEdgeId.value = edge.id || null;
           selectedNodeId.value = null;
         },
         onBackgroundClick: () => {
+          linkingFromId.value = null;
+          pickingLinkTarget.value = false;
+          pickingMerge.value = false;
+          editingEmoji.value = false;
           selectedNodeId.value = null;
           selectedEdgeId.value = null;
           focusedNodeId.value = null;
@@ -234,37 +442,31 @@ export default function ForceDirectedGraph(
           contextMenuVisible.value = true;
         },
         onMergeNodes: (sourceId: string, targetId: string) => {
-          if (isViewingShared.value) return;
-          const nodes = conversationData.value?.nodes ?? [];
-          const sourceLabel = nodes.find((n) => n.id === sourceId)?.label ??
-            "topic";
-          const targetLabel = nodes.find((n) => n.id === targetId)?.label ??
-            "topic";
-          mergeTopics(sourceId, targetId);
-          selectedNodeId.value = targetId;
-          selectedEdgeId.value = null;
-          if (canUndo()) {
-            showUndoToast(
-              `Merged "${sourceLabel}" into "${targetLabel}"`,
-              undoLastMutation,
-            );
-          }
+          mergeTopicInto(sourceId, targetId);
         },
         onPositionsChange: handlePositionsChange,
       },
     });
+
+    if (focusedNodeId.value) {
+      emojimapHandleRef.current.setFocus(focusedNodeId.value);
+    }
   }
 
   function resetVisualization() {
-    if (emojimapHandleRef.current) {
-      emojimapHandleRef.current.resetVisualization();
-    }
+    emojimapHandleRef.current?.resetVisualization();
   }
 
   function fitToView() {
-    if (emojimapHandleRef.current) {
-      emojimapHandleRef.current.updateLayout();
-    }
+    emojimapHandleRef.current?.updateLayout();
+  }
+
+  function zoomIn() {
+    emojimapHandleRef.current?.zoomIn();
+  }
+
+  function zoomOut() {
+    emojimapHandleRef.current?.zoomOut();
   }
 
   async function exportAsPng() {
@@ -273,73 +475,25 @@ export default function ForceDirectedGraph(
       : svgContainerRef.current;
     if (!container) return;
 
-    let header: HTMLDivElement | null = null;
-    let buttons: NodeListOf<HTMLButtonElement> | null = null;
     try {
-      header = document.createElement("div");
-      header.style.position = "absolute";
-      header.style.top = "20px";
-      header.style.left = "20px";
-      header.style.backgroundColor = "rgba(255, 254, 247, 0.94)";
-      header.style.padding = "8px 18px";
-      header.style.borderRadius = "12px";
-      header.style.border = "2px solid rgba(30, 23, 20, 0.85)";
-      header.style.fontSize = "17px";
-      header.style.fontWeight = "700";
-      header.style.color = "#1e1714";
-      header.style.boxShadow = "3px 3px 0 rgba(30, 23, 20, 0.85)";
-
-      const title = conversationData.value?.conversation.title ||
-        "Conversation Map";
-      const timestamp = new Date().toLocaleString("en-US", {
-        weekday: "short",
-        month: "short",
-        day: "numeric",
-        hour: "numeric",
-        minute: "2-digit",
-      });
-
-      const titleEl = document.createElement("div");
-      titleEl.textContent = title;
-      const stampEl = document.createElement("div");
-      stampEl.style.cssText =
-        "font-size:12px;font-weight:500;color:#62564e;margin-top:2px;";
-      stampEl.textContent = timestamp;
-      header.append(titleEl, stampEl);
-      container.appendChild(header);
-
-      buttons = container.querySelectorAll("button");
-      buttons.forEach((btn) => (btn.style.display = "none"));
-
-      const dataUrl = await htmlToImage.toPng(container, {
-        backgroundColor: "#fffef7",
-      });
-
-      const link = document.createElement("a");
-      link.href = dataUrl;
-      const filename = `${title.replace(/\s+/g, "_")}_${
-        timestamp.replace(/[\s,:]+/g, "_")
-      }.png`;
-      link.download = filename;
-      link.click();
+      const title = conversationData.value?.conversation.title || "Topic Map";
+      await exportTopicMapAsPng(container, title);
     } catch (error) {
       console.error("Error exporting as PNG:", error);
       showToast("Failed to save PNG. Try again in a moment.", "error");
-    } finally {
-      buttons?.forEach((btn) => (btn.style.display = ""));
-      if (header?.parentNode === container) container.removeChild(header);
     }
   }
 
   function addManualNode() {
     const id = addTopic({
       label: newNodeLabel.value,
-      emoji: newNodeEmoji.value,
+      emoji: newNodeEmoji.value || "✨",
     });
     if (!id) return;
     selectedNodeId.value = id;
+    selectedEdgeId.value = null;
     newNodeLabel.value = "";
-    newNodeEmoji.value = "";
+    newNodeEmoji.value = "✨";
     showAddNode.value = false;
   }
 
@@ -349,6 +503,9 @@ export default function ForceDirectedGraph(
     if (!current) return;
     selectedNodeId.value = id;
     selectedEdgeId.value = null;
+    editingEmoji.value = false;
+    pickingMerge.value = false;
+    pickingLinkTarget.value = false;
     inlineRenameValue.value = current.label ?? "";
     isRenamingInline.value = true;
   }
@@ -367,6 +524,15 @@ export default function ForceDirectedGraph(
     isRenamingInline.value = false;
   }
 
+  function applyEmoji(id: string, emoji: string) {
+    if (isViewingShared.value) return;
+    const trimmed = emoji.trim();
+    if (!trimmed) return;
+    updateTopicEmoji(id, trimmed);
+    editingEmoji.value = false;
+    customEmojiValue.value = "";
+  }
+
   function removeTopicWithUndo(id: string) {
     if (isViewingShared.value) return;
     const current = conversationData.value?.nodes.find((n) => n.id === id);
@@ -374,17 +540,32 @@ export default function ForceDirectedGraph(
     deleteTopic(id);
     if (selectedNodeId.value === id) selectedNodeId.value = null;
     if (focusedNodeId.value === id) focusedNodeId.value = null;
+    if (linkingFromId.value === id) linkingFromId.value = null;
     isRenamingInline.value = false;
+    editingEmoji.value = false;
+    pickingMerge.value = false;
+    pickingLinkTarget.value = false;
     if (canUndo()) {
-      showUndoToast(
-        `Removed "${label}"`,
-        undoLastMutation,
-      );
+      showUndoToast(`Removed "${label}"`, undoLastMutation);
+    }
+  }
+
+  function createActionForTopic(label: string, primaryVoice?: string) {
+    if (isViewingShared.value) return;
+    const id = addActionItemFromTopic({
+      description: `Follow up on ${label}`,
+      assignee: primaryVoice ?? null,
+    });
+    if (!id) return;
+    if (canUndo()) {
+      showUndoToast(`Added action for "${label}"`, undoLastMutation);
+    } else {
+      showToast(`Added action for "${label}"`, "success");
     }
   }
 
   // ===================================================================
-  // LIFECYCLE
+  // LIFECYCLE & REACTIVE SYNC
   // ===================================================================
 
   useEffect(() => {
@@ -403,10 +584,9 @@ export default function ForceDirectedGraph(
         r.id,
         r.source_topic_id,
         r.target_topic_id,
+        r.kind ?? "",
       ]),
-      linkDistance.value,
-      chargeStrength.value,
-      collisionRadius.value,
+      layoutMode.value,
     ]);
   }
   const lastGraphSigRef = useRef<string>("");
@@ -417,78 +597,132 @@ export default function ForceDirectedGraph(
       if (sig === lastGraphSigRef.current) return;
       lastGraphSigRef.current = sig;
 
-      const edges = relationships.value.map((rel, index) => ({
-        id: getRelationshipId(rel, index),
-        source: rel.source_topic_id,
-        target: rel.target_topic_id,
-        color: EDGE_INK,
-      }));
+      const preset = LAYOUT_PRESETS[layoutMode.value];
+      const layoutChanged = lastLayoutModeRef.current !== layoutMode.value;
+      lastLayoutModeRef.current = layoutMode.value;
 
       emojimapHandleRef.current.update({
         nodes: topics.value,
-        edges,
+        edges: buildD3Edges(),
+        reheatLayout: layoutChanged,
         config: {
-          linkDistance: linkDistance.value,
-          chargeStrength: chargeStrength.value,
-          collisionRadius: collisionRadius.value,
+          linkDistance: preset.linkDistance,
+          chargeStrength: preset.chargeStrength,
+          collisionRadius: preset.collisionRadius,
+          layoutMode: layoutMode.value,
+          showEdgeLabels: showEdgeLabels.value,
           selectedNodeId: selectedNodeId.value,
           selectedEdgeId: selectedEdgeId.value,
+          linkingSourceId: linkingFromId.value,
         },
       });
     }
-  }, [
-    topics.value,
-    relationships.value,
-    linkDistance.value,
-    chargeStrength.value,
-    collisionRadius.value,
-  ]);
+  }, [topics.value, relationships.value, layoutMode.value]);
 
-  // Selection is a CHEAP highlight repaint — never a physics restart.
+  // Cheap highlight repaint on selection / link-mode change + Board Magnetism sync
   useEffect(() => {
     isRenamingInline.value = false;
+    editingEmoji.value = false;
+    pickingMerge.value = false;
+    pickingLinkTarget.value = false;
     emojimapHandleRef.current?.setSelection({
       selectedNodeId: selectedNodeId.value,
       selectedEdgeId: selectedEdgeId.value,
+      linkingSourceId: linkingFromId.value,
     });
-  }, [selectedNodeId.value, selectedEdgeId.value]);
+    setActiveTopic(selectedNodeId.value ?? focusedNodeId.value ?? null);
+  }, [
+    selectedNodeId.value,
+    selectedEdgeId.value,
+    linkingFromId.value,
+    focusedNodeId.value,
+  ]);
 
-  // Focus mode: dim the rest + zoom to the focused node's neighborhood.
+  // Cheap edge label toggle
+  useEffect(() => {
+    emojimapHandleRef.current?.setShowEdgeLabels(showEdgeLabels.value);
+  }, [showEdgeLabels.value]);
+
+  // Focus mode
   useEffect(() => {
     emojimapHandleRef.current?.setFocus(focusedNodeId.value);
-    if (!focusedNodeId.value) return;
-    const onEsc = (e: KeyboardEvent) => {
-      if (e.key === "Escape") focusedNodeId.value = null;
-    };
-    globalThis.addEventListener("keydown", onEsc);
-    return () => globalThis.removeEventListener("keydown", onEsc);
   }, [focusedNodeId.value]);
 
+  // Honor "Show on map" jumps coming from TopicThreadsViz
+  useEffect(() => {
+    const req = focusMapTopicRequest.value;
+    if (!req) return;
+    selectedNodeId.value = req.topicId;
+    selectedEdgeId.value = null;
+    const t = setTimeout(() => {
+      emojimapHandleRef.current?.focusNodeInView(req.topicId);
+    }, 120);
+    return () => clearTimeout(t);
+  }, [focusMapTopicRequest.value?.nonce]);
+
+  // Rebuild graph into inline vs fullscreen container when toggling fullscreen
   useEffect(() => {
     if (topics.value.length === 0) return;
-
     const timeoutId = setTimeout(() => initializeVisualization(), 50);
+    return () => clearTimeout(timeoutId);
+  }, [isFullscreen.value]);
 
-    if (!isFullscreen.value) {
-      return () => clearTimeout(timeoutId);
-    }
+  // Unified, layered Escape handler (peels strictly ONE layer per press)
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      // Let Modal / ContextMenu handle their own Escape first!
+      if (showAddNode.value || contextMenuVisible.value) return;
 
-    const handleEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
+      if (linkingFromId.value) {
+        event.stopPropagation();
+        linkingFromId.value = null;
+        return;
+      }
+      if (searchOpen.value) {
+        event.stopPropagation();
+        searchOpen.value = false;
+        searchQuery.value = "";
+        return;
+      }
+      if (isRenamingInline.value) {
+        event.stopPropagation();
+        isRenamingInline.value = false;
+        return;
+      }
+      if (editingEmoji.value) {
+        event.stopPropagation();
+        editingEmoji.value = false;
+        return;
+      }
+      if (pickingMerge.value || pickingLinkTarget.value) {
+        event.stopPropagation();
+        pickingMerge.value = false;
+        pickingLinkTarget.value = false;
+        return;
+      }
+      if (selectedNodeId.value || selectedEdgeId.value) {
+        event.stopPropagation();
+        selectedNodeId.value = null;
+        selectedEdgeId.value = null;
+        return;
+      }
+      if (focusedNodeId.value) {
+        event.stopPropagation();
+        focusedNodeId.value = null;
+        return;
+      }
+      if (isFullscreen.value) {
+        event.stopPropagation();
         isFullscreen.value = false;
       }
     };
-
-    document.addEventListener("keydown", handleEscape);
-
-    return () => {
-      clearTimeout(timeoutId);
-      document.removeEventListener("keydown", handleEscape);
-    };
-  }, [isFullscreen.value]);
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   // ===================================================================
-  // RENDER
+  // RENDER STATES
   // ===================================================================
 
   if (loading) {
@@ -549,7 +783,10 @@ export default function ForceDirectedGraph(
     );
   }
 
-  // Contextual right-click menu items (node-specific vs canvas-level)
+  const readOnly = isViewingShared.value;
+  const speakers = conversationData.value?.transcript?.speakers ?? [];
+
+  // Contextual right-click menu
   const ctxNodeId = contextMenuNodeId.value;
   const contextMenuItems = ctxNodeId
     ? [
@@ -564,8 +801,17 @@ export default function ForceDirectedGraph(
             : ctxNodeId;
         },
       },
-      ...(!isViewingShared.value
+      ...(!readOnly
         ? [
+          {
+            label: "Link to another topic",
+            icon: "fa-link",
+            onClick: () => {
+              linkingFromId.value = ctxNodeId;
+              selectedNodeId.value = ctxNodeId;
+              selectedEdgeId.value = null;
+            },
+          },
           {
             label: "Rename topic",
             icon: "fa-pen",
@@ -580,7 +826,7 @@ export default function ForceDirectedGraph(
         : []),
     ]
     : [
-      ...(!isViewingShared.value
+      ...(!readOnly
         ? [
           {
             label: "Add topic",
@@ -593,12 +839,12 @@ export default function ForceDirectedGraph(
         : []),
       {
         label: "Fit map in view",
-        icon: "fa-expand",
+        icon: "fa-compass",
         onClick: fitToView,
       },
       {
         label: "Re-tidy layout",
-        icon: "fa-wand-magic-sparkles",
+        icon: "fa-rotate",
         onClick: resetVisualization,
       },
       {
@@ -611,22 +857,45 @@ export default function ForceDirectedGraph(
   const selectedNode = selectedNodeId.value
     ? topics.value.find((node) => node.id === selectedNodeId.value)
     : null;
-  const connectedEdges = selectedNode
-    ? relationships.value.filter((edge) =>
-      edge.source_topic_id === selectedNode.id ||
-      edge.target_topic_id === selectedNode.id
-    )
+
+  const connectedEntries = selectedNode
+    ? relationships.value
+      .map((edge, idx) => {
+        if (edge.source_topic_id === selectedNode.id) {
+          const peer = topics.value.find((n) => n.id === edge.target_topic_id);
+          return peer
+            ? {
+              edge,
+              edgeId: getRelationshipId(edge, idx),
+              peer,
+              dir: "out" as const,
+            }
+            : null;
+        }
+        if (edge.target_topic_id === selectedNode.id) {
+          const peer = topics.value.find((n) => n.id === edge.source_topic_id);
+          return peer
+            ? {
+              edge,
+              edgeId: getRelationshipId(edge, idx),
+              peer,
+              dir: "in" as const,
+            }
+            : null;
+        }
+        return null;
+      })
+      .filter((x): x is NonNullable<typeof x> => Boolean(x))
     : [];
-  const connectedTopics = selectedNode
-    ? connectedEdges
-      .map((edge) =>
-        edge.source_topic_id === selectedNode.id
-          ? edge.target_topic_id
-          : edge.source_topic_id
-      )
-      .map((id) => topics.value.find((node) => node.id === id))
-      .filter(Boolean)
+
+  const otherTopics = selectedNode
+    ? topics.value.filter((t) => t.id !== selectedNode.id)
     : [];
+
+  const selectedEvidence = selectedNode
+    ? matchTopicEvidence(selectedNode, conversationData.value)
+    : null;
+
   const selectedEdge = selectedEdgeId.value
     ? relationships.value.find((edge, index) =>
       getRelationshipId(edge, index) === selectedEdgeId.value
@@ -639,9 +908,122 @@ export default function ForceDirectedGraph(
     ? topics.value.find((node) => node.id === selectedEdge.target_topic_id)
     : null;
 
+  const linkingSourceNode = linkingFromId.value
+    ? topics.value.find((n) => n.id === linkingFromId.value)
+    : null;
+
+  const searchMatches = searchQuery.value.trim()
+    ? topics.value.filter((t) =>
+      t.label.toLowerCase().includes(searchQuery.value.trim().toLowerCase()) ||
+      t.aliases?.some((a) =>
+        a.toLowerCase().includes(searchQuery.value.trim().toLowerCase())
+      )
+    )
+    : topics.value;
+
+  function renderLinkingBanner() {
+    if (!linkingSourceNode) return null;
+    return (
+      <div class="topic-map-banner" role="status" aria-live="polite">
+        <i class="fa fa-link" aria-hidden="true"></i>
+        <span>
+          Linking from{" "}
+          <strong>
+            {linkingSourceNode.emoji || "✨"} {linkingSourceNode.label}
+          </strong>{" "}
+          — tap another topic
+        </span>
+        <button
+          type="button"
+          class="topic-map-banner__cancel"
+          onClick={() => (linkingFromId.value = null)}
+        >
+          Cancel
+        </button>
+      </div>
+    );
+  }
+
+  function renderSearchBox() {
+    if (topics.value.length < 5 && !isFullscreen.value) return null;
+    return (
+      <div class="topic-map-search-wrap">
+        {searchOpen.value
+          ? (
+            <div class="topic-map-search-box">
+              <i class="fa fa-magnifying-glass" aria-hidden="true"></i>
+              <input
+                type="search"
+                value={searchQuery.value}
+                onInput={(e) =>
+                  searchQuery.value = (e.target as HTMLInputElement).value}
+                placeholder="Jump to topic…"
+                aria-label="Jump to topic"
+                autoFocus
+              />
+              <button
+                type="button"
+                class="topic-map-search-close"
+                onClick={() => {
+                  searchOpen.value = false;
+                  searchQuery.value = "";
+                }}
+                aria-label="Close topic search"
+              >
+                <i class="fa fa-xmark" aria-hidden="true"></i>
+              </button>
+              {searchQuery.value.trim() && (
+                <div class="topic-map-search-results" role="listbox">
+                  {searchMatches.length === 0
+                    ? (
+                      <div class="topic-map-search-empty">
+                        No matching topics
+                      </div>
+                    )
+                    : (
+                      searchMatches.slice(0, 6).map((t) => (
+                        <button
+                          type="button"
+                          key={t.id}
+                          role="option"
+                          class="topic-map-search-item"
+                          onClick={() => {
+                            selectedNodeId.value = t.id;
+                            selectedEdgeId.value = null;
+                            searchOpen.value = false;
+                            searchQuery.value = "";
+                            emojimapHandleRef.current?.focusNodeInView(t.id);
+                          }}
+                        >
+                          <span>{t.emoji || "✨"}</span>
+                          <span class="truncate">{t.label}</span>
+                        </button>
+                      ))
+                    )}
+                </div>
+              )}
+            </div>
+          )
+          : (
+            <button
+              type="button"
+              class="topic-map-search-trigger tooltip-btn"
+              data-tip="Find topic"
+              data-tip-align="right"
+              aria-label="Find topic"
+              onClick={() => (searchOpen.value = true)}
+            >
+              <i class="fa fa-magnifying-glass" aria-hidden="true"></i>
+            </button>
+          )}
+      </div>
+    );
+  }
+
   function renderNodeDetail() {
     if (!selectedNode) return null;
     const isFocused = focusedNodeId.value === selectedNode.id;
+    const evidence = selectedEvidence;
 
     return (
       <aside class="topic-node-detail" aria-live="polite">
@@ -651,82 +1033,154 @@ export default function ForceDirectedGraph(
           onClick={() => {
             selectedNodeId.value = null;
             isRenamingInline.value = false;
+            editingEmoji.value = false;
+            pickingMerge.value = false;
+            pickingLinkTarget.value = false;
           }}
           aria-label="Close topic details"
         >
           <i class="fa fa-xmark" aria-hidden="true"></i>
         </button>
-        <div class="topic-node-detail__emoji">
-          {selectedNode.emoji || "✨"}
-        </div>
-        <div class="min-w-0">
-          {isRenamingInline.value && !isViewingShared.value
-            ? (
-              <div class="topic-node-rename-row">
-                <input
-                  type="text"
-                  class="topic-node-rename-input"
-                  value={inlineRenameValue.value}
-                  onInput={(e) =>
-                    inlineRenameValue.value =
-                      (e.target as HTMLInputElement).value}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") commitInlineRename();
-                    if (e.key === "Escape") isRenamingInline.value = false;
-                  }}
-                  maxLength={MAX_LABEL_LENGTH}
-                  aria-label="Topic name"
-                  autoFocus
-                />
-                <div class="topic-node-rename-btns">
-                  <button
-                    type="button"
-                    class="topic-node-rename-btn is-save"
-                    onClick={commitInlineRename}
-                    disabled={!inlineRenameValue.value.trim()}
-                    aria-label="Save topic name"
-                  >
-                    <i class="fa fa-check" aria-hidden="true"></i>
-                  </button>
-                  <button
-                    type="button"
-                    class="topic-node-rename-btn"
-                    onClick={() => {
-                      isRenamingInline.value = false;
+
+        <div class="topic-node-detail__head">
+          <button
+            type="button"
+            class={`topic-node-detail__emoji ${
+              !readOnly ? "is-editable" : ""
+            } ${editingEmoji.value ? "is-open" : ""}`}
+            onClick={() => {
+              if (readOnly) return;
+              editingEmoji.value = !editingEmoji.value;
+              pickingMerge.value = false;
+              pickingLinkTarget.value = false;
+              customEmojiValue.value = selectedNode.emoji || "";
+            }}
+            title={!readOnly ? "Change emoji" : undefined}
+            aria-label={!readOnly ? "Change topic emoji" : undefined}
+            disabled={readOnly}
+          >
+            {selectedNode.emoji || "✨"}
+          </button>
+
+          <div class="min-w-0 flex-1 pr-6">
+            {isRenamingInline.value && !readOnly
+              ? (
+                <div class="topic-node-rename-row">
+                  <input
+                    type="text"
+                    class="topic-node-rename-input"
+                    value={inlineRenameValue.value}
+                    onInput={(e) =>
+                      inlineRenameValue.value =
+                        (e.target as HTMLInputElement).value}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") commitInlineRename();
+                      if (e.key === "Escape") {
+                        e.stopPropagation();
+                        isRenamingInline.value = false;
+                      }
                     }}
-                    aria-label="Cancel rename"
-                  >
-                    <i class="fa fa-xmark" aria-hidden="true"></i>
-                  </button>
+                    maxLength={MAX_LABEL_LENGTH}
+                    aria-label="Topic name"
+                    autoFocus
+                  />
+                  <div class="topic-node-rename-btns">
+                    <button
+                      type="button"
+                      class="topic-node-rename-btn is-save"
+                      onClick={commitInlineRename}
+                      disabled={!inlineRenameValue.value.trim()}
+                      aria-label="Save topic name"
+                    >
+                      <i class="fa fa-check" aria-hidden="true"></i>
+                    </button>
+                    <button
+                      type="button"
+                      class="topic-node-rename-btn"
+                      onClick={() => (isRenamingInline.value = false)}
+                      aria-label="Cancel rename"
+                    >
+                      <i class="fa fa-xmark" aria-hidden="true"></i>
+                    </button>
+                  </div>
                 </div>
-              </div>
-            )
-            : (
-              <h4
-                class={!isViewingShared.value ? "is-editable" : ""}
-                onClick={() => {
-                  if (!isViewingShared.value) {
-                    startInlineRename(selectedNode.id);
+              )
+              : (
+                <h4
+                  class={!readOnly ? "is-editable" : ""}
+                  onClick={() => {
+                    if (!readOnly) startInlineRename(selectedNode.id);
+                  }}
+                  title={!readOnly ? "Click to rename" : undefined}
+                >
+                  {selectedNode.label}
+                </h4>
+              )}
+            <p class="topic-node-detail__sub">
+              {connectedEntries.length === 0
+                ? "Standalone thread"
+                : `${connectedEntries.length} ${
+                  connectedEntries.length === 1 ? "link" : "links"
+                }`}
+              {evidence && evidence.mentions.length > 0 &&
+                ` · ${evidence.mentions.length} ${
+                  evidence.mentions.length === 1 ? "mention" : "mentions"
+                }`}
+            </p>
+            {!!selectedNode.aliases?.length && (
+              <p class="topic-node-detail__aliases">
+                Merged: {selectedNode.aliases.join(", ")}
+              </p>
+            )}
+          </div>
+        </div>
+
+        {/* Inline emoji swap drawer */}
+        {editingEmoji.value && !readOnly && (
+          <div class="topic-node-subdrawer">
+            <div class="topic-emoji-grid">
+              {QUICK_EMOJIS.map((em) => (
+                <button
+                  type="button"
+                  key={em}
+                  class={`topic-emoji-choice ${
+                    selectedNode.emoji === em ? "is-current" : ""
+                  }`}
+                  onClick={() => applyEmoji(selectedNode.id, em)}
+                >
+                  {em}
+                </button>
+              ))}
+            </div>
+            <div class="topic-emoji-custom-row">
+              <input
+                type="text"
+                value={customEmojiValue.value}
+                onInput={(e) =>
+                  customEmojiValue.value = (e.target as HTMLInputElement).value}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    applyEmoji(selectedNode.id, customEmojiValue.value);
                   }
                 }}
-                title={!isViewingShared.value ? "Click to rename" : undefined}
+                placeholder="Any emoji…"
+                maxLength={16}
+                aria-label="Custom emoji"
+              />
+              <button
+                type="button"
+                class="topic-node-action"
+                onClick={() =>
+                  applyEmoji(selectedNode.id, customEmojiValue.value)}
+                disabled={!customEmojiValue.value.trim()}
               >
-                {selectedNode.label}
-              </h4>
-            )}
-          <p>
-            {connectedEdges.length === 0
-              ? "Standalone thread so far."
-              : `Linked to ${connectedEdges.length} ${
-                connectedEdges.length === 1 ? "topic" : "topics"
-              }.`}
-          </p>
-          {!!selectedNode.aliases?.length && (
-            <p class="topic-node-detail__aliases">
-              Merged: {selectedNode.aliases.join(", ")}
-            </p>
-          )}
-        </div>
+                Use
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Primary actions */}
         <div class="topic-node-detail__actions">
           <button
             type="button"
@@ -738,41 +1192,246 @@ export default function ForceDirectedGraph(
             <i class="fa fa-compass" aria-hidden="true"></i>
             <span>{isFocused ? "Unfocus" : "Focus"}</span>
           </button>
-          {!isViewingShared.value && (
-            <>
-              <button
-                type="button"
-                class="topic-node-action"
-                onClick={() => startInlineRename(selectedNode.id)}
-              >
-                <i class="fa fa-pen" aria-hidden="true"></i>
-                <span>Rename</span>
-              </button>
-              <button
-                type="button"
-                class="topic-node-action topic-node-action--recede"
-                onClick={() => removeTopicWithUndo(selectedNode.id)}
-              >
-                <i class="fa fa-trash-can" aria-hidden="true"></i>
-                <span>Remove</span>
-              </button>
-            </>
+
+          {!readOnly && otherTopics.length > 0 && (
+            <button
+              type="button"
+              class={`topic-node-action ${
+                linkingFromId.value === selectedNode.id ||
+                  pickingLinkTarget.value
+                  ? "is-active"
+                  : ""
+              }`}
+              onClick={() => {
+                const next = !pickingLinkTarget.value;
+                pickingLinkTarget.value = next;
+                linkingFromId.value = next ? selectedNode.id : null;
+                pickingMerge.value = false;
+                editingEmoji.value = false;
+              }}
+            >
+              <i class="fa fa-link" aria-hidden="true"></i>
+              <span>Link</span>
+            </button>
+          )}
+
+          {!readOnly && (
+            <button
+              type="button"
+              class="topic-node-action"
+              onClick={() => startInlineRename(selectedNode.id)}
+            >
+              <i class="fa fa-pen" aria-hidden="true"></i>
+              <span>Rename</span>
+            </button>
+          )}
+
+          {!readOnly && otherTopics.length > 0 && (
+            <button
+              type="button"
+              class={`topic-node-action ${
+                pickingMerge.value ? "is-active" : ""
+              }`}
+              onClick={() => {
+                pickingMerge.value = !pickingMerge.value;
+                pickingLinkTarget.value = false;
+                linkingFromId.value = null;
+                editingEmoji.value = false;
+              }}
+            >
+              <i class="fa fa-compress" aria-hidden="true"></i>
+              <span>Merge</span>
+            </button>
+          )}
+
+          {!readOnly && (
+            <button
+              type="button"
+              class="topic-node-action topic-node-action--recede"
+              onClick={() => removeTopicWithUndo(selectedNode.id)}
+              aria-label="Remove topic"
+              title="Remove topic"
+            >
+              <i class="fa fa-trash-can" aria-hidden="true"></i>
+            </button>
           )}
         </div>
-        {connectedTopics.length > 0 && (
-          <div class="topic-node-detail__links">
-            {connectedTopics.map((topic: any) => (
-              <button
-                type="button"
-                key={topic.id}
-                onClick={() => selectedNodeId.value = topic.id}
-              >
-                <span>{topic.emoji || "•"}</span>
-                <span>{topic.label}</span>
-              </button>
-            ))}
+
+        {/* Inline link-target picker (works alongside clicking directly on the map) */}
+        {pickingLinkTarget.value && !readOnly && otherTopics.length > 0 && (
+          <div class="topic-node-subdrawer">
+            <div class="topic-node-section-label">
+              Connect to a topic (or tap one on the map):
+            </div>
+            <div class="topic-node-picker-list">
+              {otherTopics.map((t) => (
+                <button
+                  type="button"
+                  key={t.id}
+                  class="topic-node-picker-chip"
+                  onClick={() => connectTopics(selectedNode.id, t.id)}
+                >
+                  <span>{t.emoji || "✨"}</span>
+                  <span>{t.label}</span>
+                </button>
+              ))}
+            </div>
           </div>
         )}
+
+        {/* Accessible merge picker */}
+        {pickingMerge.value && !readOnly && otherTopics.length > 0 && (
+          <div class="topic-node-subdrawer">
+            <div class="topic-node-section-label">
+              Merge "{selectedNode.label}" into:
+            </div>
+            <div class="topic-node-picker-list">
+              {otherTopics.map((t) => (
+                <button
+                  type="button"
+                  key={t.id}
+                  class="topic-node-picker-chip"
+                  onClick={() => mergeTopicInto(selectedNode.id, t.id)}
+                >
+                  <span>{t.emoji || "✨"}</span>
+                  <span>{t.label}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Scrollable evidence & connections body */}
+        <div class="topic-node-detail__body">
+          {/* Voices */}
+          {evidence && evidence.voices.length > 0 && (
+            <div class="topic-node-section">
+              <div class="topic-node-section-label">Voices</div>
+              <div class="topic-node-voices">
+                {evidence.voices.slice(0, 5).map((voice) => (
+                  <span key={voice} class="topic-voice-pill">
+                    <span
+                      class="topic-voice-pill__dot"
+                      style={{
+                        backgroundColor: speakerColor(voice, speakers),
+                      }}
+                    />
+                    {voice}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Transcript snippets (click to jump!) */}
+          {evidence && evidence.mentions.length > 0 && (
+            <div class="topic-node-section">
+              <div class="topic-node-section-label">In transcript</div>
+              <div class="topic-node-mentions">
+                {evidence.mentions.slice(0, 2).map((m) => (
+                  <button
+                    type="button"
+                    key={`${m.turnIndex}`}
+                    class="topic-node-mention-btn"
+                    onClick={() => {
+                      if (isFullscreen.value) isFullscreen.value = false;
+                      jumpToTranscript(m.turnIndex, selectedNode.label);
+                    }}
+                  >
+                    {m.speaker && <strong>{m.speaker}:</strong>}
+                    <span>“{m.excerpt}”</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Related actions + 1-tap board bridges */}
+          <div class="topic-node-section">
+            <div class="topic-node-section-row">
+              <span class="topic-node-section-label">Board bridges</span>
+              <div class="topic-node-bridge-btns">
+                {!readOnly && (
+                  <button
+                    type="button"
+                    class="topic-bridge-btn"
+                    onClick={() =>
+                      createActionForTopic(
+                        selectedNode.label,
+                        evidence?.voices[0],
+                      )}
+                  >
+                    <i class="fa fa-list-check" aria-hidden="true"></i>
+                    <span>+ Action</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  class="topic-bridge-btn"
+                  onClick={() => {
+                    if (isFullscreen.value) isFullscreen.value = false;
+                    askAboutTopic(selectedNode.label);
+                  }}
+                >
+                  <i class="fa fa-comment" aria-hidden="true"></i>
+                  <span>Ask</span>
+                </button>
+              </div>
+            </div>
+            {evidence && evidence.relatedActions.length > 0 && (
+              <ul class="topic-node-actions-list">
+                {evidence.relatedActions.slice(0, 3).map((item) => (
+                  <li
+                    key={item.id}
+                    class={item.status === "completed" ? "is-done" : ""}
+                  >
+                    <span class="topic-node-action-dot" aria-hidden="true" />
+                    <span class="truncate">{item.description}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+
+          {/* Typed connections */}
+          {connectedEntries.length > 0 && (
+            <div class="topic-node-section">
+              <div class="topic-node-section-label">Connections</div>
+              <div class="topic-node-detail__links">
+                {connectedEntries.map(({ edge, edgeId, peer, dir }) => (
+                  <div key={edgeId} class="topic-node-link-row">
+                    <button
+                      type="button"
+                      class="topic-node-link-peer"
+                      onClick={() => (selectedNodeId.value = peer.id)}
+                    >
+                      <span class="topic-node-link-verb">
+                        {dir === "out" ? "→" : "←"} {edgePhrase(edge.kind)}
+                      </span>
+                      <span class="topic-node-link-name">
+                        {peer.emoji || "•"} {peer.label}
+                      </span>
+                    </button>
+                    {!readOnly && (
+                      <button
+                        type="button"
+                        class="topic-node-link-edit"
+                        aria-label={`Edit link with ${peer.label}`}
+                        title="Edit link"
+                        onClick={() => {
+                          selectedEdgeId.value = edgeId;
+                          selectedNodeId.value = null;
+                        }}
+                      >
+                        <i class="fa fa-pen" aria-hidden="true"></i>
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
       </aside>
     );
   }
@@ -784,28 +1443,68 @@ export default function ForceDirectedGraph(
         <button
           type="button"
           class="topic-node-detail__close"
-          onClick={() => {
-            selectedEdgeId.value = null;
-          }}
+          onClick={() => (selectedEdgeId.value = null)}
           aria-label="Close relationship details"
         >
           <i class="fa fa-xmark" aria-hidden="true"></i>
         </button>
-        <div class="topic-node-detail__emoji">
-          ↔
+
+        <div class="topic-node-detail__head">
+          <div class="topic-node-detail__emoji">→</div>
+          <div class="min-w-0 flex-1 pr-6">
+            <h4>Connection</h4>
+            <p class="topic-node-detail__sub">
+              {(edgeSource || edgeTarget)
+                ? `${edgeSource?.emoji || "•"} ${
+                  edgeSource?.label || "Topic"
+                } ${edgePhrase(selectedEdge.kind)} ${
+                  edgeTarget?.emoji || "•"
+                } ${edgeTarget?.label || "Topic"}.`
+                : "Links two related topics."}
+            </p>
+          </div>
         </div>
-        <div class="min-w-0">
-          <h4>Connection</h4>
-          <p>
-            {(edgeSource || edgeTarget)
-              ? `${edgeSource?.emoji || "•"} ${edgeSource?.label || "Topic"} ${
-                edgePhrase(selectedEdge.kind)
-              } ${edgeTarget?.emoji || "•"} ${edgeTarget?.label || "Topic"}.`
-              : "Links two related topics from the conversation."}
-          </p>
-        </div>
-        {edgeSource && edgeTarget && !isViewingShared.value && (
+
+        {/* Interactive 1-tap relationship kind switcher */}
+        {edgeSource && edgeTarget && !readOnly && (
+          <div class="topic-node-section">
+            <div class="topic-node-section-label">Relationship type</div>
+            <div class="topic-edge-kind-grid">
+              {EDGE_KIND_ENTRIES.map(([kindKey, phrase]) => {
+                const isCurrent = selectedEdge.kind === kindKey;
+                return (
+                  <button
+                    type="button"
+                    key={kindKey}
+                    class={`topic-edge-kind-pill ${
+                      isCurrent ? "is-active" : ""
+                    }`}
+                    onClick={() => {
+                      updateEdge(edgeSource.id, edgeTarget.id, {
+                        kind: isCurrent ? null : kindKey,
+                      });
+                    }}
+                  >
+                    {phrase}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {edgeSource && edgeTarget && !readOnly && (
           <div class="topic-node-detail__actions">
+            <button
+              type="button"
+              class="topic-node-action"
+              onClick={() => {
+                updateEdge(edgeSource.id, edgeTarget.id, { reverse: true });
+              }}
+            >
+              <i class="fa fa-arrow-right" aria-hidden="true"></i>
+              <span>Flip direction</span>
+            </button>
             <button
               type="button"
               class="topic-node-action topic-node-action--recede"
@@ -823,15 +1522,17 @@ export default function ForceDirectedGraph(
               }}
             >
               <i class="fa fa-link-slash" aria-hidden="true"></i>
-              <span>Unlink topics</span>
+              <span>Unlink</span>
             </button>
           </div>
         )}
-        <div class="topic-node-detail__links">
+
+        <div class="topic-node-detail__links topic-edge-endpoints">
           {[edgeSource, edgeTarget].filter(Boolean).map((topic: any) => (
             <button
               type="button"
               key={topic.id}
+              class="topic-node-picker-chip"
               onClick={() => {
                 selectedNodeId.value = topic.id;
                 selectedEdgeId.value = null;
@@ -846,16 +1547,16 @@ export default function ForceDirectedGraph(
     );
   }
 
-  // Spatial canvas dock — Save PNG & Fullscreen live cleanly in the card header
-  // (and fullscreen header), leaving only direct spatial actions on the canvas.
   function renderControls() {
+    const layoutInfo = LAYOUT_PRESETS[layoutMode.value];
     return (
       <div class="topic-map-ctrls">
-        {!isViewingShared.value && (
+        {!readOnly && (
           <button
             type="button"
-            class="topic-map-ctrl topic-map-ctrl--add"
-            onClick={() => showAddNode.value = true}
+            class="topic-map-ctrl topic-map-ctrl--add tooltip-btn"
+            data-tip="Add a topic"
+            onClick={() => (showAddNode.value = true)}
             aria-label="Add topic"
           >
             <i class="fa fa-plus" aria-hidden="true"></i>
@@ -866,75 +1567,207 @@ export default function ForceDirectedGraph(
         {focusedNodeId.value && (
           <button
             type="button"
-            class="topic-map-ctrl topic-map-ctrl--active"
-            onClick={() => {
-              focusedNodeId.value = null;
-            }}
+            class="topic-map-ctrl topic-map-ctrl--active tooltip-btn"
+            data-tip="Exit focus mode"
+            onClick={() => (focusedNodeId.value = null)}
             aria-label="Show all topics"
           >
             <i class="fa fa-compress" aria-hidden="true"></i>
-            <span>All topics</span>
+            <span>All</span>
           </button>
         )}
 
         <button
           type="button"
-          class="topic-map-ctrl tooltip-btn"
-          data-tip={layoutMode.value === "organic"
-            ? "Spread topics apart"
-            : "Cluster topics closer"}
-          onClick={toggleLayout}
-          aria-label="Toggle layout density"
+          class={`topic-map-ctrl topic-map-ctrl--mode tooltip-btn ${
+            layoutMode.value !== "organic" ? "is-engaged" : ""
+          }`}
+          data-tip={layoutInfo.tip}
+          onClick={cycleLayout}
+          aria-label={`Layout mode: ${layoutInfo.label}`}
         >
-          <i
-            class={layoutMode.value === "organic"
-              ? "fa fa-share-nodes"
-              : "fa fa-diagram-project"}
-            aria-hidden="true"
-          >
-          </i>
+          {layoutMode.value === "radial" ? <RadialIcon /> : (
+            <i
+              class={layoutMode.value === "spread"
+                ? "fa fa-share-nodes"
+                : "fa fa-diagram-project"}
+              aria-hidden="true"
+            >
+            </i>
+          )}
+          <span class="hidden md:inline">{layoutInfo.label}</span>
+        </button>
+
+        <button
+          type="button"
+          class={`topic-map-ctrl tooltip-btn ${
+            showEdgeLabels.value ? "is-engaged" : ""
+          }`}
+          data-tip={showEdgeLabels.value
+            ? "Hide link labels"
+            : "Show link labels"}
+          onClick={() => (showEdgeLabels.value = !showEdgeLabels.value)}
+          aria-label="Toggle relationship labels"
+          aria-pressed={showEdgeLabels.value}
+        >
+          <LabelsPillIcon />
+        </button>
+
+        <span class="topic-map-ctrls__sep" aria-hidden="true" />
+
+        <button
+          type="button"
+          class="topic-map-ctrl hidden sm:inline-flex tooltip-btn"
+          data-tip="Zoom out"
+          onClick={zoomOut}
+          aria-label="Zoom out"
+        >
+          <ZoomOutIcon />
         </button>
 
         <button
           type="button"
           class="topic-map-ctrl tooltip-btn"
-          data-tip="Fit map in view"
+          data-tip="Center & fit map"
           onClick={fitToView}
           aria-label="Fit map in view"
         >
-          <i class="fa fa-expand" aria-hidden="true"></i>
+          <CrosshairIcon />
+        </button>
+
+        <button
+          type="button"
+          class="topic-map-ctrl hidden sm:inline-flex tooltip-btn"
+          data-tip="Zoom in"
+          onClick={zoomIn}
+          aria-label="Zoom in"
+        >
+          <ZoomInIcon />
         </button>
 
         <button
           type="button"
           class="topic-map-ctrl tooltip-btn"
           data-tip="Re-tidy layout"
+          data-tip-align="right"
           onClick={resetVisualization}
           aria-label="Re-tidy layout"
         >
-          <i class="fa fa-wand-magic-sparkles" aria-hidden="true"></i>
+          <i class="fa fa-rotate" aria-hidden="true"></i>
         </button>
       </div>
     );
   }
 
   return (
-    <div class="relative flex h-full w-full flex-col">
-      <div
-        ref={svgContainerRef}
-        class="topic-map-canvas topic-map-canvas--bleed w-full overflow-hidden"
-        style="height: 100%; min-height: 440px;"
+    <div class="topic-map-root relative flex h-full w-full flex-col">
+      <div class="topic-map-stage relative flex-1 min-h-0 w-full">
+        <div
+          ref={svgContainerRef}
+          class="topic-map-canvas topic-map-canvas--bleed w-full overflow-hidden"
+          style="height: 100%; min-height: 440px;"
+        />
+        {renderLinkingBanner()}
+        {renderSearchBox()}
+        {renderControls()}
+        <div class="topic-map-inspector-desktop">
+          {renderNodeDetail()}
+          {renderEdgeDetail()}
+        </div>
+      </div>
+
+      {/* Mobile non-blocking drawer below the canvas so tapping a node never blacks out the map */}
+      {(selectedNode || selectedEdge) && (
+        <div class="topic-map-inspector-mobile">
+          {renderNodeDetail()}
+          {renderEdgeDetail()}
+        </div>
+      )}
+
+      <ContextMenu
+        visible={contextMenuVisible.value}
+        x={contextMenuX.value}
+        y={contextMenuY.value}
+        items={contextMenuItems}
+        onClose={() => (contextMenuVisible.value = false)}
       />
 
-      {renderNodeDetail()}
-      {renderEdgeDetail()}
+      {isFullscreen.value && (
+        <BodyPortal>
+          <div
+            class="topic-map-fullscreen"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="topic-map-fullscreen-title"
+          >
+            <div class="topic-map-fullscreen__panel">
+              <div class="topic-map-fullscreen__header">
+                <div class="flex items-center gap-2.5 min-w-0">
+                  <span class="card-header-icon" aria-hidden="true">
+                    <i class="fa fa-diagram-project"></i>
+                  </span>
+                  <div class="min-w-0">
+                    <div class="flex items-center gap-2">
+                      <h3 id="topic-map-fullscreen-title">Topic Map</h3>
+                      <span class="card-header-count">
+                        {topics.value.length}{" "}
+                        {topics.value.length === 1 ? "topic" : "topics"}
+                      </span>
+                    </div>
+                    <p class="topic-map-fullscreen__hint-desktop">
+                      Drag to arrange · drop onto another to merge ·
+                      double-click to focus
+                    </p>
+                    <p class="topic-map-fullscreen__hint-touch">
+                      Drag to arrange · pinch to zoom · tap a topic to inspect
+                      or link
+                    </p>
+                  </div>
+                </div>
+                <div class="topic-map-fullscreen__actions">
+                  <button
+                    type="button"
+                    class="topic-fs-btn topic-fs-btn--pill"
+                    onClick={exportAsPng}
+                    aria-label="Save map as PNG"
+                  >
+                    <i class="fa fa-camera" aria-hidden="true"></i>
+                    <span class="hidden sm:inline">Save PNG</span>
+                  </button>
+                  <button
+                    type="button"
+                    class="topic-fs-btn"
+                    onClick={toggleFullscreen}
+                    aria-label="Close fullscreen map"
+                  >
+                    <i class="fa fa-xmark" aria-hidden="true"></i>
+                  </button>
+                </div>
+              </div>
+              <div class="topic-map-fullscreen__stage">
+                <div
+                  ref={fullscreenContainerRef}
+                  class="topic-map-canvas topic-map-fullscreen__canvas"
+                />
+                {renderLinkingBanner()}
+                {renderSearchBox()}
+                {renderControls()}
+                {renderNodeDetail()}
+                {renderEdgeDetail()}
+              </div>
+            </div>
+          </div>
+        </BodyPortal>
+      )}
 
+      {/* Rendered AFTER fullscreen portal with elevated zIndex so + Topic ALWAYS opens on top of Fullscreen */}
       {showAddNode.value && (
         <Modal
           open
-          onClose={() => showAddNode.value = false}
+          onClose={() => (showAddNode.value = false)}
           titleId="add-topic-modal-title"
           panelClass="max-w-sm"
+          zIndex={140}
         >
           <div class="modal-stack">
             <h3
@@ -974,12 +1807,26 @@ export default function ForceDirectedGraph(
                 class="flex-1 min-w-0 h-11 px-3 border-2 border-[var(--border-strong)] rounded-lg bg-[var(--surface-item)] shadow-[2px_2px_0px_var(--border-strong)] text-sm font-medium"
               />
             </div>
+            <div class="topic-emoji-grid mt-1">
+              {QUICK_EMOJIS.slice(0, 8).map((em) => (
+                <button
+                  type="button"
+                  key={em}
+                  class={`topic-emoji-choice ${
+                    newNodeEmoji.value === em ? "is-current" : ""
+                  }`}
+                  onClick={() => (newNodeEmoji.value = em)}
+                >
+                  {em}
+                </button>
+              ))}
+            </div>
             <div class="modal-actions mt-3">
               <button
                 type="button"
                 class="btn btn--secondary"
                 style={{ flex: 1 }}
-                onClick={() => showAddNode.value = false}
+                onClick={() => (showAddNode.value = false)}
               >
                 Cancel
               </button>
@@ -995,71 +1842,6 @@ export default function ForceDirectedGraph(
             </div>
           </div>
         </Modal>
-      )}
-
-      {renderControls()}
-
-      <ContextMenu
-        visible={contextMenuVisible.value}
-        x={contextMenuX.value}
-        y={contextMenuY.value}
-        items={contextMenuItems}
-        onClose={() => contextMenuVisible.value = false}
-      />
-
-      {isFullscreen.value && (
-        <BodyPortal>
-          <div class="topic-map-fullscreen" role="dialog" aria-modal="true">
-            <div class="topic-map-fullscreen__panel">
-              <div class="topic-map-fullscreen__header">
-                <div class="flex items-center gap-2.5 min-w-0">
-                  <span class="card-header-icon" aria-hidden="true">
-                    <i class="fa fa-diagram-project"></i>
-                  </span>
-                  <div class="min-w-0">
-                    <div class="flex items-center gap-2">
-                      <h3>Topic Map</h3>
-                      <span class="card-header-count">
-                        {topics.value.length}{" "}
-                        {topics.value.length === 1 ? "topic" : "topics"}
-                      </span>
-                    </div>
-                    <p>
-                      Drag topics to arrange or drop onto another to merge.
-                      Double-click to focus.
-                    </p>
-                  </div>
-                </div>
-                <div class="flex items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    class="card-pill-btn"
-                    onClick={exportAsPng}
-                    aria-label="Save map as PNG"
-                  >
-                    <i class="fa fa-camera" aria-hidden="true"></i>
-                    <span class="hidden sm:inline">Save PNG</span>
-                  </button>
-                  <button
-                    type="button"
-                    class="card-icon-btn"
-                    onClick={toggleFullscreen}
-                    aria-label="Close fullscreen map"
-                  >
-                    <i class="fa fa-xmark" aria-hidden="true"></i>
-                  </button>
-                </div>
-              </div>
-              <div
-                ref={fullscreenContainerRef}
-                class="topic-map-canvas topic-map-fullscreen__canvas"
-              />
-              {renderControls()}
-              {renderNodeDetail()}
-              {renderEdgeDetail()}
-            </div>
-          </div>
-        </BodyPortal>
       )}
     </div>
   );

@@ -25,9 +25,12 @@ import {
 import { showToast, showUndoToast } from "@utils/toast.ts";
 import {
   canUndo,
+  conversationData,
   isViewingShared,
   undoLastMutation,
 } from "@signals/conversationStore.ts";
+import { activeTopicId } from "@signals/topicLensStore.ts";
+import { matchTopicEvidence } from "@utils/topicMatch.ts";
 import { speakerColor } from "@core/theme/speakerColors.ts";
 import {
   DOT_COLORS,
@@ -811,6 +814,17 @@ export default function ActionItemsCard(
                     // Tag colors re-read after a re-roll (the tick is the
                     // dependency; colors themselves live in localStorage).
                     const lingering = lingeringIds.value;
+                    const activeTopicNode = activeTopicId.value
+                      ? conversationData.value?.nodes.find(
+                        (n) => n.id === activeTopicId.value,
+                      ) ?? null
+                      : null;
+                    const topicMatchedActionIds = activeTopicNode
+                      ? matchTopicEvidence(
+                        activeTopicNode,
+                        conversationData.value,
+                      ).matchingActionIds
+                      : null;
                     const isPendingRow = (row: ActionItem) =>
                       row.status === "pending" || lingering.has(row.id);
                     const pendingRows = sortedActionItems.value.filter(
@@ -847,10 +861,12 @@ export default function ActionItemsCard(
                           class={`action-item-card relative${
                             item.status === "completed" ? " is-completed" : ""
                           }${isSelected ? " is-selected" : ""}${
-                            isDragging ? " is-lifting is-dragging" : ""
-                          }${isSettling ? " is-settling" : ""}${
-                            doneIndex >= 0 ? " done-enter" : ""
-                          }`}
+                            topicMatchedActionIds?.has(item.id)
+                              ? " is-topic-match"
+                              : ""
+                          }${isDragging ? " is-lifting is-dragging" : ""}${
+                            isSettling ? " is-settling" : ""
+                          }${doneIndex >= 0 ? " done-enter" : ""}`}
                           style={{
                             // pan-y keeps native vertical scroll on draggable
                             // rows; the long-press grab (usePointerSortable)

@@ -1,16 +1,25 @@
 /**
  * Emojimap — SVG setup, rendering, and layout.
  *
- * Everything that touches the DOM: SVG/zoom/group creation, the node + edge
- * data-joins, per-tick position updates, selection repaint, and fit-to-view.
- * All functions take their state as args (config/nodes/simulation/selections),
- * so the orchestrator in forceDirectedEmojimap.ts owns the closure state.
+ * Everything that touches the DOM: SVG/zoom/group creation, arrowhead defs,
+ * hub-weighted nodes with subtle family-tint rings, 18px-hit-target curved
+ * directional edges with hover/toggle verb pills, selection repaint, and
+ * aspect-friendly fit-to-view.
  */
 
 import * as d3 from "d3";
 import type { Config, EdgeData, NodeData } from "./types.ts";
 import { dragended, dragged, dragstarted } from "./drag.ts";
-import { edgePath, edgeTouchesNode, nodeTouchesEdge } from "./edges.ts";
+import {
+  edgeKindMeta,
+  edgeMidpoint,
+  edgePath,
+  edgeTouchesNode,
+  edgeTrimmedPath,
+  nodeTouchesEdge,
+} from "./edges.ts";
+
+let svgInstanceSeq = 0;
 
 /** Simple debounce. */
 export function debounce<T extends (...args: any[]) => any>(
@@ -28,22 +37,62 @@ export function debounce<T extends (...args: any[]) => any>(
   };
 }
 
-/** Create the root SVG with background-click / context-menu wiring. */
+/** Hub-weighted circle radius so high-degree anchors stand out subtly. */
+export function nodeDiscRadius(d: NodeData): number {
+  const deg = d.degree ?? 0;
+  if (deg >= 4) return 25;
+  if (deg >= 3) return 23;
+  if (deg >= 2) return 21;
+  return 19;
+}
+
+function nodeEmojiFontSize(d: NodeData, fallback: string): string {
+  const deg = d.degree ?? 0;
+  if (deg >= 4) return "29px";
+  if (deg >= 3) return "27px";
+  if (deg >= 2) return "25px";
+  return fallback || "24px";
+}
+
+function nodeBadgeY(d: NodeData): number {
+  return nodeDiscRadius(d) + 13;
+}
+
+function resolveEmoji(d: NodeData): string {
+  const emoji = d.emoji || d.meta?.emoji || d.metadata?.emoji;
+  return emoji && emoji.trim().length > 0 ? emoji : "✨";
+}
+
+/** Accept valid non-grey hex colors for the subtle stationery family ring. */
+function cleanFamilyColor(hex?: string): string | null {
+  if (!hex || !/^#[0-9a-f]{6}$/i.test(hex.trim())) return null;
+  const clean = hex.trim();
+  const r = parseInt(clean.slice(1, 3), 16);
+  const g = parseInt(clean.slice(3, 5), 16);
+  const b = parseInt(clean.slice(5, 7), 16);
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  // Skip flat greys / near-blacks / near-whites
+  if (max - min < 26) return null;
+  return clean;
+}
+
+/** Create the root SVG with arrowhead defs + background-click / context-menu wiring. */
 export function createSvg(node: HTMLElement, config: Config) {
+  const prefix = `em${++svgInstanceSeq}`;
   const svg = d3
     .select(node)
     .append("svg")
+    .attr("data-marker-prefix", prefix)
     .attr("width", config.width)
     .attr("height", config.height)
     .attr("viewBox", `0 0 ${config.width} ${config.height}`)
     .attr("preserveAspectRatio", "xMidYMid meet")
+    .classed("show-edge-labels", Boolean(config.showEdgeLabels))
     .style("background-color", config.backgroundColor)
-    // pan-y, not none: a thumb landing on empty canvas can still scroll the
-    // page vertically (touch-action:none made the whole card a scroll trap on
-    // phones). Pinch-zoom and horizontal pan still reach D3; node drags set
-    // touch-action:none on the node groups themselves so they never fight
-    // the page.
-    .style("touch-action", "pan-y")
+    // Inline card uses pan-y so vertical thumb swipes scroll the dashboard.
+    // Fullscreen modal has no page to scroll — allow unrestricted 2D panning!
+    .style("touch-action", config.isFullscreen ? "none" : "pan-y")
     .on("click", (event) => {
       if (event.target === svg.node() && config.onBackgroundClick) {
         config.onBackgroundClick(event);
@@ -55,6 +104,31 @@ export function createSvg(node: HTMLElement, config: Config) {
         config.onRightClickBackground(event);
       }
     });
+
+  // Crisp triangle arrowhead markers — markerUnits="userSpaceOnUse" keeps
+  // arrow tips uniform whether an edge is 2.5px or 4.5px wide.
+  const defs = svg.append("defs");
+  const markerSpecs = [
+    { id: `${prefix}-arrow`, cls: "map-arrow-head" },
+    { id: `${prefix}-arrow-active`, cls: "map-arrow-head is-active" },
+    { id: `${prefix}-arrow-tension`, cls: "map-arrow-head is-tension" },
+  ];
+  for (const spec of markerSpecs) {
+    defs
+      .append("marker")
+      .attr("id", spec.id)
+      .attr("viewBox", "0 0 10 10")
+      .attr("refX", 8.5)
+      .attr("refY", 5)
+      .attr("markerWidth", 8)
+      .attr("markerHeight", 8)
+      .attr("markerUnits", "userSpaceOnUse")
+      .attr("orient", "auto")
+      .append("path")
+      .attr("d", "M 1.5 1.5 L 8.5 5 L 1.5 8.5 z")
+      .attr("class", spec.cls);
+  }
+
   return svg;
 }
 
@@ -68,14 +142,7 @@ export function createZoomBehavior(
 ) {
   const zoom = d3
     .zoom<SVGSVGElement, unknown>()
-    // Tighter range than d3's wide-open default: 0.45×–3.5× keeps the map
-    // useful — you can pull back to see the whole shape or lean in on a cluster,
-    // but never zoom out to specks or into one giant emoji.
-    .scaleExtent([0.45, 3.5])
-    // Gentler wheel: d3's default (deltaY/-500 for line/pixel deltas) makes one
-    // notch lurch ~30%. Softening to /-900 makes desktop wheel-zoom feel smooth
-    // and controlled instead of jumpy. Trackpad pinch (ctrlKey) keeps a bit more
-    // bite so it still feels responsive.
+    .scaleExtent([0.4, 3.5])
     .wheelDelta((event) => {
       const base = -event.deltaY *
         (event.deltaMode === 1 ? 0.04 : event.deltaMode ? 1 : 0.0011);
@@ -85,8 +152,7 @@ export function createZoomBehavior(
       g.attr("transform", event.transform.toString());
     });
   svg.call(zoom);
-  // Disarm d3's built-in double-click zoom: node dbl-click is focus mode and
-  // background dbl-click was a surprise camera lurch that fought fitAllIcons.
+  // Disarm d3's built-in double-click zoom: node dbl-click is focus mode.
   svg.on("dblclick.zoom", null);
   return zoom;
 }
@@ -101,7 +167,8 @@ export function createGroups(
 }
 
 /**
- * Creates and configures a node group with drag behavior, emoji, and label.
+ * Creates and configures a node group with drag behavior, hub-scaled disc,
+ * subtle topic-family tint ring, emoji, and raised paper label pill.
  */
 export function createNodeGroup(
   selection: d3.Selection<SVGGElement, NodeData, SVGGElement, unknown>,
@@ -113,8 +180,6 @@ export function createNodeGroup(
   selection
     .attr("class", "node-group")
     .style("cursor", "grab")
-    // Touches that START on a node belong to the drag, never the page —
-    // the svg itself is pan-y so empty-canvas touches still scroll.
     .style("touch-action", "none")
     .call(
       d3
@@ -145,59 +210,55 @@ export function createNodeGroup(
       if (config.onRightClickNode) config.onRightClickNode(event, d);
     });
 
-  // Inner wrapper holds all the visuals and owns SCALE (bloom-in + hover
-  // spring). The outer <g> owns TRANSLATE (the force tick moves it every
-  // frame). Splitting these means a scale animation never fights the per-frame
-  // position update — they live on different elements.
-  const inner = selection
-    .append("g")
-    .attr("class", "node-inner");
+  // Inner wrapper holds visuals & CSS scale transitions (bloom/hover) so they
+  // never fight D3's per-frame translate on the outer <g>.
+  const inner = selection.append("g").attr("class", "node-inner");
 
-  // A faint theme-accent glow sits furthest back — a quiet hint of color, not a
-  // loud halo. Fill/opacity/blur all live in styles.css (.node-pad) so it
-  // follows the active theme.
+  // Theme-accent selection/hover aura (invisible at rest — zero smudge!).
   inner
     .append("circle")
     .attr("class", "node-pad")
-    .attr("r", 23);
+    .attr("r", (d) => nodeDiscRadius(d) + 5);
 
-  // A clean cream disc sits on top of the glow, under the emoji. It gives each
-  // emoji its own solid ground so edges don't run visibly through the glyph, and
-  // it reads as a tidy chip rather than a fuzzy blob. r=20 fully clears the 28px
-  // emoji (which renders past center) so the glyph doesn't clip below the chip.
-  // Hard offset shadow under the disc, so the emoji sits in a stamped badge
-  // like its label does. A shape, not a filter (filters re-raster per tick).
+  // Hard offset stationery shadow under the emoji stamp.
   inner
     .append("circle")
     .attr("class", "node-disc-shadow")
-    .attr("r", 20)
+    .attr("r", (d) => nodeDiscRadius(d))
     .attr("cx", BADGE_SHADOW)
     .attr("cy", BADGE_SHADOW);
+
+  // Crisp warm-paper disc.
   inner
     .append("circle")
     .attr("class", "node-disc")
-    .attr("r", 20);
+    .attr("r", (d) => nodeDiscRadius(d));
 
-  // Add emoji — the hero. A soft drop-shadow (CSS) makes it pop off the canvas.
+  // Subtle topic-family tint ring tucked inside the dark ink border.
+  inner
+    .append("circle")
+    .attr("class", "node-family-ring")
+    .attr("fill", "none")
+    .attr("r", (d) => Math.max(12, nodeDiscRadius(d) - 3))
+    .attr("stroke", (d) => cleanFamilyColor(d.color) ?? "none")
+    .attr("stroke-width", 2.5)
+    .attr("stroke-opacity", (d) => (cleanFamilyColor(d.color) ? 0.45 : 0));
+
+  // Emoji glyph — hero focal point.
   inner
     .append("text")
     .attr("class", "emoji")
-    .text((d) => {
-      const emoji = d.emoji || (d.meta && d.meta.emoji) ||
-        (d.metadata && d.metadata.emoji);
-      return emoji && emoji.trim().length > 0 ? emoji : "❓";
-    })
+    .text((d) => resolveEmoji(d))
     .attr("text-anchor", "middle")
-    .attr("dominant-baseline", "middle")
-    .attr("font-size", config.emojiFontSize);
+    .attr("dominant-baseline", "central")
+    .attr("dy", "0.04em")
+    .attr("font-size", (d) => nodeEmojiFontSize(d, config.emojiFontSize));
 
-  // The label rides on a paper badge with a hard offset shadow — a physical
-  // token on the board. Shadow rect first so it paints under the pill; both
-  // are sized to the text by fitLabelBadge. Colours live in styles.css.
+  // Raised paper label pill underneath the disc.
   const badge = inner
     .append("g")
     .attr("class", "node-label-group")
-    .attr("transform", `translate(0, ${LABEL_BADGE_Y})`);
+    .attr("transform", (d) => `translate(0, ${nodeBadgeY(d)})`);
   badge.append("rect").attr("class", "node-label-shadow").attr("rx", 7);
   badge.append("rect").attr("class", "node-label-pill").attr("rx", 7);
   badge
@@ -214,36 +275,33 @@ export function createNodeGroup(
   return selection;
 }
 
-// Badge geometry. LABEL_BADGE_Y clears the r=20 disc; fitAllIcons'
-// NODE_EXTENT_DOWN must cover it plus half a badge plus the shadow.
-const LABEL_BADGE_Y = 32;
-const BADGE_PAD_X = 8;
+const BADGE_PAD_X = 9;
 const BADGE_PAD_Y = 3.5;
 const BADGE_SHADOW = 2;
-const CHAR_ESTIMATE_PX = 7.0;
+const CHAR_ESTIMATE_PX = 7.2;
 
-/** Calculate the horizontal half-extent of a node, covering both the emoji disc and the label pill. */
+/** Horizontal half-extent of a node covering both disc and label pill. */
 export function nodeHalfWidth(d: NodeData): number {
   const label = d.label || "";
-  const textWidth = Math.max(30, label.length * CHAR_ESTIMATE_PX);
-  return Math.max(26, (textWidth / 2) + BADGE_PAD_X + BADGE_SHADOW + 4);
+  const textWidth = Math.max(32, label.length * CHAR_ESTIMATE_PX);
+  return Math.max(
+    nodeDiscRadius(d) + 8,
+    (textWidth / 2) + BADGE_PAD_X + BADGE_SHADOW + 5,
+  );
 }
 
-/** Calculate dynamic collision radius so wide text pills never overlap or collide. */
+/** Dynamic collision radius sized to keep neighboring label pills clear. */
 export function getNodeCollisionRadius(
   d: NodeData,
-  baseRadius: number = 38,
+  baseRadius: number = 42,
 ): number {
   const label = d.label || "";
-  const textWidth = Math.max(28, label.length * CHAR_ESTIMATE_PX);
-  const pillRadius = (textWidth / 2) + BADGE_PAD_X + 14;
-  return Math.max(baseRadius, pillRadius);
+  const textWidth = Math.max(32, label.length * CHAR_ESTIMATE_PX);
+  const pillRadius = (textWidth / 2) + BADGE_PAD_X + 18;
+  return Math.max(baseRadius, pillRadius, nodeDiscRadius(d) + 34);
 }
 
-/** Wrap the badge rects around the label's real ink. getBBox reads 0 while the
- *  map is hidden (flip-card back) and throws in some engines for unrendered
- *  SVG, so fall back to a per-character estimate until the next update
- *  re-measures. */
+/** Wrap badge rects around the label text's actual bounding box. */
 function fitLabelBadge(badge: SVGGElement) {
   const text = badge.querySelector<SVGTextElement>("text.label");
   if (!text) return;
@@ -267,8 +325,56 @@ function fitLabelBadge(badge: SVGGElement) {
   }
 }
 
+/** Wrap an edge verb micro-pill tightly around its label. */
+function fitEdgePill(pill: SVGGElement) {
+  const text = pill.querySelector<SVGTextElement>("text.edge-pill-text");
+  const rect = pill.querySelector<SVGRectElement>("rect.edge-pill-bg");
+  if (!text || !rect) return;
+  const content = text.textContent?.trim() ?? "";
+  if (!content) {
+    rect.setAttribute("width", "0");
+    rect.setAttribute("height", "0");
+    return;
+  }
+  let box: { x: number; y: number; width: number; height: number } | null =
+    null;
+  try {
+    box = text.getBBox();
+  } catch { /* unrendered */ }
+  if (!box || box.width === 0) {
+    const width = content.length * 5.8;
+    box = { x: -width / 2, y: -6, width, height: 12 };
+  }
+  const padX = 6;
+  const padY = 2.5;
+  rect.setAttribute("x", String(box.x - padX));
+  rect.setAttribute("y", String(box.y - padY));
+  rect.setAttribute("width", String(box.width + padX * 2));
+  rect.setAttribute("height", String(box.height + padY * 2));
+}
+
+function getMarkerPrefix(
+  selection: d3.Selection<any, any, any, any>,
+): string {
+  const el = selection.node() as Element | null;
+  const svg = el?.closest("svg");
+  return svg?.getAttribute("data-marker-prefix") ?? "em";
+}
+
+function markerForEdge(
+  d: EdgeData,
+  prefix: string,
+  emphasized: boolean,
+): string | null {
+  const meta = edgeKindMeta(d.kind);
+  if (!meta.directional) return null;
+  if (emphasized) return `url(#${prefix}-arrow-active)`;
+  if (meta.tone === "tension") return `url(#${prefix}-arrow-tension)`;
+  return `url(#${prefix}-arrow)`;
+}
+
 /**
- * Updates D3 elements for nodes and links using data joins.
+ * Updates D3 elements for nodes and edge groups using data joins.
  */
 export function updateElements({
   nodeGroup,
@@ -285,28 +391,57 @@ export function updateElements({
   config: Config;
   simulation: d3.Simulation<NodeData, undefined>;
 }) {
-  // Update links — curved <path> elements, not straight <line>, for the gooey
-  // elastic feel. fill:none so only the stroke shows.
+  const prefix = getMarkerPrefix(linkGroup);
+
+  // Each edge is a <g class="edge-group"> with:
+  //  1. 18px transparent .edge-hit path (forgiving mouse + touch target)
+  //  2. visible .edge-line curved path (with directional rim-trimmed arrowhead + dashes)
+  //  3. floating .edge-pill verb label centered on the curve midpoint
   const linkElements = linkGroup
-    .selectAll<SVGPathElement, EdgeData>("path")
+    .selectAll<SVGGElement, EdgeData>(".edge-group")
     .data(currentEdges, (d: any) => d.id)
     .join(
-      (enter) =>
-        enter
-          .append("path")
+      (enter) => {
+        const eg = enter.append("g").attr("class", "edge-group");
+
+        eg.append("path")
+          .attr("class", "edge-hit")
           .attr("fill", "none")
-          .attr("stroke", (d: any) => d.color || config.linkColor)
-          .attr("stroke-width", config.linkStrokeWidth)
-          .attr("stroke-opacity", config.linkOpacity)
-          .attr("stroke-linecap", "round")
+          .attr("stroke", "transparent")
+          .attr("stroke-width", 18)
           .style("cursor", "pointer")
-          .style("pointer-events", "stroke")
-          .on("mouseover", (event, d) => {
-            d3.select(event.currentTarget).classed("is-hovered", true);
-            if (config.onMouseOverEdge) config.onMouseOverEdge(event, d);
-          })
-          .on("mouseout", (event) => {
-            d3.select(event.currentTarget).classed("is-hovered", false);
+          .style("pointer-events", "stroke");
+
+        eg.append("path")
+          .attr("class", "edge-line")
+          .attr("fill", "none")
+          .attr("stroke-linecap", "round")
+          .style("pointer-events", "none");
+
+        const pill = eg.append("g").attr("class", "edge-pill");
+        pill.append("rect").attr("class", "edge-pill-bg").attr("rx", 6);
+        pill
+          .append("text")
+          .attr("class", "edge-pill-text")
+          .attr("text-anchor", "middle")
+          .attr("dominant-baseline", "central");
+
+        eg.on("mouseover", function (event, d) {
+          const sel = d3.select(this).classed("is-hovered", true);
+          sel.select<SVGPathElement>(".edge-line").attr(
+            "marker-end",
+            markerForEdge(d, prefix, true),
+          );
+          if (config.onMouseOverEdge) config.onMouseOverEdge(event, d);
+        })
+          .on("mouseout", function (_event, d) {
+            const sel = d3.select(this).classed("is-hovered", false);
+            const stillEmph = d.id === config.selectedEdgeId ||
+              edgeTouchesNode(d, config.selectedNodeId);
+            sel.select<SVGPathElement>(".edge-line").attr(
+              "marker-end",
+              markerForEdge(d, prefix, stillEmph),
+            );
           })
           .on("click", (event, d) => {
             event.stopPropagation();
@@ -324,36 +459,34 @@ export function updateElements({
           .on("contextmenu", (event, d) => {
             event.preventDefault();
             if (config.onRightClickEdge) config.onRightClickEdge(event, d);
-          }),
+          });
+
+        return eg;
+      },
       (update) => update,
       (exit) => exit.remove(),
-    )
-    .classed("is-selected", (d) => d.id === config.selectedEdgeId)
-    .classed("is-connected", (d) => edgeTouchesNode(d, config.selectedNodeId))
-    .attr(
-      "stroke-width",
-      (d) =>
-        d.id === config.selectedEdgeId ||
-          edgeTouchesNode(d, config.selectedNodeId)
-          ? config.linkStrokeWidth + 2
-          : config.linkStrokeWidth,
-    )
-    .attr(
-      "stroke-opacity",
-      (d) =>
-        d.id === config.selectedEdgeId ||
-          edgeTouchesNode(d, config.selectedNodeId)
-          ? Math.min(1, config.linkOpacity + 0.35)
-          : config.linkOpacity,
     );
 
-  const selectedEdge = currentEdges.find((edge) =>
-    edge.id === config.selectedEdgeId
-  );
+  // Refresh edge attributes (handles kind edits & direction flips cleanly!)
+  linkElements.each(function (d) {
+    const eg = d3.select(this);
+    const meta = edgeKindMeta(d.kind);
+    eg.classed("edge--tension", meta.tone === "tension")
+      .classed("edge--support", meta.tone === "support")
+      .classed("edge--has-label", Boolean(meta.shortLabel));
 
-  // Update nodes. Select ONLY top-level node groups by class — a bare
-  // selectAll("g") would also match the nested .node-inner wrappers and corrupt
-  // the data-join (binding node data to inner groups, stripping their content).
+    eg.select<SVGPathElement>(".edge-line")
+      .attr("stroke", d.color || config.linkColor)
+      .attr("stroke-dasharray", meta.dashed ? "6 5" : null);
+
+    eg.select<SVGTextElement>(".edge-pill-text").text(meta.shortLabel);
+    const pillEl = (this as SVGGElement).querySelector<SVGGElement>(
+      ".edge-pill",
+    );
+    if (pillEl) fitEdgePill(pillEl);
+  });
+
+  // Update nodes (outer .node-group only!)
   const nodeElements = nodeGroup
     .selectAll<SVGGElement, NodeData>(".node-group")
     .data(nodes, (d: any) => d.id)
@@ -364,17 +497,7 @@ export function updateElements({
           .call((selection) =>
             createNodeGroup(selection, config, simulation, nodes, nodeGroup)
           )
-          // Bloom in: start the node small + transparent with the .is-entering
-          // class, then drop the class on the next frame so the CSS spring
-          // (.node-inner transition + the springy bezier) eases it up to full
-          // size with an overshoot. This is the "living" beat when appended
-          // audio drops a new topic onto the map. We let CSS own the tween —
-          // d3 and CSS must not both animate the same transform or they fight.
           .classed("is-entering", true);
-        // Make the browser commit the start state before releasing the class:
-        // read layout (getBBox forces style/layout flush), then wait a frame.
-        // A single bare rAF could fire before the start styles were committed,
-        // so new nodes sometimes popped instead of blooming.
         g.each(function () {
           (this as SVGGElement).getBBox();
         });
@@ -385,27 +508,43 @@ export function updateElements({
         });
         return g;
       },
-      // Renames land here: refresh the text, then re-fit its badge.
+      // Live updates: refresh label, emoji, hub radius, and family tint ring!
       (update) => {
-        update.select(".label").text((d) => d.label || "");
-        update.select(".node-label-group").each(function () {
-          fitLabelBadge(this);
+        update.each(function (d) {
+          const g = d3.select(this);
+          const r = nodeDiscRadius(d);
+          g.classed("is-hub", (d.degree ?? 0) >= 3);
+          g.select(".node-pad").attr("r", r + 5);
+          g.select(".node-disc-shadow").attr("r", r);
+          g.select(".node-disc").attr("r", r);
+          const familyColor = cleanFamilyColor(d.color);
+          g.select(".node-family-ring")
+            .attr("r", Math.max(12, r - 3))
+            .attr("stroke", familyColor ?? "none")
+            .attr("stroke-opacity", familyColor ? 0.45 : 0);
+          g.select(".emoji")
+            .text(resolveEmoji(d))
+            .attr("font-size", nodeEmojiFontSize(d, config.emojiFontSize));
+          g.select(".node-label-group").attr(
+            "transform",
+            `translate(0, ${nodeBadgeY(d)})`,
+          );
+          g.select(".label").text(d.label || "");
+          const badgeEl = (this as SVGGElement).querySelector<SVGGElement>(
+            ".node-label-group",
+          );
+          if (badgeEl) fitLabelBadge(badgeEl);
         });
         return update;
       },
-      // Shrink + fade on the way out instead of vanishing — gentler than a
-      // hard remove when a topic is deleted or merged away. CSS owns the tween
-      // via .is-leaving; we remove the element after it plays.
       (exit) => {
         exit.classed("is-leaving", true);
-        return exit
-          .transition()
-          .duration(240)
-          .remove();
+        return exit.transition().duration(240).remove();
       },
-    )
-    .classed("is-selected", (d) => d.id === config.selectedNodeId)
-    .classed("is-connected", (d) => nodeTouchesEdge(d, selectedEdge));
+    );
+
+  // Mark hubs on enter too
+  nodeElements.classed("is-hub", (d) => (d.degree ?? 0) >= 3);
 
   applySelection(linkElements, nodeElements, currentEdges, config);
 
@@ -413,36 +552,35 @@ export function updateElements({
 }
 
 /**
- * Re-apply selection/highlight classes + edge stroke emphasis to existing
- * elements. This is the CHEAP path: it touches DOM attributes only and never
- * rebuilds the data-join or restarts the simulation — so a plain
- * tap-to-select can't make the whole graph reheat and reshuffle.
+ * Re-apply selection, linking-source, and highlight classes without restarting physics.
  */
 export function applySelection(
-  linkElements: d3.Selection<SVGPathElement, EdgeData, SVGGElement, unknown>,
+  linkElements: d3.Selection<SVGGElement, EdgeData, SVGGElement, unknown>,
   nodeElements: d3.Selection<SVGGElement, NodeData, SVGGElement, unknown>,
   currentEdges: EdgeData[],
   config: Config,
 ) {
-  linkElements
-    .classed("is-selected", (d) => d.id === config.selectedEdgeId)
-    .classed("is-connected", (d) => edgeTouchesNode(d, config.selectedNodeId))
-    .attr(
-      "stroke-width",
-      (d) =>
-        d.id === config.selectedEdgeId ||
-          edgeTouchesNode(d, config.selectedNodeId)
-          ? config.linkStrokeWidth + 2
-          : config.linkStrokeWidth,
-    )
-    .attr(
-      "stroke-opacity",
-      (d) =>
-        d.id === config.selectedEdgeId ||
-          edgeTouchesNode(d, config.selectedNodeId)
-          ? Math.min(1, config.linkOpacity + 0.35)
+  const prefix = getMarkerPrefix(linkElements);
+
+  linkElements.each(function (d) {
+    const isSel = d.id === config.selectedEdgeId;
+    const isConn = edgeTouchesNode(d, config.selectedNodeId);
+    const emphasized = isSel || isConn;
+    const eg = d3.select(this);
+    eg.classed("is-selected", isSel).classed("is-connected", isConn);
+    eg.select<SVGPathElement>(".edge-line")
+      .attr(
+        "stroke-width",
+        emphasized ? config.linkStrokeWidth + 1.5 : config.linkStrokeWidth,
+      )
+      .attr(
+        "stroke-opacity",
+        emphasized
+          ? Math.min(1, config.linkOpacity + 0.25)
           : config.linkOpacity,
-    );
+      )
+      .attr("marker-end", markerForEdge(d, prefix, emphasized));
+  });
 
   const selectedEdge = currentEdges.find((edge) =>
     edge.id === config.selectedEdgeId
@@ -450,25 +588,41 @@ export function applySelection(
 
   nodeElements
     .classed("is-selected", (d) => d.id === config.selectedNodeId)
-    .classed("is-connected", (d) => nodeTouchesEdge(d, selectedEdge));
+    .classed("is-connected", (d) => nodeTouchesEdge(d, selectedEdge))
+    .classed("is-linking-source", (d) => d.id === config.linkingSourceId);
 }
 
 /**
- * Tick callback: redraw edge curves + move node groups to their live positions.
+ * Tick callback: redraw curved hit/visual paths, center edge pills, and move nodes.
  */
 export function ticked({
   linkElements,
   nodeElements,
 }: {
-  linkElements: d3.Selection<SVGPathElement, EdgeData, SVGGElement, unknown>;
+  linkElements: d3.Selection<SVGGElement, EdgeData, SVGGElement, unknown>;
   nodeElements: d3.Selection<SVGGElement, NodeData, SVGGElement, unknown>;
 }) {
-  linkElements.attr("d", (d) => edgePath(d));
+  linkElements.each(function (d) {
+    const eg = d3.select(this);
+    const meta = edgeKindMeta(d.kind);
+    const fullPath = edgePath(d);
+    eg.select<SVGPathElement>(".edge-hit").attr("d", fullPath);
+
+    let linePath = fullPath;
+    if (meta.directional && d.target && typeof d.target !== "string") {
+      const targetR = nodeDiscRadius(d.target);
+      linePath = edgeTrimmedPath(d, targetR + 5);
+    }
+    eg.select<SVGPathElement>(".edge-line").attr("d", linePath);
+
+    const mid = edgeMidpoint(d);
+    eg.select<SVGGElement>(".edge-pill").attr(
+      "transform",
+      `translate(${mid.x.toFixed(1)},${mid.y.toFixed(1)})`,
+    );
+  });
 
   nodeElements.attr("transform", (d) => {
-    // Number.isFinite (not !== undefined): a degenerate layout can produce NaN
-    // coords, and `NaN !== undefined` is true, so the old guard let NaN through —
-    // translate(NaN,NaN) makes the node vanish from the viewport.
     if (d && Number.isFinite(d.x) && Number.isFinite(d.y)) {
       return `translate(${d.x},${d.y})`;
     }
@@ -477,9 +631,7 @@ export function ticked({
 }
 
 /**
- * Adjust zoom/transform so the given nodes fit into the container. Pass the
- * whole node set to frame everything, or a subset (e.g. a focus cluster).
- * When `immediate` is true, applies synchronously without camera transition.
+ * Adjust zoom/transform so the given nodes fit cleanly inside the container.
  */
 export function fitAllIcons(
   svg: d3.Selection<SVGSVGElement, unknown, null, undefined>,
@@ -490,17 +642,14 @@ export function fitAllIcons(
 ) {
   if (!nodes || nodes.length === 0) return;
 
-  const padding = 54;
-  const fillFactor = 0.82;
+  const padding = 44;
+  const fillFactor = 0.86;
 
-  // A node is not a point: the disc is r=20 (glow pad r=23) and the label sits
-  // at y=32 below center. Label pills have dynamic width based on text length;
-  // using nodeHalfWidth guarantees long labels are never clipped on the edges.
-  const NODE_EXTENT_UP = 26;
-  const NODE_EXTENT_DOWN = 54; // badge centre (32) + half its height + shadow + dock margin
+  const NODE_EXTENT_UP = 32;
+  const NODE_EXTENT_DOWN = 60;
 
-  const minX = d3.min(nodes, (d) => (d.x ?? 0) - nodeHalfWidth(d)) ?? -26;
-  const maxX = d3.max(nodes, (d) => (d.x ?? 0) + nodeHalfWidth(d)) ?? 26;
+  const minX = d3.min(nodes, (d) => (d.x ?? 0) - nodeHalfWidth(d)) ?? -30;
+  const maxX = d3.max(nodes, (d) => (d.x ?? 0) + nodeHalfWidth(d)) ?? 30;
   const minY = (d3.min(nodes, (d) => d.y ?? 0) ?? 0) - NODE_EXTENT_UP;
   const maxY = (d3.max(nodes, (d) => d.y ?? 0) ?? 0) + NODE_EXTENT_DOWN;
 
@@ -511,19 +660,12 @@ export function fitAllIcons(
   const containerHeight = node.offsetHeight;
   if (containerWidth < 1 || containerHeight < 1) return;
 
-  // No degenerate-box branch needed: the node extents above give even a single
-  // node a real box, and MAX_FIT_SCALE caps how far a tiny box zooms.
-
   const baseScale = Math.min(
     containerWidth / (boxWidth + 2 * padding),
     containerHeight / (boxHeight + 2 * padding),
   );
 
-  // Cap the fit zoom: a sparse graph (a few nodes close together) has a tiny
-  // bounding box, so fitting-to-fill would blow the nodes up huge. 1.25 keeps
-  // them a comfortable, readable size instead of cartoonishly large, while a
-  // dense graph still zooms out to fit (scale < 1).
-  const MAX_FIT_SCALE = 1.25;
+  const MAX_FIT_SCALE = 1.32;
   const scale = Math.min(baseScale * fillFactor, MAX_FIT_SCALE);
   const translateX = containerWidth / 2 - scale * ((minX + maxX) / 2);
   const translateY = containerHeight / 2 - scale * ((minY + maxY) / 2);
@@ -543,7 +685,28 @@ export function fitAllIcons(
   } else {
     svg
       .transition()
-      .duration(520)
+      .duration(480)
       .call(zoom.transform, nextTransform);
   }
+}
+
+/** Smoothly pan & center a single node in the viewport (used by search jump). */
+export function centerNodeInView(
+  svg: d3.Selection<SVGSVGElement, unknown, null, undefined>,
+  zoom: d3.ZoomBehavior<SVGSVGElement, unknown>,
+  node: HTMLElement,
+  target: NodeData,
+) {
+  if (!Number.isFinite(target.x) || !Number.isFinite(target.y)) return;
+  const containerWidth = node.offsetWidth;
+  const containerHeight = node.offsetHeight;
+  if (containerWidth < 1 || containerHeight < 1) return;
+
+  const current = d3.zoomTransform(svg.node()!);
+  const scale = Math.max(current.k, 1.15);
+  const tx = containerWidth / 2 - scale * (target.x as number);
+  const ty = containerHeight / 2 - scale * (target.y as number);
+  const next = d3.zoomIdentity.translate(tx, ty).scale(scale);
+
+  svg.transition().duration(420).call(zoom.transform, next);
 }

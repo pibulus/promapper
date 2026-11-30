@@ -8,6 +8,7 @@
  */
 
 import type { ConversationData } from "../types/conversation-data.ts";
+import { type EdgeKind, normalizeEdgeKind } from "../types/edge.ts";
 import { normalizeDescription } from "./append-merge.ts";
 
 // ===================================================================
@@ -434,6 +435,164 @@ export function deleteEdge(
     (e.source_topic_id === targetId && e.target_topic_id === sourceId);
   if (!data.edges.some(matches)) return data;
   return { ...data, edges: data.edges.filter((e) => !matches(e)) };
+}
+
+/**
+ * Connect two existing topics with an optional semantic edge kind.
+ * Prevents self-loops and duplicate pairs: if an edge between the two topics
+ * already exists (in either direction), updates its direction/kind in place.
+ * No-op if either node id is unknown or equal.
+ */
+export function addEdge(
+  data: ConversationData,
+  input: {
+    sourceId: string;
+    targetId: string;
+    kind?: EdgeKind | null;
+    color?: string;
+  },
+): { data: ConversationData; id: string | null } {
+  const { sourceId, targetId } = input;
+  if (!sourceId || !targetId || sourceId === targetId) {
+    return { data, id: null };
+  }
+  const nodeIds = new Set(data.nodes.map((n) => n.id));
+  if (!nodeIds.has(sourceId) || !nodeIds.has(targetId)) {
+    return { data, id: null };
+  }
+  const normalizedKind = normalizeEdgeKind(input.kind);
+  const existingIdx = data.edges.findIndex(
+    (e) =>
+      (e.source_topic_id === sourceId && e.target_topic_id === targetId) ||
+      (e.source_topic_id === targetId && e.target_topic_id === sourceId),
+  );
+  if (existingIdx >= 0) {
+    const existing = data.edges[existingIdx];
+    const updated: TopicEdge = {
+      ...existing,
+      source_topic_id: sourceId,
+      target_topic_id: targetId,
+    };
+    if (input.kind !== undefined) {
+      if (normalizedKind) updated.kind = normalizedKind;
+      else delete updated.kind;
+    }
+    const edges = data.edges.map((e, i) => (i === existingIdx ? updated : e));
+    return { data: { ...data, edges }, id: updated.id ?? null };
+  }
+  const id = `edge_${crypto.randomUUID()}`;
+  const edge: TopicEdge = {
+    id,
+    source_topic_id: sourceId,
+    target_topic_id: targetId,
+    color: input.color?.trim() || "#1e1714",
+    ...(normalizedKind ? { kind: normalizedKind } : {}),
+  };
+  return {
+    data: { ...data, edges: [...data.edges, edge] },
+    id,
+  };
+}
+
+/**
+ * Update an existing edge's relationship kind and/or reverse its direction
+ * (source_topic_id <-> target_topic_id). Matches pair order-independently.
+ */
+export function updateEdge(
+  data: ConversationData,
+  sourceId: string,
+  targetId: string,
+  patch: { kind?: EdgeKind | null; reverse?: boolean },
+): ConversationData {
+  if (!sourceId || !targetId) return data;
+  let changed = false;
+  const edges = data.edges.map((e) => {
+    const matches =
+      (e.source_topic_id === sourceId && e.target_topic_id === targetId) ||
+      (e.source_topic_id === targetId && e.target_topic_id === sourceId);
+    if (!matches) return e;
+    const next: TopicEdge = { ...e };
+    if (patch.reverse) {
+      next.source_topic_id = e.target_topic_id;
+      next.target_topic_id = e.source_topic_id;
+      changed = true;
+    }
+    if (patch.kind !== undefined) {
+      const normalized = normalizeEdgeKind(patch.kind);
+      if (normalized && next.kind !== normalized) {
+        next.kind = normalized;
+        changed = true;
+      } else if (!normalized && next.kind !== undefined) {
+        delete next.kind;
+        changed = true;
+      }
+    }
+    return next;
+  });
+  return changed ? { ...data, edges } : data;
+}
+
+/**
+ * Update a topic node's emoji glyph. No-op for empty/unchanged emoji.
+ */
+export function updateTopicEmoji(
+  data: ConversationData,
+  id: string,
+  emoji: string,
+): ConversationData {
+  const trimmed = emoji.trim().slice(0, 16);
+  if (!id || !trimmed) return data;
+  let changed = false;
+  const nodes = data.nodes.map((node) => {
+    if (node.id === id && node.emoji !== trimmed) {
+      changed = true;
+      return { ...node, emoji: trimmed };
+    }
+    return node;
+  });
+  return changed ? { ...data, nodes } : data;
+}
+
+/**
+ * Append a single pending action item (used when spinning off an action
+ * straight from a Topic Map node). Clears any matching delete tombstone.
+ */
+export function addActionItem(
+  data: ConversationData,
+  input: {
+    description: string;
+    assignee?: string | null;
+    due_date?: string | null;
+    color?: string | null;
+    now?: string;
+  },
+): { data: ConversationData; id: string | null } {
+  const description = input.description.trim();
+  if (!description) return { data, id: null };
+  const stamp = input.now ?? new Date().toISOString();
+  const id = `action_${crypto.randomUUID()}`;
+  const item: ConversationData["actionItems"][number] = {
+    id,
+    conversation_id: data.conversation.id ?? "",
+    description,
+    assignee: input.assignee?.trim() || null,
+    due_date: input.due_date?.trim() || null,
+    ...(input.color ? { color: input.color } : {}),
+    status: "pending",
+    created_at: stamp,
+    updated_at: stamp,
+  };
+  const cleared = clearTombstone(data.deletedActionDescriptions, description);
+  return {
+    data: {
+      ...data,
+      actionItems: [item, ...data.actionItems],
+      ...(cleared !== data.deletedActionDescriptions
+        ? { deletedActionDescriptions: cleared }
+        : {}),
+    },
+    id,
+  };
 }
 
 /**

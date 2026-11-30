@@ -6,6 +6,10 @@
  * them without dragging in UI deps.
  */
 
+import type { EdgeKind } from "../../core/types/edge.ts";
+
+export type LayoutMode = "organic" | "spread" | "radial";
+
 export interface NodeData {
   id: string;
   label: string;
@@ -13,6 +17,8 @@ export interface NodeData {
   color?: string;
   meta?: { emoji?: string };
   metadata?: { emoji?: string };
+  /** Computed connection count for subtle hub scaling & radial layout. */
+  degree?: number;
   x?: number;
   y?: number;
   fx?: number | null;
@@ -40,6 +46,7 @@ export interface EdgeData {
   source_topic_id?: string;
   target_topic_id?: string;
   color?: string;
+  kind?: EdgeKind;
 }
 
 export interface Config {
@@ -56,8 +63,12 @@ export interface Config {
   linkDistance: number;
   chargeStrength: number;
   collisionRadius: number;
+  layoutMode?: LayoutMode;
+  showEdgeLabels?: boolean;
+  isFullscreen?: boolean;
   selectedNodeId?: string | null;
   selectedEdgeId?: string | null;
+  linkingSourceId?: string | null;
   /**
    * Transient, internal: the current sim run was started by a hand-drag, so
    * the settle handler must NOT re-fit the camera (the user placed a node —
@@ -91,23 +102,23 @@ export const defaultConfig: Config = {
   width: 600,
   height: 400,
   // Warm near-white / warm near-black, never absolute (house law, cross-app).
-  // linkColor is the real hazard: render.ts falls back to it per edge
-  // (`d.color || config.linkColor`), so any caller that omits edge colours
-  // would draw pure-black strokes. Masked today only because
-  // ForceDirectedGraph stamps EDGE_INK on every edge.
   backgroundColor: "#fffef7",
   linkColor: "#1e1714",
-  linkStrokeWidth: 3,
-  linkOpacity: 1,
+  linkStrokeWidth: 2.5,
+  linkOpacity: 0.85,
   nodeColor: "steelblue",
-  emojiFontSize: "28px",
-  labelFontSize: "14px",
-  labelColor: "#333",
-  linkDistance: 100,
-  chargeStrength: -1500,
-  collisionRadius: 50,
+  emojiFontSize: "26px",
+  labelFontSize: "13.5px",
+  labelColor: "#1e1714",
+  linkDistance: 118,
+  chargeStrength: -960,
+  collisionRadius: 76,
+  layoutMode: "organic",
+  showEdgeLabels: false,
+  isFullscreen: false,
   selectedNodeId: null,
   selectedEdgeId: null,
+  linkingSourceId: null,
   onMouseOverNode: undefined,
   onClickNode: undefined,
   onDoubleClickNode: undefined,
@@ -119,7 +130,6 @@ export const defaultConfig: Config = {
   onBackgroundClick: undefined,
   onRightClickBackground: (event) => {
     event.preventDefault();
-    // Dispatch custom event for external handling
     document.dispatchEvent(
       new CustomEvent("show-background-context-menu", {
         detail: { clientX: event.clientX, clientY: event.clientY },

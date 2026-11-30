@@ -12,6 +12,7 @@ import {
   isViewingShared,
 } from "@signals/conversationStore.ts";
 import { hideModule } from "@signals/moduleStore.ts";
+import { pendingAskPrompt } from "@signals/topicLensStore.ts";
 import { ensureApiSession } from "@utils/apiAuth.ts";
 import { enqueueApiRequest } from "@utils/requestQueue.ts";
 import { formatMarkdownSafe } from "@utils/sanitize.ts";
@@ -27,6 +28,8 @@ export default function AskModule() {
   const asking = useSignal(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const logRef = useRef<HTMLDivElement>(null);
+  const cardRef = useRef<HTMLDivElement>(null);
+  const primed = useSignal(false);
   // The in-flight answer, rendered live as chunks arrive. null = not asking.
   const draft = useSignal<Exchange | null>(null);
   // While the answer is on its way, one of these shows with slow dots —
@@ -45,6 +48,29 @@ export default function AskModule() {
   useEffect(() => {
     logRef.current?.scrollTo({ top: logRef.current.scrollHeight });
   }, [exchanges.value.length, draft.value?.answer.length]);
+
+  // Accept "Ask about this topic" handoffs from the Topic Map / Threads lens.
+  useEffect(() => {
+    const req = pendingAskPrompt.value;
+    if (!req) return;
+    pendingAskPrompt.value = null;
+    if (inputRef.current) {
+      inputRef.current.value = req.question;
+    }
+    primed.value = true;
+    const t1 = setTimeout(() => {
+      cardRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      inputRef.current?.focus();
+      inputRef.current?.select();
+    }, 100);
+    const t2 = setTimeout(() => {
+      primed.value = false;
+    }, 1400);
+    return () => {
+      clearTimeout(t1);
+      clearTimeout(t2);
+    };
+  }, [pendingAskPrompt.value?.nonce]);
 
   async function ask() {
     const question = inputRef.current?.value.trim() ?? "";
@@ -130,7 +156,7 @@ export default function AskModule() {
   }
 
   return (
-    <div class="w-full h-full">
+    <div class="w-full h-full" ref={cardRef}>
       <div class="dashboard-card">
         <div class="dashboard-card-header">
           <div
@@ -224,7 +250,7 @@ export default function AskModule() {
             <input
               ref={inputRef}
               type="text"
-              class="ask-input"
+              class={`ask-input ${primed.value ? "is-primed" : ""}`}
               placeholder="Ask about this conversation…"
               aria-label="Ask a question about this conversation"
               maxLength={1000}

@@ -5747,107 +5747,106 @@ html.is-board-dragging [data-tip]::before {
   min-height: 360px;
 }
 
-.topic-map-stats {
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: 0.45rem;
-  font-size: var(--tiny-size);
-  /* Eased off ALL-CAPS 800-weight (KPI-badge energy) to a soft 650 — reads like
-     a friend noting the count, not a dashboard metric, matching the round/soft
-     rest of the map. */
-  font-weight: 650;
-  letter-spacing: 0.01em;
-  color: var(--color-text);
-}
-
-.topic-map-stats span,
-.topic-map-add-button {
-  min-height: 1.9rem;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: 2px solid var(--color-border);
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.72);
-  box-shadow: 1px 1px 0 rgba(30, 23, 20, 0.07);
-}
-
-.topic-map-stats span {
-  padding: 0.2rem 0.6rem;
-}
-
-.topic-map-add-button {
-  gap: 0.3rem;
-  padding: 0.2rem 0.7rem;
-  color: var(--color-text);
-  font-size: var(--small-size);
-  font-weight: 700;
-  transition:
-    transform 160ms ease,
-    box-shadow 160ms ease,
-    background 160ms ease;
-}
-
-.topic-map-add-button:hover,
-.topic-map-add-button:focus-visible {
-  background: var(--surface-white-warm);
-  outline: none;
-  transform: translate(-1px, -1px);
-  box-shadow: 3px 3px 0 rgba(30, 23, 20, 0.1);
-}
+/* ===================================================================
+   TOPIC MAP — DOCK, LENS SWITCHER, SEARCH, INSPECTOR, FULLSCREEN,
+   THREADS VIEW & BOARD MAGNETISM
+   =================================================================== */
 
 /* Bottom-right spatial control cluster — Soft Neo Toybrut Pill Dock */
 .topic-map-ctrls {
   position: absolute;
-  bottom: 0.9rem;
-  right: 0.9rem;
+  bottom: 0.85rem;
+  right: 0.85rem;
   display: flex;
   align-items: center;
-  gap: 0.35rem;
-  padding: 0.32rem 0.42rem;
+  gap: 0.25rem;
+  padding: 0.3rem 0.38rem;
   background: color-mix(
     in srgb,
-    var(--surface-white-warm, #fffef7) 95%,
+    var(--surface-white-warm, #fffef7) 96%,
     transparent
   );
   border: 2px solid var(--line-ink);
   border-radius: 9999px;
   box-shadow: 2.5px 2.5px 0 var(--line-ink);
-  z-index: 10;
+  z-index: 12;
+  max-width: calc(100% - 1.7rem);
+}
+
+.topic-map-ctrls__sep {
+  width: 1.5px;
+  height: 1.15rem;
+  background: var(--line-ink-soft);
+  margin: 0 0.1rem;
+  flex-shrink: 0;
 }
 
 .topic-map-ctrl {
-  width: 2.15rem;
-  height: 2.15rem;
+  min-width: 2.1rem;
+  height: 2.1rem;
+  padding: 0 0.4rem;
   position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 0.32rem;
   border: 1.5px solid transparent;
   border-radius: 9999px;
   background: transparent;
   box-shadow: none;
   color: var(--ink-carbon);
   font-family: var(--font-display);
-  font-size: 0.78rem;
+  font-size: 0.76rem;
   font-weight: 700;
   cursor: pointer;
+  white-space: nowrap;
   transition:
-    transform 150ms ease,
-    box-shadow 150ms ease,
-    background 150ms ease,
-    border-color 150ms ease;
+    transform 140ms ease,
+    box-shadow 140ms ease,
+    background 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease;
 }
 
-/* 44px tap target on touch devices — the 34px visual stays compact. */
+/* 44px tap target on touch devices — uses ::after so [data-tip]::before stays intact. */
 @media (pointer: coarse) {
-  .topic-map-ctrl::before {
+  .topic-map-ctrl::after {
     content: "";
     position: absolute;
     inset: 50%;
     width: 44px;
     height: 44px;
     transform: translate(-50%, -50%);
+  }
+}
+
+/* Bottom dock tooltips open UPWARD inside the canvas, never clipped below the border. */
+.topic-map-ctrls [data-tip]::before {
+  top: auto;
+  bottom: calc(100% + 10px);
+  transform: translate(-50%, 4px);
+}
+.topic-map-ctrls [data-tip]:focus-visible::before,
+.topic-map-ctrls [data-tip]:active::before {
+  transform: translate(-50%, 0);
+}
+@media (hover: hover) {
+  .topic-map-ctrls [data-tip]:hover::before {
+    transform: translate(-50%, 0);
+  }
+}
+.topic-map-ctrls [data-tip][data-tip-align="right"]::before {
+  left: auto;
+  right: 0;
+  transform: translate(0, 4px);
+}
+.topic-map-ctrls [data-tip][data-tip-align="right"]:focus-visible::before,
+.topic-map-ctrls [data-tip][data-tip-align="right"]:active::before {
+  transform: translate(0, 0);
+}
+@media (hover: hover) {
+  .topic-map-ctrls [data-tip][data-tip-align="right"]:hover::before {
+    transform: translate(0, 0);
   }
 }
 
@@ -5860,11 +5859,22 @@ html.is-board-dragging [data-tip]::before {
   transform: translateY(-1px);
 }
 
+.topic-map-ctrl.is-engaged {
+  border-color: var(--line-ink);
+  background: color-mix(in srgb, var(--color-accent) 18%, #fffef7);
+  color: var(--ink-carbon);
+  box-shadow: 1.5px 1.5px 0 var(--line-ink);
+}
+
+.topic-map-ctrl--mode {
+  padding: 0 0.58rem;
+}
+
 /* Add-topic leads the cluster as the primary spatial action — theme candy plate */
 .topic-map-ctrl--add {
   width: auto;
-  gap: 0.35rem;
-  padding: 0 0.75rem;
+  gap: 0.32rem;
+  padding: 0 0.72rem;
   font-weight: 700;
   border: 1.5px solid var(--line-ink);
   background: var(--cta-plate);
@@ -5875,53 +5885,243 @@ html.is-board-dragging [data-tip]::before {
 .topic-map-ctrl--add:hover,
 .topic-map-ctrl--add:focus-visible {
   color: var(--cta-ink, #1e1714);
-  background: color-mix(in srgb, var(--cta-plate) 85%, #fffef7);
+  background: var(--cta-plate-hover, var(--cta-plate));
   transform: translate(-1px, -1px);
   box-shadow: 2.5px 2.5px 0 var(--line-ink);
 }
 
-/* Active focus-exit chip when isolating a neighborhood */
+/* Active focus-exit chip when isolating a neighborhood — theme-true accent */
 .topic-map-ctrl--active {
   width: auto;
-  gap: 0.35rem;
-  padding: 0 0.72rem;
+  gap: 0.32rem;
+  padding: 0 0.68rem;
   font-weight: 700;
   border: 1.5px solid var(--line-ink);
-  background: color-mix(in srgb, var(--ink-spritz) 16%, #fffef7);
+  background: color-mix(in srgb, var(--color-accent) 20%, #fffef7);
   color: var(--ink-carbon);
   box-shadow: 1.5px 1.5px 0 var(--line-ink);
 }
 
 .topic-map-ctrl--active:hover,
 .topic-map-ctrl--active:focus-visible {
-  background: color-mix(in srgb, var(--ink-spritz) 24%, #fffef7);
+  background: color-mix(in srgb, var(--color-accent) 30%, #fffef7);
+}
+
+/* Linking-mode status banner floating top-center */
+.topic-map-banner {
+  position: absolute;
+  top: 0.8rem;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 16;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  max-width: calc(100% - 1.6rem);
+  padding: 0.4rem 0.6rem 0.4rem 0.85rem;
+  border: 2px solid var(--line-ink);
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--color-accent) 14%, #fffef7);
+  color: var(--ink-carbon);
+  font-family: var(--font-display);
+  font-size: 0.78rem;
+  font-weight: 600;
+  box-shadow: 2.5px 2.5px 0 var(--line-ink);
+}
+
+.topic-map-banner__cancel {
+  padding: 0.2rem 0.55rem;
+  border: 1.5px solid var(--line-ink);
+  border-radius: 999px;
+  background: #fffef7;
+  color: var(--ink-carbon);
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* Compact top-right topic jump search */
+.topic-map-search-wrap {
+  position: absolute;
+  top: 0.8rem;
+  right: 0.85rem;
+  z-index: 15;
+}
+
+.topic-map-search-trigger {
+  width: 2.2rem;
+  height: 2.2rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid var(--line-ink);
+  border-radius: 999px;
+  background: color-mix(
+    in srgb,
+    var(--surface-white-warm, #fffef7) 96%,
+    transparent
+  );
+  color: var(--ink-carbon);
+  font-size: 0.8rem;
+  box-shadow: 2px 2px 0 var(--line-ink);
+  cursor: pointer;
+  transition: transform 140ms ease, box-shadow 140ms ease;
+}
+
+.topic-map-search-trigger:hover {
+  transform: translate(-1px, -1px);
+  box-shadow: 3px 3px 0 var(--line-ink);
+}
+
+.topic-map-search-box {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  width: min(14.5rem, 62vw);
+  height: 2.25rem;
+  padding: 0 0.45rem 0 0.7rem;
+  border: 2px solid var(--line-ink);
+  border-radius: 999px;
+  background: #fffef7;
+  box-shadow: 2.5px 2.5px 0 var(--line-ink);
+  color: var(--color-text-secondary);
+  font-size: 0.78rem;
+}
+
+.topic-map-search-box input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  color: var(--color-text);
+  font-size: 0.8rem;
+  font-weight: 600;
+  outline: none;
+}
+
+.topic-map-search-close {
+  width: 1.55rem;
+  height: 1.55rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+
+.topic-map-search-close:hover {
+  color: var(--ink-carbon);
+  background: var(--surface-card, #fbf1e4);
+}
+
+.topic-map-search-results {
+  position: absolute;
+  top: calc(100% + 0.4rem);
+  right: 0;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding: 0.35rem;
+  border: 2px solid var(--line-ink);
+  border-radius: 12px;
+  background: #fffef7;
+  box-shadow: 3px 3px 0 var(--line-ink);
+}
+
+.topic-map-search-item {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  width: 100%;
+  padding: 0.4rem 0.55rem;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--color-text);
+  font-size: 0.8rem;
+  font-weight: 650;
+  text-align: left;
+  cursor: pointer;
+}
+
+.topic-map-search-item:hover {
+  background: color-mix(in srgb, var(--color-accent) 14%, transparent);
+}
+
+.topic-map-search-empty {
+  padding: 0.45rem 0.6rem;
+  color: var(--color-text-secondary);
+  font-size: 0.76rem;
 }
 
 /* Viz switcher — floats on the map's top-left, above the canvas. */
 .topic-viz-switcher {
   position: absolute;
-  top: 0.85rem;
+  top: 0.8rem;
   left: 0.85rem;
   z-index: var(--z-dropdown);
 }
 
-/* The dropdown trigger (only rendered with 2+ registered vizzes — a single
-   viz shows nothing; the card header already says "Map"). */
+.topic-viz-segmented {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.18rem;
+  padding: 0.22rem;
+  border: 2px solid var(--line-ink);
+  border-radius: 9999px;
+  background: color-mix(
+    in srgb,
+    var(--surface-white-warm, #fffef7) 96%,
+    transparent
+  );
+  box-shadow: 2px 2px 0 var(--line-ink);
+}
+
+.topic-viz-seg-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.34rem;
+  height: 1.85rem;
+  padding: 0 0.68rem;
+  border: 1.5px solid transparent;
+  border-radius: 9999px;
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-family: var(--font-display);
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.topic-viz-seg-btn:hover {
+  color: var(--ink-carbon);
+}
+
+.topic-viz-seg-btn.is-active {
+  border-color: var(--line-ink);
+  background: var(--cta-plate);
+  color: var(--cta-ink, #1e1714);
+  box-shadow: 1px 1px 0 var(--line-ink);
+}
+
 .topic-viz-trigger {
   display: inline-flex;
   align-items: center;
   gap: 0.45rem;
   padding: 0.3rem 0.7rem;
-  border: 2px solid var(--color-border);
+  border: 2px solid var(--line-ink);
   border-radius: var(--border-radius-sm);
   background: var(--surface-white-warm, #fffef7);
-  box-shadow: 2px 2px 0 rgba(30, 23, 20, 0.08);
+  box-shadow: 2px 2px 0 var(--line-ink);
   color: var(--color-text);
   font-size: var(--small-size);
   font-weight: 700;
-}
-
-.topic-viz-trigger {
   cursor: pointer;
   transition: border-color 160ms ease, color 160ms ease;
 }
@@ -5942,10 +6142,10 @@ html.is-board-dragging [data-tip]::before {
   flex-direction: column;
   gap: 0.1rem;
   padding: 0.35rem;
-  border: 2px solid var(--color-border);
+  border: 2px solid var(--line-ink);
   border-radius: var(--border-radius-sm);
   background: var(--surface-white-warm, #fffef7);
-  box-shadow: 4px 4px 0 rgba(30, 23, 20, 0.1);
+  box-shadow: 4px 4px 0 var(--line-ink);
 }
 
 .topic-viz-menu-item {
@@ -5973,66 +6173,172 @@ html.is-board-dragging [data-tip]::before {
   font-weight: 700;
 }
 
+/* ── RECESSED DRAFTING MAT GROUND ─────────────────────────────────
+   Visibly distinct from the warm-white prose cards (--surface-card) so the
+   spatial map reads as an inlaid Tokyo-stationery drafting desk, and bright
+   #fffef7 topic stamps physically float off the mat. Theme-whispered so it
+   harmonizes with Daybreak, Grape, Mint, Bubblegum, Gold & Shuffle. */
 .topic-map-canvas,
-.board-skeleton__map {
-  /* Engineering dot-grid on paper stock. The D3 svg above it is transparent
-     (ForceDirectedGraph passes backgroundColor: "transparent") — an opaque
-     svg is what hid this grid and left the map on "an empty white desert". */
-  background-color: var(--surface-paper);
-  background-image: radial-gradient(
-    color-mix(in srgb, var(--ink-carbon) 16%, transparent) 1.5px,
-    transparent 2px
+.board-skeleton__map,
+.topic-threads-shell {
+  background-color: color-mix(in srgb, var(--color-accent) 5%, #f4efe4);
+  background-image:
+    radial-gradient(
+    color-mix(
+      in srgb,
+      color-mix(in srgb, var(--color-accent) 22%, var(--ink-carbon)) 22%,
+      transparent
+    ) 1.35px,
+    transparent 1.75px
   );
-  background-size: 22px 22px;
+  background-size: 24px 24px;
+  box-shadow:
+    inset 0 2px 10px rgba(30, 23, 20, 0.065),
+    inset 0 -1px 0 rgba(30, 23, 20, 0.04);
 }
 
 .topic-map-canvas svg {
-  /* pan-y matches the inline style D3 sets in utils/emojimap/render.ts —
-     empty-canvas touches scroll the page; pinch/horizontal stay with D3. */
   touch-action: pan-y;
 }
 
-/* Selected/hovered edge glow — theme accent, not a hardcoded rose (wrong on
-   SKY/LIME/GOLD). The .node-halo rules that used to live here targeted an
-   element the renderer no longer creates and duplicated the newer NODE MAP
-   transition block below — deleted. */
-.topic-map-canvas .links path.is-hovered,
-.topic-map-canvas .links path.is-selected,
-.topic-map-canvas .links path.is-connected {
+.topic-map-fullscreen__canvas svg {
+  /* Fullscreen modal has no scrollable page behind it — full 2D touch pan! */
+  touch-action: none !important;
+}
+
+/* Arrowhead markers & typed curved edges */
+.map-arrow-head {
+  fill: #1e1714;
+  transition: fill 160ms ease;
+}
+
+.map-arrow-head.is-active {
+  fill: var(--color-accent);
+}
+
+.map-arrow-head.is-tension {
+  fill: #b84234;
+}
+
+.topic-map-canvas .edge-group.edge--tension .edge-line {
+  stroke: #b84234;
+}
+
+.topic-map-canvas .edge-group.is-hovered .edge-line,
+.topic-map-canvas .edge-group.is-selected .edge-line,
+.topic-map-canvas .edge-group.is-connected .edge-line {
+  stroke: var(--color-accent);
   filter: drop-shadow(
     0
     0
     5px
-    color-mix(in srgb, var(--ink-spritz) 42%, transparent)
+    color-mix(in srgb, var(--color-accent) 44%, transparent)
   );
 }
 
-/* Selection highlights the badge instead of bolding the label — bold text
-   would outgrow a pill that was measured at regular weight. */
+/* Edge verb micro-pills — quiet at rest, instant clarity on hover/selection/toggle */
+.topic-map-canvas .edge-pill {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 160ms ease;
+}
+
+.topic-map-canvas svg.show-edge-labels .edge-group.edge--has-label .edge-pill,
+.topic-map-canvas .edge-group.edge--has-label.is-hovered .edge-pill,
+.topic-map-canvas .edge-group.edge--has-label.is-selected .edge-pill,
+.topic-map-canvas .edge-group.edge--has-label.is-connected .edge-pill {
+  opacity: 1;
+}
+
+.topic-map-canvas .edge-group.is-dimmed {
+  opacity: 0.07;
+  pointer-events: none;
+  transition: opacity 0.35s ease;
+}
+
+.topic-map-canvas .edge-pill-bg {
+  fill: #fffef7;
+  stroke: rgba(30, 23, 20, 0.72);
+  stroke-width: 1.25;
+}
+
+.topic-map-canvas .edge-group.edge--tension .edge-pill-bg {
+  fill: #fff6f4;
+  stroke: rgba(184, 66, 52, 0.7);
+}
+
+.topic-map-canvas .edge-group.is-selected .edge-pill-bg,
+.topic-map-canvas .edge-group.is-hovered .edge-pill-bg {
+  fill: var(--cta-plate);
+  stroke: var(--ink-carbon);
+}
+
+.topic-map-canvas .edge-pill-text {
+  font-family: var(--font-display);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  fill: var(--ink-carbon);
+  user-select: none;
+}
+
+.topic-map-canvas .edge-group.is-selected .edge-pill-text,
+.topic-map-canvas .edge-group.is-hovered .edge-pill-text {
+  fill: var(--cta-ink, #1e1714);
+}
+
+/* Selected node label badge respects theme plate + contrast-solved ink */
 .topic-map-canvas .node-group.is-selected .node-label-pill {
   fill: var(--cta-plate);
 }
 
+.topic-map-canvas .node-group.is-selected .label {
+  fill: var(--cta-ink, #1e1714);
+}
+
+/* ── INSPECTOR DRAWER (NODE & EDGE) ──────────────────────────────── */
+.topic-map-inspector-mobile {
+  display: none;
+}
+
 .topic-node-detail {
   position: absolute;
-  left: 0.9rem;
-  bottom: 0.9rem;
-  z-index: 12;
-  width: min(21rem, calc(100% - 1.8rem));
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 0.75rem;
+  left: 0.85rem;
+  bottom: 0.85rem;
+  z-index: 14;
+  width: min(22rem, calc(100% - 1.7rem));
+  max-height: calc(100% - 5.2rem);
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
   padding: 0.85rem 0.9rem;
   border: 2px solid var(--line-ink);
   border-radius: 14px;
   background: var(--surface-white-warm, #fffef7);
   box-shadow: 3px 3px 0 var(--line-ink);
+  overflow: hidden;
+}
+
+.topic-node-detail__head {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.7rem;
+  flex-shrink: 0;
+}
+
+.topic-node-detail__body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  overflow-y: auto;
+  min-height: 0;
+  padding-right: 0.15rem;
 }
 
 .topic-node-detail__close {
   position: absolute;
-  top: 0.45rem;
-  right: 0.45rem;
+  top: 0.5rem;
+  right: 0.5rem;
   width: 1.85rem;
   height: 1.85rem;
   display: inline-flex;
@@ -6055,23 +6361,35 @@ html.is-board-dragging [data-tip]::before {
 }
 
 .topic-node-detail__emoji {
-  width: 3rem;
-  height: 3rem;
+  width: 2.85rem;
+  height: 2.85rem;
+  flex-shrink: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   border: 2px solid var(--line-ink);
   border-radius: 12px;
   background: var(--surface-card, #fbf1e4);
-  font-size: 1.55rem;
+  font-size: 1.45rem;
   box-shadow: 2px 2px 0 var(--line-ink);
+  transition: transform 120ms ease, background 120ms ease;
+}
+
+.topic-node-detail__emoji.is-editable {
+  cursor: pointer;
+}
+
+.topic-node-detail__emoji.is-editable:hover,
+.topic-node-detail__emoji.is-open {
+  background: color-mix(in srgb, var(--color-accent) 16%, #fffef7);
+  transform: translate(-1px, -1px);
 }
 
 .topic-node-detail h4 {
-  margin: 0 1.8rem 0.15rem 0;
+  margin: 0 0 0.15rem;
   color: var(--color-text);
   font-family: var(--font-display);
-  font-size: 0.98rem;
+  font-size: 0.96rem;
   font-weight: 800;
   letter-spacing: -0.015em;
   line-height: 1.2;
@@ -6087,11 +6405,25 @@ html.is-board-dragging [data-tip]::before {
   background: color-mix(in srgb, var(--cta-plate) 24%, transparent);
 }
 
+.topic-node-detail__sub {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: 0.76rem;
+  line-height: 1.35;
+}
+
+.topic-node-detail__aliases {
+  margin: 0.2rem 0 0;
+  color: var(--color-text-secondary);
+  font-size: var(--tiny-size);
+  opacity: 0.85;
+}
+
 .topic-node-rename-row {
   display: flex;
   align-items: center;
   gap: 0.35rem;
-  margin: 0 1.8rem 0.25rem 0;
+  margin-bottom: 0.25rem;
 }
 
 .topic-node-rename-input {
@@ -6104,7 +6436,7 @@ html.is-board-dragging [data-tip]::before {
   background: var(--surface-card, #fbf1e4);
   color: var(--color-text);
   font-family: var(--font-display);
-  font-size: 0.88rem;
+  font-size: 0.86rem;
   font-weight: 700;
 }
 
@@ -6121,8 +6453,8 @@ html.is-board-dragging [data-tip]::before {
 }
 
 .topic-node-rename-btn {
-  width: 1.9rem;
-  height: 1.9rem;
+  width: 1.85rem;
+  height: 1.85rem;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -6130,7 +6462,7 @@ html.is-board-dragging [data-tip]::before {
   border-radius: 7px;
   background: var(--surface-white-warm, #fffef7);
   color: var(--ink-carbon);
-  font-size: 0.75rem;
+  font-size: 0.74rem;
   cursor: pointer;
 }
 
@@ -6144,43 +6476,32 @@ html.is-board-dragging [data-tip]::before {
   cursor: not-allowed;
 }
 
-.topic-node-detail p {
-  margin: 0;
-  color: var(--color-text-secondary);
-  font-size: 0.78rem;
-  line-height: 1.35;
-}
-
-/* Merge memory, visible: the names this topic absorbed. Quiet second line. */
-.topic-node-detail__aliases {
-  margin-top: 0.2rem;
-  font-size: var(--tiny-size);
-  opacity: 0.85;
-}
-
-/* Action row in the node detail panel — Focus / Rename / Remove */
+/* Action row — Focus / Link / Rename / Merge / Remove on one crisp row */
 .topic-node-detail__actions {
-  grid-column: 1 / -1;
   display: flex;
-  gap: 0.4rem;
+  flex-wrap: nowrap;
+  gap: 0.28rem;
+  flex-shrink: 0;
 }
 
 .topic-node-action {
-  flex: 1;
-  min-height: 2.1rem;
+  flex: 1 1 auto;
+  min-height: 2rem;
+  padding: 0 0.4rem;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.35rem;
+  gap: 0.24rem;
   border: 1.5px solid var(--line-ink);
   border-radius: 9px;
   background: var(--surface-card, #fbf1e4);
   color: var(--color-text);
   font-family: var(--font-display);
-  font-size: 0.76rem;
+  font-size: 0.71rem;
   font-weight: 700;
   box-shadow: 1.5px 1.5px 0 var(--line-ink);
   cursor: pointer;
+  white-space: nowrap;
   transition: transform 120ms ease, box-shadow 120ms ease, background 120ms
     ease;
 }
@@ -6196,8 +6517,9 @@ html.is-board-dragging [data-tip]::before {
   color: var(--cta-ink, #1e1714);
 }
 
-/* Remove recedes (desaturated/dim) rather than alarming red */
 .topic-node-action--recede {
+  flex: 0 0 auto;
+  min-width: 2rem;
   color: var(--color-text-secondary);
   background: var(--surface-white-warm, #fffef7);
   border-color: var(--line-ink-soft);
@@ -6211,118 +6533,330 @@ html.is-board-dragging [data-tip]::before {
   box-shadow: 1.5px 1.5px 0 var(--line-ink);
 }
 
-.topic-node-detail__links {
-  grid-column: 1 / -1;
+/* Sub-drawers inside inspector (emoji picker, link picker, merge picker) */
+.topic-node-subdrawer {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding: 0.55rem;
+  border: 1.5px dashed var(--line-ink-soft);
+  border-radius: 10px;
+  background: var(--surface-card, #fbf1e4);
+  flex-shrink: 0;
+}
+
+.topic-emoji-grid {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 0.25rem;
+}
+
+.topic-emoji-choice {
+  height: 2rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid transparent;
+  border-radius: 8px;
+  background: #fffef7;
+  font-size: 1.05rem;
+  cursor: pointer;
+  transition: transform 100ms ease, border-color 100ms ease;
+}
+
+.topic-emoji-choice:hover,
+.topic-emoji-choice.is-current {
+  border-color: var(--line-ink);
+  background: color-mix(in srgb, var(--cta-plate) 28%, #fffef7);
+  transform: scale(1.06);
+}
+
+.topic-emoji-custom-row {
+  display: flex;
   gap: 0.35rem;
 }
 
-.topic-node-detail__links button {
-  min-height: 1.85rem;
+.topic-emoji-custom-row input {
+  flex: 1;
+  min-width: 0;
+  height: 2rem;
+  padding: 0 0.5rem;
+  border: 1.5px solid var(--line-ink-soft);
+  border-radius: 8px;
+  background: #fffef7;
+  font-size: 0.85rem;
+}
+
+.topic-node-picker-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  max-height: 7rem;
+  overflow-y: auto;
+}
+
+.topic-node-picker-chip {
   display: inline-flex;
   align-items: center;
   gap: 0.3rem;
+  padding: 0.24rem 0.55rem;
+  border: 1.5px solid var(--line-ink-soft);
+  border-radius: 999px;
+  background: #fffef7;
+  color: var(--ink-carbon);
+  font-size: 0.74rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.topic-node-picker-chip:hover {
+  border-color: var(--line-ink);
+  background: color-mix(in srgb, var(--color-accent) 14%, #fffef7);
+}
+
+/* Evidence & connection sections inside inspector */
+.topic-node-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.32rem;
+  padding-top: 0.45rem;
+  border-top: 1px solid var(--border-subtle, #e2dcd2);
+}
+
+.topic-node-section-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.topic-node-section-label {
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--color-text-secondary);
+}
+
+.topic-node-voices,
+.topic-thread-card__voices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.topic-voice-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+  padding: 0.16rem 0.5rem;
   border: 1.5px solid var(--line-ink-soft);
   border-radius: 999px;
   background: var(--surface-card, #fbf1e4);
-  color: var(--ink-carbon);
-  padding: 0.2rem 0.6rem;
-  font-family: var(--font-display);
+  color: var(--color-text);
+  font-size: 0.72rem;
+  font-weight: 650;
+}
+
+.topic-voice-pill__dot {
+  width: 0.48rem;
+  height: 0.48rem;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.topic-node-mentions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.topic-node-mention-btn {
+  display: block;
+  width: 100%;
+  padding: 0.42rem 0.55rem;
+  border: 1.5px solid var(--border-subtle, #e2dcd2);
+  border-left: 3px solid var(--color-accent);
+  border-radius: 8px;
+  background: var(--surface-card, #fbf1e4);
+  color: var(--color-text);
   font-size: 0.74rem;
-  font-weight: 600;
+  line-height: 1.38;
+  text-align: left;
   cursor: pointer;
   transition: border-color 120ms ease, background 120ms ease;
 }
 
-.topic-node-detail__links button:hover {
+.topic-node-mention-btn:hover {
   border-color: var(--line-ink);
-  background: var(--surface-white-warm, #fffef7);
+  border-left-color: var(--color-accent);
+  background: #fffef7;
 }
 
-.topic-node-modal-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: var(--z-modal);
+.topic-node-bridge-btns {
+  display: inline-flex;
+  gap: 0.3rem;
+}
+
+.topic-bridge-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  padding: 0.2rem 0.52rem;
+  border: 1.5px solid var(--line-ink);
+  border-radius: 999px;
+  background: #fffef7;
+  color: var(--ink-carbon);
+  font-size: 0.71rem;
+  font-weight: 700;
+  box-shadow: 1px 1px 0 var(--line-ink);
+  cursor: pointer;
+  transition: transform 110ms ease, background 110ms ease;
+}
+
+.topic-bridge-btn:hover {
+  background: var(--cta-plate);
+  color: var(--cta-ink, #1e1714);
+  transform: translate(-1px, -1px);
+}
+
+.topic-node-actions-list {
+  margin: 0.15rem 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.24rem;
+}
+
+.topic-node-actions-list li {
   display: flex;
   align-items: center;
-  justify-content: center;
-  padding: 1rem;
-  background: var(--scrim);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  gap: 0.4rem;
+  font-size: 0.74rem;
+  color: var(--color-text);
 }
 
-.topic-node-modal {
-  width: min(24rem, 100%);
-  display: grid;
-  gap: 0.9rem;
-  border: 2px solid var(--color-border);
-  border-radius: 18px;
-  background: var(--color-secondary);
-  padding: 1rem;
-  box-shadow: var(--shadow-lifted);
+.topic-node-actions-list li.is-done {
+  text-decoration: line-through;
+  color: var(--color-text-secondary);
+  opacity: 0.75;
 }
 
-.topic-node-modal__header,
-.topic-node-modal__actions {
+.topic-node-action-dot {
+  width: 0.42rem;
+  height: 0.42rem;
+  border-radius: 999px;
+  background: var(--color-accent);
+  flex-shrink: 0;
+}
+
+.topic-node-detail__links {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.topic-node-link-row {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.topic-node-link-peer {
+  flex: 1;
+  min-width: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.75rem;
+  gap: 0.4rem;
+  padding: 0.28rem 0.55rem;
+  border: 1.5px solid var(--line-ink-soft);
+  border-radius: 9px;
+  background: var(--surface-card, #fbf1e4);
+  color: var(--ink-carbon);
+  font-size: 0.73rem;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
 }
 
-.topic-node-modal h4 {
-  margin: 0;
-  font-size: var(--heading-size);
-  font-weight: 900;
+.topic-node-link-peer:hover {
+  border-color: var(--line-ink);
+  background: #fffef7;
 }
 
-.topic-node-modal label {
+.topic-node-link-verb {
+  color: var(--color-text-secondary);
+  font-size: 0.7rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.topic-node-link-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.topic-node-link-edit {
+  width: 1.75rem;
+  height: 1.75rem;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid var(--line-ink-soft);
+  border-radius: 8px;
+  background: #fffef7;
+  color: var(--color-text-secondary);
+  font-size: 0.68rem;
+  cursor: pointer;
+}
+
+.topic-node-link-edit:hover {
+  border-color: var(--line-ink);
+  color: var(--ink-carbon);
+}
+
+/* Edge inspector interactive kind pill grid */
+.topic-edge-kind-grid {
   display: grid;
-  gap: 0.35rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.3rem;
+}
+
+.topic-edge-kind-pill {
+  padding: 0.3rem 0.5rem;
+  border: 1.5px solid var(--line-ink-soft);
+  border-radius: 8px;
+  background: var(--surface-card, #fbf1e4);
   color: var(--color-text);
-  font-size: var(--small-size);
-  font-weight: 800;
+  font-size: 0.72rem;
+  font-weight: 650;
+  text-align: center;
+  cursor: pointer;
+  transition: background 120ms ease, border-color 120ms ease;
 }
 
-.topic-node-modal input {
-  min-height: 2.75rem;
-  border: 2px solid var(--color-border);
-  border-radius: 10px;
-  background: var(--surface-white-warm);
-  padding: 0.55rem 0.7rem;
-  font-size: var(--text-size);
+.topic-edge-kind-pill:hover {
+  border-color: var(--line-ink);
+  background: #fffef7;
 }
 
-.topic-node-modal button {
-  min-height: 2.5rem;
-  border-radius: 10px;
-  font-weight: 800;
+.topic-edge-kind-pill.is-active {
+  border-color: var(--line-ink);
+  background: var(--cta-plate);
+  color: var(--cta-ink, #1e1714);
+  box-shadow: 1.5px 1.5px 0 var(--line-ink);
 }
 
-.topic-node-modal__header button {
-  width: 2.5rem;
-  border: 2px solid rgba(0, 0, 0, 0.08);
-  background: rgba(255, 255, 255, 0.72);
+.topic-edge-endpoints {
+  flex-direction: row;
+  flex-wrap: wrap;
 }
 
-.topic-node-modal__actions button {
-  flex: 1;
-  border: 2px solid var(--color-border);
-  background: var(--surface-white-warm);
-}
-
-.topic-node-modal__actions button:last-child {
-  background: var(--accent-fill);
-  color: var(--surface-white-warm);
-}
-
-.topic-node-modal__actions button:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-
+/* ── FULLSCREEN MODAL ────────────────────────────────────────────── */
 .topic-map-fullscreen {
   position: fixed;
   inset: 0;
@@ -6330,10 +6864,10 @@ html.is-board-dragging [data-tip]::before {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: clamp(0.75rem, 2vw, 1.5rem);
-  background: rgba(30, 23, 20, 0.82);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  padding: clamp(0.6rem, 2vw, 1.4rem);
+  background: rgba(30, 23, 20, 0.8);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
 }
 
 .topic-map-fullscreen__panel {
@@ -6342,11 +6876,11 @@ html.is-board-dragging [data-tip]::before {
   height: 100%;
   display: flex;
   flex-direction: column;
-  gap: 0.8rem;
+  gap: 0.75rem;
   border: 2px solid var(--line-ink);
   border-radius: 16px;
   background: var(--surface-card, #fbf1e4);
-  padding: clamp(0.8rem, 2vw, 1.1rem);
+  padding: clamp(0.75rem, 1.8vw, 1.05rem);
   box-shadow: 5px 5px 0 var(--line-ink);
 }
 
@@ -6354,7 +6888,8 @@ html.is-board-dragging [data-tip]::before {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 1rem;
+  gap: 0.85rem;
+  flex-shrink: 0;
 }
 
 .topic-map-fullscreen__header h3 {
@@ -6369,34 +6904,422 @@ html.is-board-dragging [data-tip]::before {
 .topic-map-fullscreen__header p {
   margin: 0.15rem 0 0;
   color: var(--color-text-secondary);
-  font-size: 0.8rem;
+  font-size: 0.78rem;
 }
 
-.topic-map-fullscreen__canvas {
+.topic-map-fullscreen__hint-touch {
+  display: none;
+}
+
+@media (pointer: coarse), (max-width: 767px) {
+  .topic-map-fullscreen__hint-desktop {
+    display: none;
+  }
+  .topic-map-fullscreen__hint-touch {
+    display: block;
+  }
+}
+
+.topic-map-fullscreen__actions {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-shrink: 0;
+}
+
+.topic-fs-btn {
+  min-width: 2.35rem;
+  height: 2.35rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  padding: 0 0.55rem;
+  border: 2px solid var(--line-ink);
+  border-radius: 10px;
+  background: var(--surface-white-warm, #fffef7);
+  color: var(--ink-carbon);
+  font-family: var(--font-display);
+  font-size: 0.8rem;
+  font-weight: 700;
+  box-shadow: 2px 2px 0 var(--line-ink);
+  cursor: pointer;
+  transition: transform 130ms ease, box-shadow 130ms ease, background 130ms
+    ease;
+}
+
+.topic-fs-btn--pill {
+  padding: 0 0.85rem;
+  border-radius: 999px;
+}
+
+.topic-fs-btn:hover {
+  background: var(--cta-plate);
+  color: var(--cta-ink, #1e1714);
+  transform: translate(-1px, -1px);
+  box-shadow: 3px 3px 0 var(--line-ink);
+}
+
+/* Inner stage keeps dock, search, banner & inspector strictly INSIDE the canvas border */
+.topic-map-fullscreen__stage {
+  position: relative;
   flex: 1;
-  min-height: 0 !important;
-  height: auto !important;
+  min-height: 0;
+  display: flex;
   border: 2px solid var(--line-ink);
   border-radius: 12px;
   overflow: hidden;
 }
 
-.topic-map-fullscreen__controls {
-  position: absolute;
-  right: 1.1rem;
-  bottom: 1.1rem;
+.topic-map-fullscreen__canvas {
+  flex: 1;
+  width: 100%;
+  height: 100%;
+  min-height: 0 !important;
+}
+
+/* ── THREADS / OUTLINE LENS ──────────────────────────────────────── */
+.topic-threads-shell {
+  min-height: 440px;
+  max-height: 620px;
+  overflow-y: auto;
+  padding: 3.45rem 0.9rem 1rem;
   display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.topic-threads-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.55rem;
+  flex-wrap: wrap;
+}
+
+.topic-threads-search {
+  flex: 1 1 13rem;
+  display: flex;
+  align-items: center;
   gap: 0.45rem;
+  height: 2.2rem;
+  padding: 0 0.7rem;
+  border: 2px solid var(--line-ink);
+  border-radius: 999px;
+  background: #fffef7;
+  box-shadow: 2px 2px 0 var(--line-ink);
+  color: var(--color-text-secondary);
+  font-size: 0.8rem;
+}
+
+.topic-threads-search input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  color: var(--color-text);
+  font-size: 0.82rem;
+  font-weight: 600;
+  outline: none;
+}
+
+.topic-threads-search-clear {
+  border: none;
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+
+.topic-threads-sort {
+  display: inline-flex;
+  padding: 0.18rem;
+  border: 2px solid var(--line-ink);
+  border-radius: 999px;
+  background: #fffef7;
+  box-shadow: 2px 2px 0 var(--line-ink);
+}
+
+.topic-threads-sort button {
+  height: 1.7rem;
+  padding: 0 0.65rem;
+  border: 1.5px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.topic-threads-sort button.is-active {
+  border-color: var(--line-ink);
+  background: var(--cta-plate);
+  color: var(--cta-ink, #1e1714);
+}
+
+.topic-threads-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(16.5rem, 1fr));
+  gap: 0.75rem;
+}
+
+.topic-threads-empty {
+  padding: 2rem 1rem;
+  text-align: center;
+  color: var(--color-text-secondary);
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.topic-thread-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  padding: 0.8rem 0.85rem;
+  border: 2px solid var(--line-ink);
+  border-radius: 14px;
+  background: #fffef7;
+  box-shadow: 2.5px 2.5px 0 var(--line-ink);
+  cursor: pointer;
+  transition: transform 140ms ease, box-shadow 140ms ease, border-color 140ms
+    ease;
+}
+
+.topic-thread-card:hover {
+  transform: translate(-1px, -1px);
+  box-shadow: 3.5px 3.5px 0 var(--line-ink);
+}
+
+.topic-thread-card.is-active {
+  border-color: var(--color-accent);
+  box-shadow: 3px 3px 0 var(--color-accent);
+}
+
+.topic-thread-card__head {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.topic-thread-card__emoji {
+  width: 2.4rem;
+  height: 2.4rem;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid var(--line-ink);
+  border-radius: 10px;
+  background: var(--surface-card, #fbf1e4);
+  font-size: 1.25rem;
+}
+
+.topic-thread-card__head h4 {
+  margin: 0;
+  color: var(--color-text);
+  font-family: var(--font-display);
+  font-size: 0.92rem;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.topic-thread-card__meta {
+  display: block;
+  margin-top: 0.1rem;
+  color: var(--color-text-secondary);
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.topic-thread-card__quote {
+  display: block;
+  width: 100%;
+  padding: 0.42rem 0.55rem;
+  border: 1.5px solid var(--border-subtle, #e2dcd2);
+  border-left: 3px solid var(--color-accent);
+  border-radius: 8px;
+  background: var(--surface-card, #fbf1e4);
+  color: var(--color-text);
+  font-size: 0.74rem;
+  line-height: 1.38;
+  text-align: left;
+  cursor: pointer;
+}
+
+.topic-thread-card__quote:hover {
+  border-color: var(--line-ink);
+  border-left-color: var(--color-accent);
+}
+
+.topic-thread-card__edges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.28rem;
+}
+
+.topic-thread-edge-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  max-width: 100%;
+  padding: 0.18rem 0.48rem;
+  border: 1.5px solid var(--line-ink-soft);
+  border-radius: 999px;
+  background: var(--surface-card, #fbf1e4);
+  color: var(--ink-carbon);
+  font-size: 0.7rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.topic-thread-edge-chip__verb {
+  color: var(--color-text-secondary);
+  font-weight: 700;
+}
+
+.topic-thread-card__foot {
+  margin-top: auto;
+  padding-top: 0.45rem;
+  border-top: 1px solid var(--border-subtle, #e2dcd2);
+  display: flex;
+  gap: 0.35rem;
+}
+
+.topic-thread-foot-btn {
+  flex: 1;
+  min-height: 1.85rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.28rem;
+  border: 1.5px solid var(--line-ink-soft);
+  border-radius: 8px;
+  background: var(--surface-card, #fbf1e4);
+  color: var(--color-text);
+  font-size: 0.71rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.topic-thread-foot-btn:hover {
+  border-color: var(--line-ink);
+  background: var(--cta-plate);
+  color: var(--cta-ink, #1e1714);
+}
+
+/* ── BOARD MAGNETISM (TRANSCRIPT, ACTIONS, ASK) ──────────────────── */
+.board-topic-lens-bar {
+  position: sticky;
+  top: 0;
   z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.85rem;
+  padding: 0.38rem 0.65rem;
+  border: 1.5px solid var(--line-ink);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--color-accent) 14%, #fffef7);
+  color: var(--ink-carbon);
+  font-size: 0.76rem;
+  box-shadow: 2px 2px 0 var(--line-ink);
 }
 
-.topic-map-fullscreen .topic-node-detail {
-  z-index: 5;
+.board-topic-lens-clear {
+  width: 1.5rem;
+  height: 1.5rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid var(--line-ink-soft);
+  border-radius: 6px;
+  background: #fffef7;
+  color: var(--ink-carbon);
+  font-size: 0.7rem;
+  cursor: pointer;
 }
 
-@media (max-width: 640px) {
-  .topic-node-detail {
-    bottom: 4.9rem;
+.transcript-utterance {
+  transition: background 220ms ease, box-shadow 220ms ease;
+  border-radius: 0 10px 10px 0;
+}
+
+.transcript-utterance.is-topic-match {
+  background: color-mix(in srgb, var(--color-accent) 10%, transparent);
+  padding-top: 0.4rem;
+  padding-bottom: 0.4rem;
+  padding-right: 0.55rem;
+}
+
+.transcript-utterance.is-topic-jump {
+  animation: topic-jump-flash 1.3s ease;
+}
+
+@keyframes topic-jump-flash {
+  0% {
+    background: color-mix(in srgb, var(--color-accent) 28%, transparent);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-accent) 45%,
+      transparent);
+  }
+  100% {
+    background: color-mix(in srgb, var(--color-accent) 10%, transparent);
+    box-shadow: none;
+  }
+}
+
+.action-item-card.is-topic-match {
+  border-color: var(--color-accent) !important;
+  background: color-mix(
+    in srgb,
+    var(--color-accent) 8%,
+    var(--surface-item, #fffef7)
+  ) !important;
+  box-shadow: 2.5px 2.5px 0 color-mix(in srgb, var(--color-accent) 65%,
+    var(--line-ink)) !important;
+}
+
+.ask-input.is-primed {
+  border-color: var(--color-accent) !important;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent) 28%, transparent)
+    !important;
+}
+
+/* ── RESPONSIVE BREAKPOINTS ──────────────────────────────────────── */
+@media (max-width: 767px) {
+  .topic-map-inspector-desktop {
+    display: none;
+  }
+
+  .topic-map-inspector-mobile {
+    display: block;
+    border-top: 2px solid var(--line-ink);
+    background: var(--surface-white-warm, #fffef7);
+  }
+
+  .topic-map-inspector-mobile .topic-node-detail {
+    position: relative;
+    left: auto;
+    bottom: auto;
+    width: 100%;
+    max-height: none;
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+    padding: 0.85rem 0.9rem;
+  }
+
+  .topic-map-fullscreen .topic-node-detail {
+    left: 0.65rem;
+    right: 0.65rem;
+    bottom: 4.1rem;
+    width: auto;
+    max-height: 44%;
+  }
+
+  .topic-map-ctrls {
+    bottom: 0.65rem;
+    right: 0.65rem;
   }
 
   .topic-map-fullscreen__header {
@@ -6404,12 +7327,12 @@ html.is-board-dragging [data-tip]::before {
   }
 
   .topic-map-fullscreen__header p {
-    max-width: 15rem;
+    max-width: 16rem;
   }
 
-  .topic-map-fullscreen__controls {
-    right: 0.8rem;
-    bottom: 0.8rem;
+  .topic-fs-btn {
+    min-width: 2.5rem;
+    height: 2.5rem;
   }
 }
 
@@ -7258,38 +8181,34 @@ a:focus-visible {
    the feel.
    =================================================================== */
 
-/* A faint theme-accent glow furthest back — just a quiet wash of color around
-   the emoji chip, NOT a loud halo. Low opacity + soft blur. No breathing: the
-   pulse read as the whole map drifting/restless, so it's gone — a settled map
-   stays still. Hover/select brighten it as a clear, deliberate response. */
+/* Theme-accent aura — clean 0 opacity at rest (no muddy halo smudge),
+   blooming deliberately on hover, selection, linking, and merge target. */
 .node-pad {
-  fill: var(--ink-spritz);
-  opacity: 0.14;
+  fill: var(--color-accent);
+  opacity: 0;
   filter: blur(5px);
   transition: opacity 0.22s ease, r 0.22s ease;
 }
 
-/* The clean cream chip the emoji sits on. Solid (so edges don't show through the
-   glyph), with a hair of the theme accent in its soft ring. This is the tidy
-   "ground" that replaces the old fuzzy-blob look. */
+/* Crisp warm-paper stamp disc that floats cleanly off the recessed drafting mat. */
 .node-disc {
   fill: var(--surface-white-warm, #fffef7);
   stroke: var(--ink-carbon);
   stroke-width: 2;
-  transition: stroke 0.22s ease;
+  transition: stroke 0.2s ease, stroke-width 0.2s ease;
 }
 
-/* The emoji glyph — the hero. Drop-shadow lifts it off the canvas. */
+.node-group.is-hub .node-disc {
+  stroke-width: 2.4;
+}
+
+/* The emoji glyph — the hero. Drop-shadow lifts it off the disc. */
 .node-group .emoji {
-  filter: drop-shadow(0 2px 3px rgba(30, 23, 20, 0.25));
-  /* Native color emoji — never tint via fill. */
+  filter: drop-shadow(0 2px 3px rgba(30, 23, 20, 0.22));
   pointer-events: none;
   user-select: none;
 }
 
-/* Labels ride on paper badges — physical tokens on the drafting board.
-   Sentence-case Inter (not screaming ALL-CAPS mono) keeps multi-word topics
-   immediately scannable at a glance. */
 .node-group .label {
   font-family: var(--font-display);
   font-size: 12.5px;
@@ -7305,7 +8224,7 @@ a:focus-visible {
   fill: var(--surface-white-warm, #fffef7);
   stroke: var(--ink-carbon);
   stroke-width: 1.8;
-  transition: fill 0.22s ease;
+  transition: fill 0.2s ease, stroke 0.2s ease;
 }
 
 .node-label-shadow,
@@ -7313,137 +8232,113 @@ a:focus-visible {
   fill: var(--ink-carbon);
 }
 
-/* Inner wrapper carries the spring. transform-box/origin so scale pivots on the
-   node center, not the SVG origin. The springy bezier gives a little overshoot
-   so growth feels bouncy, not linear. */
 .node-inner {
   transform-box: fill-box;
   transform-origin: center;
   transition: transform 0.42s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
-/* The node-group fades as a whole (opacity) while .node-inner scales. */
 .node-group {
+  cursor: grab;
   transition: opacity 0.26s ease;
 }
 
-/* Bloom-in start state: tiny + transparent. D3 adds .is-entering on enter and
-   drops it next frame, so CSS springs the node up to full size. */
-.node-group.is-entering {
-  opacity: 0;
-}
-
-.node-group.is-entering .node-inner {
-  transform: scale(0.2);
-}
-
-/* Leave state: shrink + fade, then D3 removes the element. */
+.node-group.is-entering,
 .node-group.is-leaving {
   opacity: 0;
 }
 
+.node-group.is-entering .node-inner,
 .node-group.is-leaving .node-inner {
   transform: scale(0.2);
 }
 
-/* Sticky bounce on hover — the node leans toward you and the glow swells. */
-.node-group {
-  cursor: grab;
-}
-
 .node-group:hover .node-inner {
-  transform: scale(1.14);
+  transform: scale(1.12);
 }
 
 .node-group:hover .node-pad {
-  opacity: 0.32;
+  opacity: 0.26;
 }
 
-/* On hover the chip's ring picks up more of the theme accent + the emoji lifts
-   with a deeper shadow — a clear, deliberate "leaning toward you" beat. */
 .node-group:hover .node-disc {
-  stroke: color-mix(in srgb, var(--ink-spritz) 55%, transparent);
+  stroke: var(--color-accent);
 }
 
 .node-group:hover .emoji {
-  filter: drop-shadow(0 4px 6px rgba(30, 23, 20, 0.32));
+  filter: drop-shadow(0 4px 6px rgba(30, 23, 20, 0.3));
 }
 
 .node-group:active {
   cursor: grabbing;
 }
 
-/* Selected node: a confident accent ring + a touch larger. */
+/* Selected node: confident theme-true accent ring + gentle lift */
 .node-group.is-selected .node-pad {
-  opacity: 0.42;
+  opacity: 0.36;
 }
 
 .node-group.is-selected .node-disc {
-  stroke: var(--ink-spritz);
-  stroke-width: 2.5;
+  stroke: var(--color-accent);
+  stroke-width: 2.75;
 }
 
 .node-group.is-selected .node-inner {
-  transform: scale(1.12);
+  transform: scale(1.1);
 }
 
 .node-group.is-selected .emoji {
-  filter: drop-shadow(0 4px 7px rgba(30, 23, 20, 0.34));
+  filter: drop-shadow(0 4px 7px rgba(30, 23, 20, 0.32));
 }
 
-/* A node connected to the selection picks up a soft accent ring too. */
+/* Connected neighbor & linking-source visual feedback */
 .node-group.is-connected .node-disc {
-  stroke: color-mix(in srgb, var(--ink-spritz) 45%, transparent);
+  stroke: color-mix(in srgb, var(--color-accent) 68%, var(--ink-carbon));
 }
 
-/* ── FOCUS MODE ─────────────────────────────────────────────────────
-   Double-click a node to isolate it + its neighbors. Everything outside the
-   focus set fades back and stops catching clicks, so the cluster you care about
-   reads clearly even on a busy 20-node map. */
+.node-group.is-linking-source .node-pad {
+  opacity: 0.48;
+  animation: merge-pulse 0.9s ease-in-out infinite;
+}
+
+.node-group.is-linking-source .node-disc {
+  stroke: var(--color-accent);
+  stroke-width: 3;
+  stroke-dasharray: 4 3;
+}
+
+/* ── FOCUS MODE ───────────────────────────────────────────────────── */
 .node-group.is-dimmed {
   opacity: 0.12;
   pointer-events: none;
-  transition: opacity 0.4s ease;
+  transition: opacity 0.35s ease;
 }
 
-.links path.is-dimmed {
-  stroke-opacity: 0.06;
-  pointer-events: none;
-  transition: stroke-opacity 0.4s ease;
-}
-
-/* ── MERGE PREVIEW ──────────────────────────────────────────────────
-   While dragging a node within merge range of another, BOTH light up so the
-   user sees the merge coming and can pull away to cancel. Release = merge. */
-
-/* The drop target swells with a confident accent ring + a gentle pulse —
-   "drop here to fold them together." */
+/* ── MERGE PREVIEW ────────────────────────────────────────────────── */
 .node-group.is-merge-target .node-pad {
-  opacity: 0.55;
+  opacity: 0.5;
   animation: merge-pulse 0.9s ease-in-out infinite;
 }
 
 .node-group.is-merge-target .node-disc {
-  stroke: var(--ink-spritz);
-  stroke-width: 2.5;
+  stroke: var(--color-accent);
+  stroke-width: 2.75;
 }
 
 .node-group.is-merge-target .node-inner {
-  transform: scale(1.16);
+  transform: scale(1.15);
 }
 
 @keyframes merge-pulse {
   0%,
   100% {
-    opacity: 0.45;
+    opacity: 0.38;
   }
   50% {
-    opacity: 0.7;
+    opacity: 0.65;
   }
 }
 
-/* The dragged node leans in + goes a touch translucent, with a dashed ring —
-   it's "about to join" the target. */
 .node-group.is-merging {
   opacity: 0.85;
 }
@@ -7453,21 +8348,20 @@ a:focus-visible {
 }
 
 .node-group.is-merging .node-disc {
-  stroke: var(--ink-spritz);
+  stroke: var(--color-accent);
   stroke-dasharray: 3 3;
 }
 
-/* Edges: gently-curved <path> elements (gooey, not rigid). Soft by default,
-   confident when their endpoint is selected. Width + opacity are driven inline
-   by D3; this adds the smooth feel + round caps so the curves read as elastic. */
-.links path {
-  transition: stroke-opacity 0.22s ease, stroke-width 0.22s ease;
+/* Edges: gently curved elastic connectors */
+.links .edge-line {
+  transition: stroke-opacity 0.2s ease, stroke-width 0.2s ease, stroke 0.2s
+    ease;
   stroke-linecap: round;
 }
 
-.links path.is-connected,
-.links path.is-selected {
-  stroke-opacity: 0.95;
+.links .edge-group.is-connected .edge-line,
+.links .edge-group.is-selected .edge-line {
+  stroke-opacity: 0.98;
 }
 
 /* ===================================================================
@@ -9729,8 +10623,9 @@ label {
 .action-edit-chip--btn:active,
 .action-done-toggle:active,
 .mapper-clip-btn:active,
-.topic-map-add-button:active,
 .topic-map-ctrl:active,
+.topic-fs-btn:active,
+.topic-viz-seg-btn:active,
 .topic-viz-trigger:active,
 .topic-viz-menu-item:active,
 .voice-drawer-close:active,

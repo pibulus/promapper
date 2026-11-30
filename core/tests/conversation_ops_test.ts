@@ -1,5 +1,7 @@
 import { assertEquals } from "./_assert.ts";
 import {
+  addActionItem,
+  addEdge,
   addTopic,
   clearCompletedActionItems,
   completeAllActionItems,
@@ -12,6 +14,8 @@ import {
   renameTopic,
   toggleActionItemStatus,
   updateActionItems,
+  updateEdge,
+  updateTopicEmoji,
 } from "../orchestration/conversation-ops.ts";
 import type { ConversationData } from "../types/conversation-data.ts";
 
@@ -411,4 +415,72 @@ Deno.test("mergeTopics: chained merges carry aliases forward, deduped case-insen
   const survivor = step2.nodes.find((n) => n.id === "timeline");
   // "Timeline" (its own label) filtered; "risk"/"Risk" collapsed to one.
   assertEquals(survivor?.aliases, ["Budget", "risk"]);
+});
+
+Deno.test("addEdge creates a typed edge and guards against self-loops & dupes", () => {
+  const data = graphData();
+  // Self-loop is a no-op
+  const selfLoop = addEdge(data, { sourceId: "budget", targetId: "budget" });
+  assertEquals(selfLoop.id, null);
+  assertEquals(selfLoop.data, data);
+
+  // New connection between budget and risk
+  const added = addEdge(data, {
+    sourceId: "budget",
+    targetId: "risk",
+    kind: "risks",
+  });
+  assertEquals(added.data.edges.length, 3);
+  const edge = added.data.edges.find((e) => e.id === added.id);
+  assertEquals(edge?.source_topic_id, "budget");
+  assertEquals(edge?.target_topic_id, "risk");
+  assertEquals(edge?.kind, "risks");
+
+  // Connecting an already-linked pair updates direction & kind without duping
+  const updated = addEdge(added.data, {
+    sourceId: "risk",
+    targetId: "budget",
+    kind: "depends_on",
+  });
+  assertEquals(updated.data.edges.length, 3);
+  const rewritten = updated.data.edges.find((e) => e.id === added.id);
+  assertEquals(rewritten?.source_topic_id, "risk");
+  assertEquals(rewritten?.target_topic_id, "budget");
+  assertEquals(rewritten?.kind, "depends_on");
+});
+
+Deno.test("updateEdge updates kind and reverses direction", () => {
+  const data = graphData();
+  const next = updateEdge(data, "budget", "timeline", {
+    kind: "leads_to",
+    reverse: true,
+  });
+  assertEquals(next.edges[0].source_topic_id, "timeline");
+  assertEquals(next.edges[0].target_topic_id, "budget");
+  assertEquals(next.edges[0].kind, "leads_to");
+});
+
+Deno.test("updateTopicEmoji updates emoji immutably and ignores empty values", () => {
+  const data = graphData();
+  const next = updateTopicEmoji(data, "budget", "🪙");
+  assertEquals(next.nodes[0].emoji, "🪙");
+  assertEquals(data.nodes[0].emoji, "💰");
+  assertEquals(updateTopicEmoji(data, "budget", "   "), data);
+});
+
+Deno.test("addActionItem prepends pending item and clears delete tombstone", () => {
+  const data = {
+    ...baseData(),
+    deletedActionDescriptions: ["follow up on budget"],
+  };
+  const { data: next, id } = addActionItem(data, {
+    description: "Follow up on Budget",
+    assignee: "Alice",
+    now: "2026-07-01T00:00:00.000Z",
+  });
+  assertEquals(Boolean(id), true);
+  assertEquals(next.actionItems.length, 2);
+  assertEquals(next.actionItems[0].description, "Follow up on Budget");
+  assertEquals(next.actionItems[0].assignee, "Alice");
+  assertEquals(next.deletedActionDescriptions, []);
 });

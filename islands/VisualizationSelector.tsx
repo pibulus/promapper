@@ -1,29 +1,29 @@
 /**
- * Visualization Selector — switcher for the topic-map visualizations.
+ * Visualization Selector — switcher for the topic-map lenses.
  *
- * Renders whatever is registered in vizRegistry.ts. One viz → a single label
- * pill. Two or more → a compact dropdown menu (current viz + chevron), so the
- * switcher scales cleanly to many visualizations without becoming a button row.
+ * Renders whatever is registered in vizRegistry.ts:
+ *  - 2–3 entries → crisp segmented tactile pill (`Map | Threads`) in one click.
+ *  - 4+ entries  → compact dropdown menu using pointerdown.
  */
 
 import { useSignal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
 import { defaultVizId, vizRegistry } from "@utils/vizRegistry.ts";
+import { activeMapViz } from "@signals/topicLensStore.ts";
 
 export default function VisualizationSelector() {
-  const activeViz = useSignal<string>(defaultVizId);
   const menuOpen = useSignal(false);
   const wrapRef = useRef<HTMLDivElement>(null);
 
-  const active = vizRegistry.find((v) => v.id === activeViz.value) ??
+  const active = vizRegistry.find((v) => v.id === activeMapViz.value) ??
+    vizRegistry.find((v) => v.id === defaultVizId) ??
     vizRegistry[0];
   const ActiveComponent = active.component;
-  const hasChoices = vizRegistry.length > 1;
+  const count = vizRegistry.length;
 
-  // Close the menu on outside click / Escape.
   useEffect(() => {
     if (!menuOpen.value) return;
-    function onDown(e: MouseEvent) {
+    function onDown(e: PointerEvent) {
       if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
         menuOpen.value = false;
       }
@@ -31,69 +31,82 @@ export default function VisualizationSelector() {
     function onKey(e: KeyboardEvent) {
       if (e.key === "Escape") menuOpen.value = false;
     }
-    document.addEventListener("mousedown", onDown);
+    document.addEventListener("pointerdown", onDown);
     document.addEventListener("keydown", onKey);
     return () => {
-      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("pointerdown", onDown);
       document.removeEventListener("keydown", onKey);
     };
   }, [menuOpen.value]);
 
   return (
     <div class="relative h-full">
-      {
-        /* Viz switcher — floats on the map's top-left. A single registered viz
-          renders as a plain label pill; multiple show a dropdown. */
-      }
-      <div class="topic-viz-switcher" ref={wrapRef}>
-        {hasChoices
-          ? (
-            <>
+      {count >= 2 && count <= 3 && (
+        <div
+          class="topic-viz-switcher topic-viz-segmented"
+          role="tablist"
+          aria-label="Topic map view"
+        >
+          {vizRegistry.map((viz) => {
+            const isActive = viz.id === active.id;
+            return (
               <button
+                key={viz.id}
                 type="button"
-                class="topic-viz-trigger"
-                onClick={() => (menuOpen.value = !menuOpen.value)}
-                aria-haspopup="menu"
-                aria-expanded={menuOpen.value}
-                data-tip="Switch visualization"
+                role="tab"
+                aria-selected={isActive}
+                class={`topic-viz-seg-btn ${isActive ? "is-active" : ""}`}
+                onClick={() => (activeMapViz.value = viz.id)}
               >
-                <i class={`fa ${active.icon}`} aria-hidden="true"></i>
-                <span>{active.label}</span>
-                <i class="fa fa-chevron-down text-xs" aria-hidden="true"></i>
+                <i class={`fa ${viz.icon}`} aria-hidden="true"></i>
+                <span>{viz.label}</span>
               </button>
-              {menuOpen.value && (
-                <div class="topic-viz-menu" role="menu">
-                  {vizRegistry.map((viz) => (
-                    <button
-                      key={viz.id}
-                      type="button"
-                      role="menuitemradio"
-                      aria-checked={viz.id === activeViz.value}
-                      class={`topic-viz-menu-item ${
-                        viz.id === activeViz.value ? "active" : ""
-                      }`}
-                      onClick={() => {
-                        activeViz.value = viz.id;
-                        menuOpen.value = false;
-                      }}
-                    >
-                      <i class={`fa ${viz.icon}`} aria-hidden="true"></i>
-                      <span>{viz.label}</span>
-                      {viz.id === activeViz.value && (
-                        <i class="fa fa-check ml-auto" aria-hidden="true"></i>
-                      )}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </>
-          )
-          : (
-            // One registered viz — the card header already names it "Map";
-            // a lone pill repeating that was double labeling. Nothing here.
-            null
+            );
+          })}
+        </div>
+      )}
+
+      {count > 3 && (
+        <div class="topic-viz-switcher" ref={wrapRef}>
+          <button
+            type="button"
+            class="topic-viz-trigger"
+            onClick={() => (menuOpen.value = !menuOpen.value)}
+            aria-haspopup="menu"
+            aria-expanded={menuOpen.value}
+            data-tip="Switch view"
+          >
+            <i class={`fa ${active.icon}`} aria-hidden="true"></i>
+            <span>{active.label}</span>
+            <i class="fa fa-chevron-down text-xs" aria-hidden="true"></i>
+          </button>
+          {menuOpen.value && (
+            <div class="topic-viz-menu" role="menu">
+              {vizRegistry.map((viz) => (
+                <button
+                  key={viz.id}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={viz.id === active.id}
+                  class={`topic-viz-menu-item ${
+                    viz.id === active.id ? "active" : ""
+                  }`}
+                  onClick={() => {
+                    activeMapViz.value = viz.id;
+                    menuOpen.value = false;
+                  }}
+                >
+                  <i class={`fa ${viz.icon}`} aria-hidden="true"></i>
+                  <span>{viz.label}</span>
+                  {viz.id === active.id && (
+                    <i class="fa fa-check ml-auto" aria-hidden="true"></i>
+                  )}
+                </button>
+              ))}
+            </div>
           )}
-      </div>
+        </div>
+      )}
 
       <ActiveComponent />
     </div>
