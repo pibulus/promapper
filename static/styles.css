@@ -61,6 +61,7 @@
   --paper-cream: #fffdf5; /* Constant warm drafting paper across all themes */
   --paper-drafting: #faf7ef; /* Warm stationery sheet variant */
   --paper-recessed: #f5f1e6; /* Recessed Tier 2 internal surface */
+  --paper-track: #efeae0; /* Meter / ribbon track inset */
   --surface-board: var(--paper-cream); /* warm near-white, never #fff (house law) */
   /* Layer 1 is a warm mat and the modules are cream paper with a shaded
      header: TalkType's page cream (#fff6e6) carried one layer deeper, so the
@@ -5528,8 +5529,7 @@ html.is-board-dragging [data-tip]::before {
   display: flex;
   flex-direction: column;
   gap: 0.62rem;
-  flex: 1 1 auto;
-  min-height: 0;
+  flex: 1 0 auto;
 }
 
 /* Top 3-column mini-stat tile grid */
@@ -5643,7 +5643,7 @@ html.is-board-dragging [data-tip]::before {
   width: 100%;
   margin-bottom: 0.42rem;
   border-radius: 999px;
-  background: #efeae0;
+  background: var(--paper-track);
   border: 1px solid rgba(28, 25, 23, 0.2);
   box-shadow: none;
   overflow: hidden;
@@ -5661,10 +5661,14 @@ html.is-board-dragging [data-tip]::before {
   transition: filter 120ms ease, opacity 120ms ease;
 }
 
-.card-back-ribbon__seg:hover,
+.card-back-ribbon__seg:hover {
+  filter: brightness(0.92);
+}
+
 .card-back-ribbon__seg:focus-visible {
   outline: none;
   filter: brightness(0.92);
+  box-shadow: inset 0 0 0 2px var(--line-ink);
 }
 
 /* Interactive speaker rows & breakdown meters */
@@ -5678,8 +5682,8 @@ html.is-board-dragging [data-tip]::before {
   display: flex;
   flex-direction: column;
   gap: 0.2rem;
-  width: calc(100% + 0.7rem);
-  margin: 0 -0.35rem;
+  width: 100%;
+  margin: 0;
   padding: 0.22rem 0.35rem;
   border: 1.5px solid transparent;
   border-radius: 9px;
@@ -5690,9 +5694,13 @@ html.is-board-dragging [data-tip]::before {
   transition: background 130ms ease, border-color 130ms ease;
 }
 
-.card-back-speaker-row:hover,
+.card-back-speaker-row:hover {
+  background: var(--paper-recessed);
+}
+
 .card-back-speaker-row:focus-visible {
-  outline: none;
+  outline: 2px solid var(--line-ink);
+  outline-offset: 1px;
   background: var(--paper-recessed);
 }
 
@@ -5821,7 +5829,7 @@ html.is-board-dragging [data-tip]::before {
 .card-back-bar {
   height: 10px;
   border-radius: 999px;
-  background: #efeae0;
+  background: var(--paper-track);
   border: 1px solid rgba(28, 25, 23, 0.16);
   box-shadow: none;
   overflow: hidden;
@@ -5888,12 +5896,17 @@ html.is-board-dragging [data-tip]::before {
 
 /* Section divider above an actions block. */
 .card-back-actions {
+  position: sticky;
+  bottom: 0;
   margin-top: auto;
+  margin-bottom: -0.72rem;
   display: flex;
   flex-direction: column;
   gap: 0.45rem;
-  padding-top: 0.75rem;
+  padding: 0.65rem 0 0.72rem;
+  background: var(--paper-cream);
   border-top: 1.5px dashed color-mix(in srgb, var(--line-ink) 22%, transparent);
+  z-index: 2;
 }
 
 .card-back-actions__row {

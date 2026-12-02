@@ -215,7 +215,7 @@ export default function TranscriptBack(
                               </button>
                             </>
                           )
-                          : <span>Tap voice to filter</span>}
+                          : <span>Pick a voice to filter</span>}
                       </div>
                     </>
                   )

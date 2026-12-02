@@ -207,30 +207,19 @@ export default function ActionItemsBack(
           )
           : (
             <div class="card-back-sections">
-              {/* Top KPI strip + Progress bar */}
-              <div>
-                <div
-                  class="card-back-kpi-grid"
-                  style={{ marginBottom: "0.45rem" }}
-                >
-                  <div class="card-back-kpi">
-                    <span class="card-back-kpi__value">{done}</span>
-                    <span class="card-back-kpi__label">Done</span>
-                  </div>
-                  <div class="card-back-kpi">
-                    <span class="card-back-kpi__value">{pending}</span>
-                    <span class="card-back-kpi__label">Open</span>
-                  </div>
-                  <div class="card-back-kpi">
-                    <span class="card-back-kpi__value">{pct}%</span>
-                    <span class="card-back-kpi__label">Complete</span>
-                  </div>
+              {/* Top KPI strip */}
+              <div class="card-back-kpi-grid">
+                <div class="card-back-kpi">
+                  <span class="card-back-kpi__value">{done}</span>
+                  <span class="card-back-kpi__label">Done</span>
                 </div>
-                <div class="card-back-bar">
-                  <div
-                    class="card-back-bar-fill"
-                    style={{ "--fill": `${pct}%` }}
-                  />
+                <div class="card-back-kpi">
+                  <span class="card-back-kpi__value">{pending}</span>
+                  <span class="card-back-kpi__label">Open</span>
+                </div>
+                <div class="card-back-kpi">
+                  <span class="card-back-kpi__value">{pct}%</span>
+                  <span class="card-back-kpi__label">Complete</span>
                 </div>
               </div>
 

@@ -70,15 +70,19 @@ a flippable card on its back, and `showQr` no longer prints a QR on a front.
 
 ## The arm contract
 
-The passport names you; each app brings a **storage arm**. To claim the passport,
-an arm must:
+The passport names you; each app brings a **storage arm**. One promise is
+non-negotiable, the rest are published capabilities:
 
-1. key its vault on the **`SS-` code** (the phrase is one-way — an arm keyed on the
-   phrase cannot be recovered by the credential we email);
-2. encrypt at rest, with the key derivation declared;
-3. honour the fleet's single recovery rule: **email the passphrase at issue**
-   (the only moment it is known) and treat the code as the public handle.
+1. **Recovery is the four words.** The passphrase is the root credential and the code
+   is one-way, so the email sent at issue must carry **the words** (the code may ride
+   along as the public handle). An arm may then key its vault on whatever it can derive
+   from them — TalkType and ZipList key on the code, the arcade keys on the phrase —
+   and all three are recoverable by the same email.
+2. **Declare encryption.** Encrypting at rest is decided per arm by the sensitivity of
+   what it stores, and the answer is published. Documents and audio: encrypt. Game
+   saves: a documented judgement call, not an oversight.
+3. **Declare reconciliation.** Merge granularity is per app (field-level for lists,
+   snapshot for notes, newest-wins for blobs). Publish it; do not promise parity.
 
-Merge granularity and extras (audio, embeddings) stay per-app and must be published
-as capabilities rather than promised as parity. See
+Merge extras (audio, embeddings) are capabilities, not obligations. See
 `docs/AUDIT-2026-12-03-arcade-vs-fleet.md` for the current state of each arm.
