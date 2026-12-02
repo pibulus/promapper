@@ -283,6 +283,12 @@ export function deriveStrong(hue: number, chroma: number): string {
 
 const wrap = (h: number) => ((h % 360) + 360) % 360;
 
+/** Circular hue distance in degrees (0..180). */
+function hueDist(a: number, b: number): number {
+  const d = Math.abs(wrap(a) - wrap(b));
+  return Math.min(d, 360 - d);
+}
+
 // ===================================================================
 // NEON OFFICE — the generator (July 26, 2026)
 // ===================================================================
@@ -344,7 +350,7 @@ export function harmonyHues(
   const j = (a: number, b: number) => a + rand() * (b - a);
   switch (harmony) {
     case "analogous":
-      return [base, base + 30, base + 60];
+      return [base, base + 30, base + 70];
     case "complementary":
       // The band is H[2] and the accent is H[1] = base+180, so a band drawn
       // from j(150,210) landed within 30 DEGREES OF THE ACCENT every single
@@ -456,10 +462,10 @@ export function neonAt(L: number, hue: number, ride = 0.94): string {
   return oklchToHex(L, c, wrap(hue));
 }
 
-/** Warm near-white — the only light ink allowed (never #ffffff). */
-export const WARM_WHITE = "#fffef7";
-/** Warm near-black — the only dark ink allowed (never #000000). */
-export const SOFT_BLACK = "#1e1714";
+/** Warm near-white — the only light paper/ink allowed (never #ffffff). */
+export const WARM_WHITE = "#fffdf5";
+/** Warm charcoal ink — the only dark ink allowed (never #000000). */
+export const SOFT_BLACK = "#1f1c18";
 
 /**
  * THE BAND IS THE OFFSET.
@@ -663,17 +669,32 @@ export function generateThemeParts(
   // 137.5°, only analogous sits close and that's weighted rare).
   const bandHue = wrap(H[2 % H.length]);
 
-  // GROUND VIBES: five proven airy pastel families — peach, sakura blush,
-  // mint dew, aqua pool, lavender cloud — all very light and low chroma so
-  // the room feels lush and fresh without ever competing or turning muddy.
+  // ROLE 1 (DESK BACKDROP): six confident warm/pastel desk mat families —
+  // peach, butter apricot, sakura blush, mint dew, aqua sky, lavender cloud.
+  // Locked away from Role 2 (Header Wash) and Role 3 (Enamel Accent) so all
+  // three roles stay playful and mismatched without collapsing or washing out.
   const GROUND_VIBES: Array<{ hue: [number, number]; c: [number, number] }> = [
-    { hue: [40, 60], c: [0.055, 0.085] }, // peach sunrise
-    { hue: [345, 365], c: [0.042, 0.064] }, // sakura blush
-    { hue: [158, 175], c: [0.042, 0.062] }, // mint dew
-    { hue: [185, 205], c: [0.042, 0.063] }, // aqua pool
-    { hue: [280, 300], c: [0.038, 0.058] }, // lavender cloud
+    { hue: [40, 60], c: [0.060, 0.086] }, // peach sunrise
+    { hue: [78, 95], c: [0.052, 0.076] }, // butter apricot
+    { hue: [345, 365], c: [0.050, 0.072] }, // sakura blush
+    { hue: [155, 175], c: [0.050, 0.072] }, // mint dew
+    { hue: [190, 212], c: [0.050, 0.072] }, // aqua sky
+    { hue: [280, 300], c: [0.048, 0.068] }, // lavender cloud
   ];
-  const gv = GROUND_VIBES[Math.floor(rand() * GROUND_VIBES.length)];
+  const strictGrounds = GROUND_VIBES.filter((v) => {
+    const mid = wrap((v.hue[0] + v.hue[1]) / 2);
+    return hueDist(mid, accentHue) >= 40 && hueDist(mid, bandHue) >= 40;
+  });
+  const relaxedGrounds = GROUND_VIBES.filter((v) => {
+    const mid = wrap((v.hue[0] + v.hue[1]) / 2);
+    return hueDist(mid, accentHue) >= 30 && hueDist(mid, bandHue) >= 25;
+  });
+  const pool = strictGrounds.length > 0
+    ? strictGrounds
+    : relaxedGrounds.length > 0
+    ? relaxedGrounds
+    : GROUND_VIBES;
+  const gv = pool[Math.floor(rand() * pool.length)];
   const gHue = wrap(gv.hue[0] + rand() * (gv.hue[1] - gv.hue[0]));
   const gC = gv.c[0] + rand() * (gv.c[1] - gv.c[0]);
 
@@ -683,7 +704,7 @@ export function generateThemeParts(
     chroma,
     bandHue,
     bgHue: gHue,
-    groundL: 0.90 + rand() * 0.015,
+    groundL: 0.892 + rand() * 0.014,
     groundC: gC,
     secondaryHue: bandHue,
     tertiaryHue: wrap(H[3 % H.length]),
@@ -764,7 +785,11 @@ export function composeTheme(input: ComposeInput): ShuffleParts {
   ];
   const gradientBg = `${radials.join(", ")}, linear-gradient(168deg, ` +
     `${bgBase[0]} 0%, ${bgBase[1]} 40%, ${bgBase[2]} 80%)`;
-  const baseSolid = oklchToHex(gL, gC * 0.85, wrap(bgHue));
+  const baseSolid = oklchToHex(
+    Math.max(0.875, gL - 0.012),
+    Math.min(0.088, gC * 1.05),
+    wrap(bgHue),
+  );
 
   const theme: Theme = {
     name: "SHUFFLE",

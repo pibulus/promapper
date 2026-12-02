@@ -33,7 +33,7 @@ export default function ChonkyQrModal({
       open={open}
       onClose={onClose}
       titleId="chonky-qr-title"
-      panelClass="max-w-md bg-[#fffef7] border-[3px] border-[#1e1714] rounded-3xl shadow-[6px_6px_0_#1e1714]"
+      panelClass="max-w-md bg-[#fffdf5] border-[3px] border-[#1f1c18] rounded-3xl shadow-[6px_6px_0_#1f1c18]"
       initialFocusRef={initialFocusRef}
     >
       <div class="relative flex flex-col items-center">
@@ -41,7 +41,7 @@ export default function ChonkyQrModal({
         <button
           type="button"
           onClick={onClose}
-          class="absolute -top-1 -right-1 w-8 h-8 rounded-full border-2 border-[#1e1714] bg-[#ffd166] flex items-center justify-center text-xs font-black shadow-[2px_2px_0_#1e1714] hover:bg-[#ffb3d1] active:translate-y-0.5 active:shadow-none transition-transform"
+          class="absolute -top-1 -right-1 w-8 h-8 rounded-full border-2 border-[#1f1c18] bg-[#ffd166] flex items-center justify-center text-xs font-black shadow-[2px_2px_0_#1f1c18] hover:bg-[#ffb3d1] active:translate-y-0.5 active:shadow-none transition-transform"
           aria-label="Close QR Modal"
         >
           <i class="fa fa-times" aria-hidden="true"></i>
@@ -50,7 +50,7 @@ export default function ChonkyQrModal({
         {/* Room Code Badge if present */}
         {roomCode && (
           <div class="mb-2 text-center">
-            <span class="text-[11px] font-mono font-black uppercase tracking-widest px-2.5 py-1 bg-[#fbf1e4] border-2 border-[#1e1714] rounded-xl shadow-[1px_1px_0_#1e1714]">
+            <span class="text-[11px] font-mono font-black uppercase tracking-widest px-2.5 py-1 bg-[#f5f1e6] border-2 border-[#1f1c18] rounded-xl shadow-[1px_1px_0_#1f1c18]">
               ROOM: {roomCode}
             </span>
           </div>
@@ -68,13 +68,13 @@ export default function ChonkyQrModal({
         </div>
 
         {/* QRBuddy Cartridge Deep Link */}
-        <div class="mt-4 pt-3 border-t-2 border-dashed border-[#1e1714]/20 w-full flex items-center justify-between text-xs">
-          <span class="text-[#1e1714]/60 font-medium">Powered by QRBuddy</span>
+        <div class="mt-4 pt-3 border-t-2 border-dashed border-[#1f1c18]/20 w-full flex items-center justify-between text-xs">
+          <span class="text-[#1f1c18]/60 font-medium">Powered by QRBuddy</span>
           <a
             href={qrbuddyUrl}
             target="_blank"
             rel="noopener noreferrer"
-            class="inline-flex items-center gap-1 font-bold text-[#1e1714] hover:text-[#d9480f] underline decoration-2 underline-offset-2"
+            class="inline-flex items-center gap-1 font-bold text-[#1f1c18] hover:text-[#d9480f] underline decoration-2 underline-offset-2"
           >
             <span>Customize / Print</span>
             <i

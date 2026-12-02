@@ -31,6 +31,7 @@ import {
   oklchToHex,
   SOFT_BLACK,
   SURFACE_CREAM,
+  WARM_WHITE,
 } from "../theme/randomTheme.ts";
 import { SPEAKER_PALETTE } from "../theme/speakerColors.ts";
 
@@ -183,18 +184,18 @@ Deno.test("the solved band ink clears AA on every roll", () => {
 });
 
 Deno.test("the module header wash keeps dark ink above AA across every roll", () => {
-  // Guard: the 30% header-band wash over --surface-header (#F0EAE1) must keep
-  // both primary ink (#18181B) and secondary ink (#52525B) readable across every roll.
-  const SURFACE_HEADER = "#F0EAE1";
-  const PRIMARY_INK = "#18181B";
-  const SECONDARY_INK = "#52525B";
+  // Guard: the 32% header-band wash over --paper-cream (#fffdf5) must keep
+  // both primary ink (#1f1c18) and secondary ink (#57514a) readable across every roll.
+  const PAPER_CREAM = "#fffdf5";
+  const PRIMARY_INK = "#1f1c18";
+  const SECONDARY_INK = "#57514a";
   const rand = seededRand(31337);
   let worstPrimary = Infinity;
   let worstSecondary = Infinity;
   for (let i = 0; i < 300; i++) {
     const { theme } = generateThemeParts(rand);
     const band = theme.cssVars?.["--header-band"] as string;
-    const wash = mixHex(band, SURFACE_HEADER, 0.30);
+    const wash = mixHex(band, PAPER_CREAM, 0.32);
     const cPrimary = contrast(PRIMARY_INK, wash);
     const cSecondary = contrast(SECONDARY_INK, wash);
     worstPrimary = Math.min(worstPrimary, cPrimary);
@@ -252,7 +253,6 @@ Deno.test("warm-black ink passes AA on the candy CTA plate for every roll", () =
   // The candy plate (v3): bright accent fill, dark label. Dark plates with
   // light ink kept reading murky/garish; this pins the bright direction so no
   // roll's accent can dip the ink below AA.
-  const SOFT_BLACK = "#1e1714";
   const rand = seededRand(4242);
   for (let i = 0; i < 300; i++) {
     const { theme } = generateThemeParts(rand);
@@ -268,7 +268,7 @@ Deno.test("white on the solved --accent-strong passes AA for every roll", () => 
     const { theme } = generateThemeParts(rand);
     const strong = theme.cssVars?.["--accent-strong"] as string;
     assert(!!strong && strong.startsWith("#"), "roll missing --accent-strong");
-    const ratio = contrast("#fffef7", strong);
+    const ratio = contrast("#fffdf5", strong);
     assert(ratio >= 4.5, `warmwhite/strong ${ratio.toFixed(2)} for ${strong}`);
     // Ink and fill route through the same solved companion.
     assert(theme.cssVars?.["--accent-ink"] === strong, "ink != strong");
@@ -435,10 +435,10 @@ Deno.test("no harmony collapses the accent and the band onto one hue", () => {
       tightest = Math.min(tightest, d);
     }
     assert(
-      tightest >= 25,
+      tightest >= 35,
       `harmony "${harmony}" put accent and band ${
         tightest.toFixed(1)
-      }deg apart (need >= 25)`,
+      }deg apart (need >= 35)`,
     );
   }
 });
@@ -468,6 +468,46 @@ Deno.test("every speaker colour is legible as chip text and as a glyph", () => {
     assert(
       glyphC >= 4.5,
       `@ glyph for ${person} is ${glyphC.toFixed(2)}:1 on cream (need 4.5)`,
+    );
+  }
+});
+
+Deno.test("3-role color randomizer lock keeps warm constants, confident desk mat & distinct hues", () => {
+  assert(
+    SOFT_BLACK === "#1f1c18",
+    `expected SOFT_BLACK #1f1c18, got ${SOFT_BLACK}`,
+  );
+  assert(
+    WARM_WHITE === "#fffdf5",
+    `expected WARM_WHITE #fffdf5, got ${WARM_WHITE}`,
+  );
+  const rand = seededRand(202612);
+  for (let i = 0; i < 300; i++) {
+    const { theme, bgHue, hue, bandHue } = generateThemeParts(rand);
+    const baseSolid = theme.cssVars?.["--color-base-solid"] as string;
+    assert(!!baseSolid?.startsWith("#"), "roll missing --color-base-solid");
+    const [bL, bC] = hexToOklch(baseSolid);
+    assert(
+      bC >= 0.038,
+      `desk mat baseSolid washed out: ${baseSolid} (C=${bC.toFixed(3)})`,
+    );
+    assert(
+      bL <= 0.92,
+      `desk mat baseSolid drifted near-white: ${baseSolid} (L=${
+        bL.toFixed(3)
+      })`,
+    );
+    assert(
+      hueDist(bgHue, hue) >= 25,
+      `desk hue ${bgHue.toFixed(0)} collapsed onto accent hue ${
+        hue.toFixed(0)
+      }`,
+    );
+    assert(
+      hueDist(bgHue, bandHue) >= 25,
+      `desk hue ${bgHue.toFixed(0)} collapsed onto header band hue ${
+        bandHue.toFixed(0)
+      }`,
     );
   }
 });

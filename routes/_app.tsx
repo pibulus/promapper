@@ -32,7 +32,7 @@ export default function App({ Component, url }: PageProps) {
             bar joins the page instead of sitting over the airy desk as a
             saturated peach stripe. */
         }
-        <meta name="theme-color" content="#fffaf5" />
+        <meta name="theme-color" content="#fffdf5" />
 
         {
           /* Inter (headers) + IBM Plex Mono (body) — as <link>s so the font
@@ -98,7 +98,7 @@ export default function App({ Component, url }: PageProps) {
 var saved=localStorage.getItem("promapper-theme");
 if(!saved)return;
 var parsed=JSON.parse(saved);
-if(!parsed||parsed.v!==15)return;
+if(!parsed||parsed.v!==16)return;
 var cv=null;
 if(parsed.name==="SHUFFLE"){
 if(!parsed.custom||!parsed.custom.vars)return;

@@ -21,9 +21,9 @@ interface SharedWhiteboardProps {
   onSceneChange?: (scene: string) => void;
 }
 
-// The drawing surface is pure drafting white (#ffffff) resting inside the
-// recessed desk pad (#ECE5D8).
-const WARM_PAPER = "#ffffff";
+// The drawing surface is warm drafting cream (#fffdf5) resting inside the
+// recessed desk pad.
+const WARM_PAPER = "#fffdf5";
 
 // 80/20 the properties panel: power-user sections a scratch board doesn't
 // need. Excalidraw's section fieldsets carry no classes or testids — only

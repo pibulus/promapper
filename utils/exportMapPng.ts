@@ -99,7 +99,7 @@ export async function exportTopicMapAsPng(
   const scale = 2;
 
   const containerStyle = getComputedStyle(container);
-  const matBg = containerStyle.backgroundColor || "#f5f0e6";
+  const matBg = containerStyle.backgroundColor || "#fffdf5";
 
   // Clone and stamp all concrete computed colors/fonts onto SVG nodes
   const clone = svg.cloneNode(true) as SVGSVGElement;
@@ -137,7 +137,7 @@ export async function exportTopicMapAsPng(
     ctx.fillRect(0, 0, width, height);
 
     // 2. Paint subtle architectural dot grid
-    ctx.fillStyle = "rgba(30, 23, 20, 0.14)";
+    ctx.fillStyle = "rgba(31, 28, 24, 0.12)";
     const step = 24;
     for (let y = step / 2; y < height; y += step) {
       for (let x = step / 2; x < width; x += step) {
@@ -177,33 +177,33 @@ export async function exportTopicMapAsPng(
 
     // Hard offset stationery shadow
     drawRoundedRect(ctx, cardX + 3, cardY + 3, cardW, cardH, 11);
-    ctx.fillStyle = "rgba(30, 23, 20, 0.85)";
+    ctx.fillStyle = "rgba(31, 28, 24, 0.85)";
     ctx.fill();
 
     // Paper stamp plate
     drawRoundedRect(ctx, cardX, cardY, cardW, cardH, 11);
-    ctx.fillStyle = "#fffef7";
+    ctx.fillStyle = "#fffdf5";
     ctx.fill();
     ctx.lineWidth = 2;
-    ctx.strokeStyle = "rgba(30, 23, 20, 0.85)";
+    ctx.strokeStyle = "rgba(31, 28, 24, 0.85)";
     ctx.stroke();
 
     // Title & timestamp ink
     ctx.save();
     drawRoundedRect(ctx, cardX, cardY, cardW - 10, cardH, 11);
     ctx.clip();
-    ctx.fillStyle = "#1e1714";
+    ctx.fillStyle = "#1f1c18";
     ctx.font = `700 15px ${fontStack}`;
     ctx.textBaseline = "top";
     ctx.fillText(safeTitle, cardX + 14, cardY + 11);
-    ctx.fillStyle = "#62564e";
+    ctx.fillStyle = "#57514a";
     ctx.font = `500 11px ${fontStack}`;
     ctx.fillText(timestamp, cardX + 14, cardY + 31);
     ctx.restore();
 
     // Quiet ProMapper watermark bottom-right
     ctx.font = `600 11px ${fontStack}`;
-    ctx.fillStyle = "rgba(30, 23, 20, 0.42)";
+    ctx.fillStyle = "rgba(31, 28, 24, 0.42)";
     ctx.textAlign = "right";
     ctx.textBaseline = "bottom";
     ctx.fillText("ProMapper", width - 16, height - 12);

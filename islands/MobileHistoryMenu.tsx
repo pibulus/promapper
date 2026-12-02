@@ -647,8 +647,8 @@ export default function MobileHistoryMenu() {
         <div
           style={{
             padding: "0.75rem 1.5rem",
-            borderTop: "1px solid rgba(0, 0, 0, 0.06)",
-            background: "rgba(0, 0, 0, 0.02)",
+            borderTop: "1px solid rgba(31, 28, 24, 0.08)",
+            background: "rgba(31, 28, 24, 0.02)",
             display: "flex",
             flexDirection: "column",
             gap: "0.625rem",
@@ -686,7 +686,7 @@ export default function MobileHistoryMenu() {
               style={{
                 height: "5px",
                 borderRadius: "var(--btn-radius-pill)",
-                background: "rgba(0, 0, 0, 0.06)",
+                background: "rgba(31, 28, 24, 0.08)",
                 overflow: "hidden",
               }}
               role="progressbar"
@@ -755,7 +755,7 @@ export default function MobileHistoryMenu() {
         <div
           class="fixed inset-0 flex items-center justify-center z-50 px-4"
           style={{
-            background: "rgba(0, 0, 0, 0.5)",
+            background: "rgba(31, 28, 24, 0.45)",
             backdropFilter: "blur(8px)",
             WebkitBackdropFilter: "blur(8px)",
           }}
@@ -842,23 +842,23 @@ export default function MobileHistoryMenu() {
                   padding: "14px 20px",
                   fontSize: "var(--heading-size)",
                   fontWeight: "700",
-                  border: "3px solid rgba(0, 0, 0, 0.15)",
+                  border: "3px solid rgba(31, 28, 24, 0.16)",
                   borderRadius: "12px",
-                  background: "rgba(0, 0, 0, 0.05)",
+                  background: "rgba(31, 28, 24, 0.05)",
                   color: "var(--color-text)",
                   cursor: "pointer",
                   transition: "all var(--transition-medium)",
-                  boxShadow: "0 4px 0 0 rgba(0, 0, 0, 0.08)",
+                  boxShadow: "0 4px 0 0 rgba(31, 28, 24, 0.08)",
                 }}
                 onMouseEnter={(e) => {
                   e.currentTarget.style.transform = "translateY(-2px)";
                   e.currentTarget.style.boxShadow =
-                    "0 6px 0 0 rgba(0, 0, 0, 0.08)";
+                    "0 6px 0 0 rgba(31, 28, 24, 0.08)";
                 }}
                 onMouseLeave={(e) => {
                   e.currentTarget.style.transform = "translateY(0)";
                   e.currentTarget.style.boxShadow =
-                    "0 4px 0 0 rgba(0, 0, 0, 0.08)";
+                    "0 4px 0 0 rgba(31, 28, 24, 0.08)";
                 }}
               >
                 Cancel

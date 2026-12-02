@@ -46,8 +46,8 @@ const CARD_SURFACE = "#fbf1e4";
 const CARD_PAPER = "#FDFBF7";
 const BAND_CREAM = "#ffefdc"; // mirror of randomTheme.BAND_CREAM / styles.css
 const DEEPEN = "#1b1020"; // legacy fallback if a theme omits --accent-strong
-const SOFT_BLACK = "#1e1714";
-const WARM_WHITE = "#fffef7";
+const SOFT_BLACK = "#1f1c18";
+const WARM_WHITE = "#fffdf5";
 
 Deno.test("every theme's --accent-strong, --accent-ink & --accent-fill pass AA with NO MAROON/MUD", () => {
   for (const theme of proMapperThemes) {
@@ -189,16 +189,16 @@ Deno.test("every theme's SECONDARY ink passes AA on the card surface", () => {
 });
 
 Deno.test("every named theme's module header wash passes AA with dark ink", () => {
-  // Module header wash is 30% band over --surface-header (#f0eae1).
-  // Both primary ink (--ink-primary #18181b) and secondary ink
-  // (--ink-secondary #52525b) must pass WCAG AA.
-  const SURFACE_HEADER = "#f0eae1";
-  const PRIMARY_INK = "#18181b";
-  const SECONDARY_INK = "#52525b";
+  // Module header wash is 32% band over --paper-cream (#fffdf5).
+  // Both primary ink (--ink-primary #1f1c18) and secondary ink
+  // (--ink-secondary #57514a) must pass WCAG AA.
+  const PAPER_CREAM = "#fffdf5";
+  const PRIMARY_INK = "#1f1c18";
+  const SECONDARY_INK = "#57514a";
   for (const theme of proMapperThemes) {
     const band = theme.cssVars?.["--header-band"] ??
       mix(theme.accent, BAND_CREAM, 0.62);
-    const wash = mix(band, SURFACE_HEADER, 0.30);
+    const wash = mix(band, PAPER_CREAM, 0.32);
     const cPrimary = contrast(PRIMARY_INK, wash);
     const cSecondary = contrast(SECONDARY_INK, wash);
     assertEquals(
