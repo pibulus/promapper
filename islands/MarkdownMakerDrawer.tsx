@@ -866,7 +866,7 @@ export default function MarkdownMakerDrawer(
         }`}
       >
         {/* Header — unified Soft Neo Toybrut card-header grammar */}
-        <div class="dashboard-card-header">
+        <div class="dashboard-card-header export-drawer-header">
           <div class="card-header-title">
             <span class="card-header-icon" aria-hidden="true">
               <i class="fa fa-file-export"></i>
@@ -895,7 +895,7 @@ export default function MarkdownMakerDrawer(
         </div>
 
         {/* Content */}
-        <div class="flex-1 overflow-y-auto p-4 space-y-3.5">
+        <div class="flex-1 overflow-y-auto overflow-x-hidden p-4 space-y-3.5">
           {/* Format Picker Header + Instant Board + Custom */}
           <div class="space-y-2.5">
             <div class="export-studio-lead">
@@ -1023,7 +1023,7 @@ export default function MarkdownMakerDrawer(
                 </div>
                 <button
                   type="button"
-                  class="export-action-btn export-action-btn--primary shrink-0"
+                  class="export-action-btn shrink-0"
                   disabled={loading.value}
                   onMouseEnter={soundHover}
                   onClick={() => {
@@ -1058,7 +1058,7 @@ export default function MarkdownMakerDrawer(
                 />
                 <button
                   type="button"
-                  class="btn btn--primary w-full"
+                  class="btn btn--accent w-full"
                   onMouseEnter={soundHover}
                   onClick={() => {
                     soundTick();
@@ -1125,7 +1125,7 @@ export default function MarkdownMakerDrawer(
                 href={deckUrl.value}
                 target="_blank"
                 rel="noopener"
-                class="btn btn--primary w-full flex items-center justify-center gap-2"
+                class="btn btn--accent w-full flex items-center justify-center gap-2"
               >
                 <i class="fa fa-display" aria-hidden="true"></i>
                 <span>
@@ -1763,6 +1763,7 @@ export default function MarkdownMakerDrawer(
                             class="card-icon-btn tooltip-btn"
                             onClick={() => void loadDraft(output, "raw")}
                             data-tip="Edit source"
+                            data-tip-align="right"
                             aria-label="Edit snapshot source"
                           >
                             <i class="fa fa-pen" aria-hidden="true"></i>
@@ -1772,6 +1773,7 @@ export default function MarkdownMakerDrawer(
                             class="card-icon-btn tooltip-btn"
                             onClick={() => copySavedOutput(output.content)}
                             data-tip="Copy"
+                            data-tip-align="right"
                             aria-label="Copy snapshot"
                           >
                             <i class="fa fa-copy" aria-hidden="true"></i>
@@ -1782,6 +1784,7 @@ export default function MarkdownMakerDrawer(
                               class="card-icon-btn tooltip-btn"
                               onClick={() => resampleText(output.content)}
                               data-tip="Resample into a fresh map"
+                              data-tip-align="right"
                               aria-label="Resample snapshot"
                             >
                               <i

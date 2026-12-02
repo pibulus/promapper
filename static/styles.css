@@ -61,6 +61,7 @@
   --paper-cream: #fffdf5; /* Constant warm drafting paper across all themes */
   --paper-drafting: #faf7ef; /* Warm stationery sheet variant */
   --paper-recessed: #f5f1e6; /* Recessed Tier 2 internal surface */
+  --paper-tile: #f6f2e8; /* Unselected drawer tile surface */
   --paper-track: #efeae0; /* Meter / ribbon track inset */
   --surface-board: var(--paper-cream); /* warm near-white, never #fff (house law) */
   /* Layer 1 is a warm mat and the modules are cream paper with a shaded
@@ -155,6 +156,7 @@
   --surface-header: var(--paper-recessed);
   --surface-vellum: rgba(255, 253, 245, 0.92);
   --scrim-smoke: rgba(31, 28, 24, 0.22);
+  --scrim-drawer: rgba(255, 253, 245, 0.55); /* Warm light drawer scrim */
 
   --ink-border-heavy: 3px solid var(--ink-carbon);
   --ink-border-thin: 2px solid var(--ink-carbon);
@@ -1993,22 +1995,23 @@ html.is-board-dragging [data-tip]::before {
 }
 
 /* ===================================================================
-   HISTORY DRAWER ITEMS (Performance-optimized)
+   HISTORY DRAWER ITEMS (Warm stationery cards)
    ================================================================ */
 
 .history-item {
-  padding: 1rem;
+  padding: 0.78rem 0.88rem;
   border-radius: 12px;
-  border: 2px solid rgba(31, 28, 24, 0.1);
-  background: rgba(255, 253, 245, 0.72);
-  transition: all 0.2s ease;
+  border: 1px solid var(--line-ink-soft);
+  background: var(--paper-cream);
+  box-shadow: none;
+  transition: background 140ms ease, border-color 140ms ease, transform 120ms ease;
   cursor: pointer;
 }
 
 .history-item:hover:not(.active) {
-  border-color: rgba(232, 131, 156, 0.3);
-  background: rgba(232, 131, 156, 0.04);
-  transform: translateX(-2px);
+  border-color: rgba(28, 25, 23, 0.28);
+  background: var(--paper-recessed);
+  transform: none;
 }
 
 /* Tap feedback — hover states are dead on touch, so give a quick press-in on
@@ -2019,11 +2022,9 @@ html.is-board-dragging [data-tip]::before {
 }
 
 .history-item.active {
-  /* Stronger active marker than the old faint border: a confident accent
-     left-rule so the open conversation is obvious at a glance. */
-  border: 2px solid rgba(232, 131, 156, 0.45);
-  border-left: 5px solid var(--color-accent);
-  background: rgba(232, 131, 156, 0.08);
+  border: 1.5px solid var(--line-ink);
+  background: var(--role-header-wash);
+  box-shadow: none;
 }
 
 @keyframes mapperSpring {
@@ -2383,66 +2384,6 @@ html.is-board-dragging [data-tip]::before {
   .empty-state-icon {
     font-size: 2rem;
     margin-bottom: 0.5rem;
-  }
-
-  .history-drawer {
-    inset: auto 0 0 0;
-    width: 100%;
-    max-width: none;
-    height: min(82vh, 760px);
-    border-left: none;
-    border-top: 2px solid rgba(31, 28, 24, 0.14);
-    border-radius: 22px 22px 0 0;
-    box-shadow: 0 -10px 30px rgba(30, 23, 20, 0.16);
-    transform: translateY(100%) !important;
-  }
-
-  .history-drawer.is-open {
-    transform: translateY(0) !important;
-  }
-
-  .history-drawer.is-closed {
-    transform: translateY(100%) !important;
-  }
-
-  .history-drawer__header,
-  .history-drawer__new,
-  .history-drawer__footer {
-    padding-left: 1rem !important;
-    padding-right: 1rem !important;
-  }
-
-  .history-drawer__list {
-    height: auto !important;
-    max-height: calc(82vh - 168px);
-    padding: 1rem !important;
-    overscroll-behavior: contain;
-    -webkit-overflow-scrolling: touch;
-  }
-
-  .history-drawer__item {
-    padding: 0.85rem;
-    border-radius: 14px;
-  }
-
-  .history-drawer__item h3 {
-    font-size: 0.92rem !important;
-  }
-
-  .history-drawer__item p,
-  .history-drawer__item span {
-    font-size: 0.72rem !important;
-  }
-
-  .history-drawer__item button {
-    min-height: 44px;
-    min-width: 44px;
-  }
-
-  .markdown-maker-drawer {
-    width: 100vw !important;
-    max-width: 100vw !important;
-    border-left: none !important;
   }
 
   .action-items-search {
@@ -2855,15 +2796,23 @@ html.is-board-dragging [data-tip]::before {
   filter: brightness(1.08);
 }
 
-/* History chips — theme tokens, not raw Tailwind blue/green. */
+/* History chips — warm stationery badges inside Saved Maps rows. */
 .history-item-badge--accent {
-  background: color-mix(in srgb, var(--color-accent) 14%, transparent);
-  color: var(--accent-ink);
+  background: var(--paper-recessed);
+  color: var(--ink-carbon);
+}
+.history-item.active .history-item-badge--accent {
+  background: var(--paper-cream);
+  border-color: rgba(28, 25, 23, 0.22);
 }
 .history-item-badge--soft {
-  background: var(--surface-cream);
-  color: var(--color-text-secondary);
-  border: var(--border-width) solid var(--color-border);
+  background: transparent;
+  color: var(--ink-secondary);
+  border-color: var(--line-ink-soft);
+}
+.history-item.active .history-item-badge--soft {
+  background: color-mix(in srgb, var(--paper-cream) 65%, transparent);
+  color: var(--ink-carbon);
 }
 
 /* The empty-list face — text glyphs (the icon-DNA base face), not emoji.
@@ -9114,39 +9063,47 @@ a:focus-visible {
    HISTORY DRAWER — slide-out conversation list (Pattern B Inspector)
    ================================================================ */
 
-/* Backdrop behind the slide-out drawer. */
+/* Warm light translucent scrim behind the Saved Maps drawer. */
 .history-drawer-backdrop {
   z-index: calc(var(--z-header) + 5);
-  background: rgba(30, 23, 20, 0.38);
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
+  background: var(--scrim-drawer);
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
 }
 
-/* Drawer shell — a solid panel sliding out from the right. */
+/* Drawer shell — physical warm-paper folder sliding from the right. */
 .history-drawer-panel {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  right: 0;
   z-index: calc(var(--z-header) + 10);
-  width: 420px;
+  width: min(420px, 100vw);
   max-width: 100vw;
   background: var(--paper-cream);
   border-left: 2px solid var(--line-ink);
-  box-shadow: -8px 0 28px rgba(31, 28, 24, 0.16);
+  box-shadow: -8px 0 28px rgba(31, 28, 24, 0.12);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
 }
 
-/* Drawer header with standard height and Role 2 active-theme wash. */
+/* Drawer header — matches .dashboard-card-header Role 2 wash and height. */
 .history-drawer-header {
   background: var(--role-header-wash);
-  border-bottom: 2px solid var(--line-ink);
-  padding: 0.75rem 1rem;
-  min-height: 48px;
+  color: var(--ink-primary);
+  border-bottom: 1.5px solid var(--line-ink);
+  padding: 0.52rem var(--header-pad-x);
+  min-height: 3rem;
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 0.5rem;
   flex-shrink: 0;
 }
 
-/* "Your Conversations" heading. */
 .history-drawer-title {
   font-family: var(--font-mono);
   font-size: var(--small-size, 0.85rem);
@@ -9184,134 +9141,266 @@ a:focus-visible {
   background: var(--elev-3-active-bg);
   box-shadow: none;
 }
+.history-drawer-close:focus-visible {
+  outline: 2px solid var(--line-ink);
+  outline-offset: 2px;
+}
 
-/* "New Conversation" slab button. */
+/* "New conversation" Tier 1 Enamel CTA. */
+.history-drawer__new {
+  padding: 0.8rem 1rem 0.55rem;
+  flex-shrink: 0;
+  background: var(--paper-cream);
+}
+
 .history-drawer-new-btn {
   width: 100%;
-  padding: 14px 20px;
-  font-size: var(--heading-size);
+  padding: 0.68rem 1.1rem;
+  font-family: var(--font-display);
+  font-size: var(--small-size);
   font-weight: 700;
-  border: 2px solid var(--line-ink);
+  border: 2px solid var(--cta-plate-border);
   border-radius: 12px;
-  background: var(--soft-black);
-  color: var(--surface-white-warm);
+  background: var(--role-enamel);
+  color: var(--role-enamel-ink);
   cursor: pointer;
-  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-  box-shadow: 4px 4px 0 0 rgba(30, 23, 20, 0.12);
+  box-shadow: var(--elev-1-shadow-cta);
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-}
-
-/* All / Starred filter row. */
-.history-filter-row {
-  display: flex;
   gap: 0.5rem;
-  padding: 0.75rem 1.5rem;
-  border-bottom: 1px solid rgba(31, 28, 24, 0.08);
-  flex-shrink: 0;
+  transition:
+    transform var(--transition-fast),
+    box-shadow var(--transition-fast),
+    background var(--transition-fast);
+}
+.history-drawer-new-btn:hover {
+  background: var(--role-enamel-hover);
+  transform: translate(-1px, -1px);
+  box-shadow: var(--elev-1-shadow-cta-hover);
+}
+.history-drawer-new-btn:active {
+  transform: translate(1px, 1px);
+  box-shadow: var(--elev-1-shadow-cta-active);
+}
+.history-drawer-new-btn:focus-visible {
+  outline: 2px solid var(--line-ink);
+  outline-offset: 2px;
 }
 
-/* Filter toggle button (All / Starred). Base state = inactive. */
+/* All / Starred segmented pill — exact visual sibling of Map | Threads. */
+.history-filter-row {
+  padding: 0.35rem 1rem 0.5rem;
+  flex-shrink: 0;
+  background: var(--paper-cream);
+}
+
+.history-filter-segmented {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 0.18rem;
+  padding: 0.22rem;
+  border: 1.5px solid var(--line-ink);
+  border-radius: 9999px;
+  background: var(--paper-cream);
+  box-shadow: none;
+}
+
 .history-filter-btn {
   flex: 1;
-  padding: 10px 0;
-  font-size: var(--tiny-size);
-  font-weight: 600;
-  border-radius: var(--border-radius-sm);
-  border: 2px solid rgba(30, 23, 20, 0.1);
-  background: rgba(30, 23, 20, 0.03);
-  color: var(--color-text-secondary);
-  cursor: pointer;
-  transition:
-    background var(--transition-fast),
-    border-color var(--transition-fast),
-    color var(--transition-fast);
-}
-.history-filter-btn.is-active {
-  border-color: var(--soft-black);
-  background: var(--soft-black);
-  color: var(--surface-white-warm);
-}
-
-/* Backup export/import buttons — CSS hover (no JS mouse handlers, which stick
-   on touch) and a proper 44px tap target. Tint set per-variant. */
-.history-backup-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 44px;
-  padding: 0 0.95rem;
-  font-size: var(--tiny-size);
-  font-weight: 600;
-  border-radius: var(--border-radius-sm);
-  color: var(--color-text-secondary);
+  gap: 0.34rem;
+  height: 1.85rem;
+  padding: 0 0.68rem;
+  border: 1.5px solid transparent;
+  border-radius: 9999px;
+  background: transparent;
+  color: var(--ink-secondary);
+  font-family: var(--font-display);
+  font-size: 0.75rem;
+  font-weight: 700;
+  box-shadow: none;
   cursor: pointer;
-  border: 2px solid var(--backup-tint, rgba(232, 131, 156, 0.3));
-  background: color-mix(
-    in srgb,
-    var(--backup-tint, rgba(232, 131, 156, 1)) 12%,
-    transparent
-  );
-  transition: background var(--transition-fast), color var(--transition-fast);
+  transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
 }
-@media (hover: hover) {
-  .history-backup-btn:hover {
-    background: color-mix(
-      in srgb,
-      var(--backup-tint, rgba(232, 131, 156, 1)) 22%,
-      transparent
-    );
-    color: var(--soft-black);
+.history-filter-btn:hover {
+  color: var(--ink-carbon);
+}
+.history-filter-btn.is-active {
+  border: 1.5px solid var(--line-ink);
+  background: var(--role-enamel);
+  color: var(--role-enamel-ink);
+  box-shadow: none;
+}
+.history-filter-btn:focus-visible {
+  outline: 2px solid var(--line-ink);
+  outline-offset: 2px;
+}
+@media (pointer: coarse) {
+  .history-filter-btn {
+    height: 2.25rem;
   }
 }
-.history-backup-btn:active {
-  transform: translateY(1px);
+
+/* Search input inside the Saved Maps drawer — crisp ink border on cream paper. */
+.history-search {
+  padding: 0.15rem 1rem 0.7rem;
+  border-bottom: 1px solid var(--line-ink-soft);
+  flex-shrink: 0;
+  background: var(--paper-cream);
 }
-.history-backup-btn--export {
-  --backup-tint: rgba(232, 131, 156, 0.85);
+
+.history-search-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
 }
-.history-backup-btn--import {
-  --backup-tint: rgba(134, 197, 166, 0.85);
+
+.history-search__icon {
+  position: absolute;
+  left: 0.72rem;
+  font-size: 0.75rem;
+  color: var(--ink-muted);
+  pointer-events: none;
+}
+
+.history-search-input {
+  width: 100%;
+  padding: 0.46rem 2rem 0.46rem 2rem;
+  border-radius: 10px;
+  border: 1.5px solid var(--line-ink);
+  background: var(--paper-cream);
+  color: var(--ink-carbon);
+  font-family: var(--font-display);
+  font-size: 0.8rem;
+  line-height: 1.35;
+  box-shadow: none;
+  transition: background 120ms ease, box-shadow 120ms ease;
+}
+.history-search-input::placeholder {
+  color: var(--ink-muted);
+}
+.history-search-input:focus {
+  outline: none;
+  background: var(--paper-cream);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--role-enamel) 45%, transparent);
+}
+
+.history-search__clear {
+  position: absolute;
+  right: 0.35rem;
+  width: 1.55rem;
+  height: 1.55rem;
+  border-radius: 999px;
+  border: none;
+  background: transparent;
+  color: var(--elev-3-ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.78rem;
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease;
+}
+.history-search__clear:hover {
+  background: var(--elev-3-hover-bg);
+  color: var(--ink-carbon);
+}
+.history-search__clear:focus-visible {
+  outline: 2px solid var(--line-ink);
+  outline-offset: 1px;
+}
+
+/* Scrollable saved maps list */
+.history-drawer__list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0.75rem 1rem 1rem;
+  background: var(--paper-cream);
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Date-group header in the history drawer. */
+.history-date-group {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+  padding: 0.25rem 0 0.4rem;
+}
+
+.history-group-items {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.history-item-main:focus-visible {
+  outline: 2px solid var(--line-ink);
+  outline-offset: 2px;
+  border-radius: 6px;
 }
 
 /* Conversation item title. */
 .history-item-heading {
+  font-family: var(--font-display);
   font-weight: 700;
-  color: var(--color-text);
-  font-size: var(--text-size);
-  margin-bottom: 0.5rem;
+  color: var(--ink-carbon);
+  font-size: 0.86rem;
+  margin: 0 0 0.35rem;
   line-height: 1.3;
 }
 
 /* Metadata badge (topic count / items count). */
 .history-item-badge {
-  padding: 4px 8px;
-  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0.14rem 0.48rem;
+  border-radius: 999px;
+  font-family: var(--font-display);
+  font-size: 0.7rem;
   font-weight: 600;
+  line-height: 1.3;
+  border: 1px solid var(--line-ink-soft);
 }
 
 /* Date line under title. */
 .history-item-date {
-  font-size: var(--tiny-size);
-  color: var(--color-text-secondary);
-  margin-top: 0.5rem;
+  font-size: 0.72rem;
+  color: var(--ink-secondary);
+  margin: 0.42rem 0 0;
   font-weight: 500;
 }
 
-/* Item action button (star / delete) base. Visual stays a compact 36px so the
-   drawer doesn't bulk up, but an invisible 44px box carries the real tap zone
-   — these sit stacked 8px apart and a bare 36px was thumb-slip territory. */
-.history-action-btn {
-  border-radius: var(--border-radius-sm);
-  padding: 6px;
-  cursor: pointer;
-  transition: all var(--transition-medium);
-  font-size: var(--heading-size);
-  width: 36px;
-  height: 36px;
+.history-item-actions {
   display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+/* Item action button (star / delete) — Tier 3 ghost with invisible 44px hit zone. */
+.history-action-btn {
+  background: var(--elev-3-bg);
+  border: var(--elev-3-border);
+  box-shadow: none;
+  border-radius: 999px;
+  color: var(--elev-3-ink);
+  padding: 0;
+  cursor: pointer;
+  transition: background 140ms ease, color 140ms ease, transform 80ms ease;
+  font-size: 0.85rem;
+  width: 2rem;
+  height: 2rem;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
   position: relative;
@@ -9324,48 +9413,307 @@ a:focus-visible {
   height: 44px;
   transform: translate(-50%, -50%);
 }
+.history-action-btn:focus-visible {
+  outline: 2px solid var(--line-ink);
+  outline-offset: 2px;
+}
 
-/* Star toggle. */
-.history-star-btn {
-  background: rgba(31, 28, 24, 0.04);
-  border: 2px solid rgba(31, 28, 24, 0.1);
-  color: var(--color-text-secondary);
+.history-star-btn:hover {
+  background: var(--elev-3-hover-bg);
+  color: var(--ink-carbon);
+  transform: none;
 }
 .history-star-btn.is-starred {
-  background: rgba(245, 158, 11, 0.12);
-  border-color: rgba(245, 158, 11, 0.35);
-  color: #d97706;
-}
-.history-star-btn:hover {
-  background: rgba(245, 158, 11, 0.18);
-  transform: scale(1.05);
+  background: rgba(245, 158, 11, 0.14);
+  border-color: transparent;
+  color: #b45309;
 }
 
-/* Delete button — warm-rose recession, no alarm red. */
-.history-delete-btn {
-  background: color-mix(in srgb, var(--color-accent) 12%, transparent);
-  border: 2px solid color-mix(in srgb, var(--color-accent) 22%, transparent);
-  color: var(--color-text-secondary);
-}
+/* Delete button — warm-rose hover wash, never alarm red. */
 .history-delete-btn:hover {
-  background: color-mix(in srgb, var(--color-accent) 18%, transparent);
-  transform: scale(1.05);
+  background: var(--accent-rose-wash);
+  color: var(--ink-carbon);
+  transform: none;
 }
 
-/* Date-group header in the history drawer. */
-.history-date-group {
-  font-size: var(--tiny-size);
-  font-weight: 700;
-  letter-spacing: 0.02em;
-  color: var(--color-text-secondary);
-  padding: 0.5rem 0 0.25rem;
+/* Empty state inside Saved Maps */
+.history-empty-state {
+  text-align: center;
+  padding: 2.5rem 1rem;
+  color: var(--ink-secondary);
 }
 
-/* Search input inside the history drawer. */
-.history-search {
-  padding: 0.5rem 1.5rem 0.5rem;
-  border-bottom: 1px solid rgba(31, 28, 24, 0.08);
+.history-empty-icon {
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 10px;
+  border: var(--elev-2-border);
+  background: var(--role-header-wash);
+  color: var(--ink-carbon);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.95rem;
+  margin: 0 auto 0.65rem;
+}
+
+.history-empty-copy {
+  font-size: var(--small-size);
+  font-weight: 500;
+  line-height: 1.5;
+  color: var(--ink-secondary);
+  margin: 0;
+}
+
+/* Grounded drawer footer: storage bar + labeled backup utility pills. */
+.history-drawer-footer {
+  padding: 0.75rem 1rem;
+  border-top: 1px solid var(--line-ink-soft);
+  background: var(--paper-recessed);
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
   flex-shrink: 0;
+}
+
+.history-storage {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.history-storage__meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.5rem;
+  font-size: 0.72rem;
+  color: var(--ink-secondary);
+  font-weight: 600;
+}
+
+.history-storage__size {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.7rem;
+}
+
+.history-storage__track {
+  height: 6px;
+  border-radius: 9999px;
+  background: var(--paper-track);
+  border: 1px solid rgba(28, 25, 23, 0.12);
+  overflow: hidden;
+}
+
+.history-storage__fill {
+  height: 100%;
+  border-radius: 9999px;
+  background: var(--role-enamel);
+  transition: width var(--transition-fast);
+}
+
+.history-storage__fill.is-high {
+  background: color-mix(in srgb, var(--role-enamel) 45%, var(--ink-secondary));
+  opacity: 0.85;
+}
+
+.history-backup-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+/* Labeled backup utility pills (Import / Export backup). */
+.history-backup-btn {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.42rem;
+  min-height: 2.25rem;
+  padding: 0.35rem 0.78rem;
+  font-family: var(--font-display);
+  font-size: 0.76rem;
+  font-weight: 700;
+  border-radius: 9999px;
+  border: 1.5px solid var(--line-ink-soft);
+  background: var(--paper-cream);
+  color: var(--ink-carbon);
+  box-shadow: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease, transform 80ms ease;
+}
+@media (hover: hover) {
+  .history-backup-btn:hover {
+    border-color: var(--line-ink);
+    background: color-mix(
+      in srgb,
+      var(--role-header-wash) 65%,
+      var(--paper-cream)
+    );
+    color: var(--ink-carbon);
+    box-shadow: none;
+  }
+}
+.history-backup-btn:active {
+  transform: scale(0.97);
+}
+.history-backup-btn:focus-visible {
+  outline: 2px solid var(--line-ink);
+  outline-offset: 2px;
+}
+@media (pointer: coarse) {
+  .history-backup-btn {
+    min-height: 2.75rem;
+  }
+}
+
+/* Delete confirmation dialog above the drawer — solid cream, no glassmorphism. */
+.history-delete-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal, 100);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  background: var(--scrim-drawer);
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+}
+
+.history-delete-dialog {
+  background: var(--paper-cream);
+  border: var(--elev-1-border);
+  border-radius: 16px;
+  box-shadow: var(--elev-1-shadow-popover);
+  padding: 1.4rem 1.5rem;
+  max-width: 380px;
+  width: 100%;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.history-delete-dialog__title {
+  font-family: var(--font-display);
+  font-size: 1rem;
+  font-weight: 800;
+  margin: 0 0 0.5rem;
+  color: var(--ink-carbon);
+  line-height: 1.25;
+}
+
+.history-delete-dialog__copy {
+  font-size: 0.84rem;
+  color: var(--ink-secondary);
+  margin: 0 0 1.25rem;
+  line-height: 1.48;
+}
+
+.history-delete-dialog__actions {
+  display: flex;
+  gap: 0.65rem;
+}
+
+.history-delete-dialog__btn {
+  flex: 1;
+  padding: 0.62rem 1rem;
+  border-radius: 9999px;
+  font-family: var(--font-display);
+  font-size: 0.84rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 120ms ease, transform 100ms ease, box-shadow 120ms ease;
+}
+.history-delete-dialog__btn:focus-visible {
+  outline: 2px solid var(--line-ink);
+  outline-offset: 2px;
+}
+
+.history-delete-dialog__btn--confirm {
+  background: var(--accent-rose-wash);
+  border: 1.5px solid var(--line-ink);
+  color: var(--ink-carbon);
+  box-shadow: var(--elev-1-shadow-cta);
+}
+.history-delete-dialog__btn--confirm:hover {
+  transform: translate(-1px, -1px);
+  box-shadow: var(--elev-1-shadow-cta-hover);
+}
+.history-delete-dialog__btn--confirm:active {
+  transform: translate(1px, 1px);
+  box-shadow: var(--elev-1-shadow-cta-active);
+}
+
+.history-delete-dialog__btn--cancel {
+  background: var(--paper-recessed);
+  border: 1.5px solid var(--line-ink-soft);
+  color: var(--ink-carbon);
+  box-shadow: none;
+}
+.history-delete-dialog__btn--cancel:hover {
+  border-color: var(--line-ink);
+  background: var(--paper-cream);
+}
+.history-delete-dialog__btn--cancel:active {
+  transform: scale(0.97);
+}
+
+/* Mobile Saved Maps becomes a bottom sheet — placed after base panel rules so cascade wins cleanly. */
+@media (max-width: 640px) {
+  .history-drawer.history-drawer-panel {
+    inset: auto 0 0 0;
+    top: auto;
+    width: 100%;
+    max-width: 100vw;
+    height: min(82vh, 760px);
+    height: min(82svh, 760px);
+    border-left: none;
+    border-top: 2px solid var(--line-ink);
+    border-radius: 22px 22px 0 0;
+    box-shadow: 0 -10px 28px rgba(31, 28, 24, 0.14);
+    overflow: hidden;
+    transform: translateY(100%);
+  }
+
+  .history-drawer.history-drawer-panel.is-open {
+    transform: translateY(0);
+  }
+
+  .history-drawer.history-drawer-panel.is-closed {
+    transform: translateY(100%);
+  }
+
+  .history-drawer-header,
+  .history-drawer__new,
+  .history-filter-row,
+  .history-search,
+  .history-drawer-footer {
+    padding-left: 1rem;
+    padding-right: 1rem;
+  }
+
+  .history-drawer__list {
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: none;
+    padding: 0.7rem 1rem 1rem;
+  }
+
+  .history-search-input {
+    padding-top: 0.55rem;
+    padding-bottom: 0.55rem;
+  }
+
+  .history-drawer-footer {
+    padding-bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));
+  }
+
+  .history-drawer__item .history-item-main {
+    min-height: 44px;
+  }
 }
 
 /* ===================================================================
@@ -10633,20 +10981,17 @@ a:focus-visible {
   }
 }
 
-/* Export drawer backdrop & container — Frosted Vellum Architectural Sidecar */
+/* Export drawer backdrop & container — Warm Stationery Folder */
 .export-drawer-backdrop {
   position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  top: 0;
+  inset: 0;
   z-index: calc(var(--z-header) + 5);
-  background: rgba(31, 28, 24, 0.35);
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
+  background: var(--scrim-drawer);
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
   opacity: 0;
   pointer-events: none;
-  transition: opacity 300ms ease-out;
+  transition: opacity 280ms ease-out;
 }
 
 .export-drawer-backdrop.is-visible {
@@ -10667,7 +11012,9 @@ a:focus-visible {
   top: 0;
   border-left: 2px solid var(--line-ink);
   background: var(--paper-cream);
-  box-shadow: -8px 0 28px rgba(31, 28, 24, 0.16);
+  box-shadow: -8px 0 28px rgba(31, 28, 24, 0.12);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   transform: translateX(100%);
   transition: transform 350ms cubic-bezier(0.16, 1, 0.3, 1);
 }
@@ -10680,6 +11027,14 @@ a:focus-visible {
     0.64,
     1
   ); /* bounce spring */
+}
+
+@media (max-width: 640px) {
+  .export-drawer {
+    width: 100vw;
+    max-width: 100vw;
+    border-left: none;
+  }
 }
 
 .export-drawer-close-btn {
@@ -10812,26 +11167,38 @@ a:focus-visible {
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
-  padding: 0.22rem 0.6rem;
+  padding: 0.24rem 0.62rem;
   border: 1.5px solid var(--line-ink-soft);
   border-radius: 999px;
-  background: var(--surface-white-warm, #fffef7);
+  background: var(--paper-cream);
   color: var(--ink-carbon);
+  box-shadow: none;
   font-family: var(--font-display);
   font-size: 0.74rem;
   font-weight: 700;
   cursor: pointer;
-  transition: transform 120ms ease, border-color 120ms ease, background 120ms
-    ease;
+  transition: border-color 120ms ease, background 120ms ease;
 }
 
-.export-custom-pill:hover,
+.export-custom-pill:hover {
+  border-color: var(--line-ink);
+  background: var(--paper-recessed);
+  color: var(--ink-carbon);
+  transform: none;
+  box-shadow: none;
+}
+
 .export-custom-pill.is-open {
   border-color: var(--line-ink);
-  background: var(--cta-plate);
-  color: var(--cta-ink, #1e1714);
-  transform: translate(-1px, -1px);
-  box-shadow: 1.5px 1.5px 0 var(--line-ink);
+  background: var(--role-header-wash);
+  color: var(--ink-carbon);
+  transform: none;
+  box-shadow: none;
+}
+
+.export-custom-pill:focus-visible {
+  outline: 2px solid var(--line-ink);
+  outline-offset: 2px;
 }
 
 .export-custom-pill i {
@@ -10846,11 +11213,11 @@ a:focus-visible {
   padding: 0.75rem;
   border: var(--elev-2-border);
   border-radius: 12px;
-  background: var(--elev-2-bg);
-  box-shadow: var(--elev-2-shadow);
+  background: var(--paper-tile);
+  box-shadow: none;
 }
 
-/* Contextual six formats — Tier 2 flat recessed cream tiles, selected lifts */
+/* Contextual six formats — Tier 2 flat recessed tiles, ONLY selected lifts */
 .export-format-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -10871,8 +11238,8 @@ a:focus-visible {
   text-align: left;
   border: var(--elev-2-border);
   border-radius: 11px;
-  background: var(--elev-2-bg);
-  box-shadow: var(--elev-2-shadow);
+  background: var(--paper-tile);
+  box-shadow: none;
   color: var(--ink-carbon);
   font-family: var(--font-display);
   cursor: pointer;
@@ -10913,14 +11280,18 @@ a:focus-visible {
   font-size: 0.72rem;
   font-weight: 500;
   line-height: 1.28;
-  color: var(--color-text-secondary);
+  color: var(--ink-secondary);
 }
 
-.export-chip:hover:not(:disabled) {
+.export-chip:hover:not(:disabled):not(.is-selected) {
   transform: none;
-  box-shadow: var(--elev-2-shadow);
-  border-color: rgba(28, 25, 23, 0.28);
-  background: color-mix(in srgb, var(--role-enamel) 22%, var(--paper-cream));
+  box-shadow: none;
+  border-color: rgba(28, 25, 23, 0.3);
+  background: color-mix(
+    in srgb,
+    var(--role-header-wash) 45%,
+    var(--paper-cream)
+  );
 }
 
 .export-chip:active:not(:disabled) {
@@ -10934,9 +11305,15 @@ a:focus-visible {
   box-shadow: none;
 }
 
-.export-chip.is-selected {
+.export-chip:focus-visible {
+  outline: 2px solid var(--line-ink);
+  outline-offset: 2px;
+}
+
+.export-chip.is-selected,
+.export-chip.is-selected:hover:not(:disabled) {
   border: var(--elev-2-active-border);
-  background: var(--role-enamel);
+  background: var(--role-header-wash);
   box-shadow: var(--elev-2-active-shadow);
 }
 
@@ -10962,8 +11339,8 @@ a:focus-visible {
   padding: 1rem 1.05rem;
   border: var(--elev-2-border);
   border-radius: 12px;
-  background: var(--elev-2-bg);
-  box-shadow: var(--elev-2-shadow);
+  background: var(--paper-recessed);
+  box-shadow: none;
 }
 
 .export-loading-spinner {
@@ -10974,8 +11351,8 @@ a:focus-visible {
   justify-content: center;
   border-radius: 10px;
   border: 1.5px solid var(--line-ink);
-  background: var(--cta-plate);
-  color: var(--cta-ink, #1e1714);
+  background: var(--role-enamel);
+  color: var(--role-enamel-ink);
   font-size: 1rem;
   flex-shrink: 0;
 }
@@ -10996,7 +11373,7 @@ a:focus-visible {
 
 .export-loading-copy span {
   font-size: 0.75rem;
-  color: var(--color-text-secondary);
+  color: var(--ink-secondary);
 }
 
 /* Inline note boxes — warm, never alarm-red */
@@ -11008,26 +11385,26 @@ a:focus-visible {
   border-radius: 12px;
   font-size: var(--font-size-sm);
   border: 1.5px solid var(--line-ink-soft);
-  color: var(--color-text);
+  color: var(--ink-carbon);
 }
 .export-note--error {
   background: var(--accent-rose-wash);
   border-color: color-mix(in srgb, var(--color-accent) 35%, transparent);
 }
 .export-note--hint {
-  background: color-mix(in srgb, var(--color-accent) 8%, var(--surface-cream));
-  border-color: var(--border-cream-medium);
+  background: var(--paper-recessed);
+  border-color: var(--line-ink-soft);
 }
 .export-note i {
   margin-top: 0.15rem;
-  color: var(--accent-ink);
+  color: var(--ink-carbon);
 }
 
-/* Preview & Markdown Studio Frame — Tier 2 inset paper sheet */
+/* Preview & Markdown Studio Frame — Tier 2 inset paper sheet (zero shadow) */
 .export-preview {
   border: var(--elev-2-border);
   border-radius: 13px;
-  box-shadow: var(--elev-2-shadow);
+  box-shadow: none;
   overflow: hidden;
   background: var(--paper-cream);
 }
@@ -11045,27 +11422,29 @@ a:focus-visible {
 .export-mode-tabs {
   display: inline-flex;
   align-items: center;
-  gap: 0.2rem;
-  padding: 0.18rem;
-  border: 1.5px solid var(--line-ink);
-  border-radius: 9px;
-  background: var(--paper-cream);
+  gap: 0.16rem;
+  padding: 0.16rem;
+  border: 1px solid var(--line-ink-soft);
+  border-radius: 9999px;
+  background: var(--paper-track);
+  box-shadow: none;
 }
 
 .export-mode-tab {
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
-  padding: 0.25rem 0.62rem;
-  border: none;
-  border-radius: 6px;
+  padding: 0.24rem 0.68rem;
+  border: 1px solid transparent;
+  border-radius: 9999px;
   background: transparent;
-  color: var(--ink-muted);
+  color: var(--ink-secondary);
   font-family: var(--font-display);
-  font-size: 0.76rem;
+  font-size: 0.75rem;
   font-weight: 700;
+  box-shadow: none;
   cursor: pointer;
-  transition: background 120ms ease, color 120ms ease;
+  transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
 }
 
 .export-mode-tab:hover {
@@ -11073,9 +11452,15 @@ a:focus-visible {
 }
 
 .export-mode-tab.is-active {
-  background: var(--role-enamel);
-  color: var(--role-enamel-ink);
+  background: var(--paper-cream);
+  color: var(--ink-carbon);
+  border-color: var(--line-ink);
   box-shadow: none;
+}
+
+.export-mode-tab:focus-visible {
+  outline: 2px solid var(--line-ink);
+  outline-offset: 2px;
 }
 
 .export-draft-pill {
@@ -11095,7 +11480,7 @@ a:focus-visible {
   align-items: center;
   gap: 0.35rem;
   padding: 0.45rem 0.65rem;
-  background: color-mix(in srgb, var(--paper-recessed) 65%, var(--paper-cream));
+  background: var(--paper-cream);
   border-bottom: 1px solid var(--line-ink-soft);
 }
 
@@ -11105,18 +11490,18 @@ a:focus-visible {
   justify-content: center;
   gap: 0.35rem;
   min-height: 2.25rem;
-  padding: 0.3rem 0.68rem;
-  border: var(--elev-2-border);
-  border-radius: 9px;
-  background: var(--paper-cream);
+  padding: 0.3rem 0.72rem;
+  border: 1px solid var(--line-ink-soft);
+  border-radius: 9999px;
+  background: var(--paper-recessed);
   color: var(--ink-carbon);
   font-family: var(--font-display);
   font-size: 0.76rem;
   font-weight: 700;
-  box-shadow: var(--elev-2-shadow);
+  box-shadow: none;
   cursor: pointer;
   text-decoration: none;
-  transition: border-color 120ms ease, background 120ms ease;
+  transition: border-color 120ms ease, background 120ms ease, transform 80ms ease;
 }
 
 @media (pointer: coarse) {
@@ -11135,17 +11520,13 @@ a:focus-visible {
   padding: 0.72rem 0.85rem;
   border: var(--elev-2-border);
   border-radius: 12px;
-  background: linear-gradient(
-    135deg,
-    color-mix(in srgb, var(--role-enamel) 30%, var(--paper-cream)) 0%,
-    var(--paper-cream) 100%
-  );
-  box-shadow: var(--elev-2-shadow);
+  background: var(--paper-tile);
+  box-shadow: none;
 }
 
 .export-deck-banner.is-selected {
   border: var(--elev-2-active-border);
-  background: var(--role-enamel);
+  background: var(--role-header-wash);
   box-shadow: var(--elev-2-active-shadow);
 }
 
@@ -11153,20 +11534,29 @@ a:focus-visible {
   padding: 0.75rem 0.85rem;
   border: var(--elev-2-border);
   border-radius: 11px;
-  background: var(--elev-2-bg);
-  box-shadow: var(--elev-2-shadow);
+  background: var(--paper-recessed);
+  box-shadow: none;
 }
 
 .export-action-btn:hover {
   transform: none;
-  box-shadow: var(--elev-2-shadow);
-  background: var(--elev-2-bg);
-  border-color: rgba(28, 25, 23, 0.28);
+  box-shadow: none;
+  background: color-mix(
+    in srgb,
+    var(--role-header-wash) 55%,
+    var(--paper-cream)
+  );
+  border-color: rgba(28, 25, 23, 0.32);
 }
 
 .export-action-btn:active {
-  transform: translate(0.5px, 0.5px);
+  transform: scale(0.97);
   box-shadow: none;
+}
+
+.export-action-btn:focus-visible {
+  outline: 2px solid var(--line-ink);
+  outline-offset: 2px;
 }
 
 .export-action-btn--primary {
@@ -11192,7 +11582,8 @@ a:focus-visible {
   padding: 0.9rem 1rem;
   max-height: 25rem;
   overflow-y: auto;
-  background: var(--surface-white-warm, #fffef7);
+  background: var(--paper-cream);
+  color: var(--ink-carbon);
 }
 
 .export-rendered-sheet .markdown-body {
@@ -11204,19 +11595,64 @@ a:focus-visible {
 
 .export-rendered-sheet .markdown-body h1,
 .export-rendered-sheet .markdown-body h2,
+.export-rendered-sheet .markdown-body h3,
+.export-rendered-sheet .markdown-body h4,
+.export-rendered-sheet .markdown-body h5,
+.export-rendered-sheet .markdown-body h6,
+.export-rendered-sheet .markdown-body p,
+.export-rendered-sheet .markdown-body li,
+.export-rendered-sheet .markdown-body strong,
+.export-rendered-sheet .markdown-body td,
+.export-rendered-sheet .markdown-body th {
+  color: var(--ink-carbon);
+}
+
+.export-rendered-sheet .markdown-body h1,
+.export-rendered-sheet .markdown-body h2,
 .export-rendered-sheet .markdown-body h3 {
   margin-top: 0.9rem;
   margin-bottom: 0.4rem;
   font-family: var(--font-display);
   font-weight: 800;
   letter-spacing: -0.015em;
-  color: var(--ink-carbon);
 }
 
 .export-rendered-sheet .markdown-body h1:first-child,
 .export-rendered-sheet .markdown-body h2:first-child,
 .export-rendered-sheet .markdown-body h3:first-child {
   margin-top: 0;
+}
+
+.export-rendered-sheet .markdown-body blockquote {
+  color: var(--ink-secondary);
+  border-left: 3px solid var(--line-ink);
+  background: var(--paper-recessed);
+  padding: 0.4rem 0.8rem;
+  border-radius: 0 8px 8px 0;
+}
+
+.export-rendered-sheet .markdown-body code {
+  background: var(--paper-recessed);
+  color: var(--ink-carbon);
+}
+
+.export-rendered-sheet .markdown-body pre {
+  background: var(--paper-recessed);
+  border: 1px solid var(--line-ink-soft);
+  color: var(--ink-carbon);
+}
+
+.export-rendered-sheet .markdown-body th {
+  background: var(--paper-recessed);
+}
+
+.export-rendered-sheet .markdown-body th,
+.export-rendered-sheet .markdown-body td {
+  border-color: var(--line-ink-soft);
+}
+
+.export-rendered-sheet .markdown-body hr {
+  border-top: 1px solid var(--line-ink-soft);
 }
 
 /* Shared textarea skin (custom prompt + editable Markdown view) */
@@ -11228,21 +11664,28 @@ a:focus-visible {
   font-family: var(--font-mono);
   font-size: 0.8rem;
   line-height: 1.55;
-  background: var(--surface-card, #fbf1e4);
-  color: var(--color-text);
-  transition: border-color var(--transition-fast), background
-    var(--transition-fast);
+  background: var(--paper-recessed);
+  color: var(--ink-carbon);
+  box-shadow: none;
+  transition:
+    border-color var(--transition-fast),
+    background var(--transition-fast),
+    box-shadow var(--transition-fast);
 }
 .export-textarea:focus {
   outline: none;
   border-color: var(--line-ink);
-  background: var(--surface-white-warm, #fffef7);
+  background: var(--paper-cream);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--role-enamel) 38%, transparent);
 }
 .export-preview-editor {
   font-family: var(--font-mono);
   white-space: pre-wrap;
   min-height: 14rem;
   resize: vertical;
+  border-width: 1px;
+  background: var(--paper-recessed);
+  color: var(--ink-carbon);
 }
 
 /* Inviting empty state */
@@ -11255,8 +11698,8 @@ a:focus-visible {
   padding: 1.5rem 1.2rem;
   border: 1.5px dashed var(--line-ink-soft);
   border-radius: 13px;
-  background: color-mix(in srgb, var(--surface-white-warm, #fffef7) 75%,
-    transparent);
+  background: var(--paper-tile);
+  box-shadow: none;
 }
 
 .export-empty-icon {
@@ -11266,11 +11709,11 @@ a:focus-visible {
   align-items: center;
   justify-content: center;
   border-radius: 10px;
-  border: var(--elev-2-border);
-  background: var(--role-enamel);
-  color: var(--role-enamel-ink);
+  border: 1px solid var(--line-ink-soft);
+  background: var(--role-header-wash);
+  color: var(--ink-carbon);
   font-size: 1rem;
-  box-shadow: var(--elev-2-shadow);
+  box-shadow: none;
   margin-bottom: 0.2rem;
 }
 
@@ -11287,7 +11730,7 @@ a:focus-visible {
   max-width: 22rem;
   font-size: 0.78rem;
   line-height: 1.45;
-  color: var(--color-text-secondary);
+  color: var(--ink-secondary);
 }
 
 /* Saved snapshots */
@@ -11307,16 +11750,16 @@ a:focus-visible {
 }
 
 .export-snap {
-  background: var(--elev-2-bg);
+  background: var(--paper-tile);
   border: var(--elev-2-border);
   border-radius: 11px;
   padding: 0.68rem 0.78rem;
-  box-shadow: var(--elev-2-shadow);
+  box-shadow: none;
 }
 
 .export-snap.is-active {
   border: var(--elev-2-active-border);
-  background: color-mix(in srgb, var(--role-enamel) 24%, var(--paper-cream));
+  background: var(--role-header-wash);
   box-shadow: var(--elev-2-active-shadow);
 }
 
@@ -11328,12 +11771,12 @@ a:focus-visible {
 }
 
 .export-snap-date {
-  color: var(--color-text-secondary);
+  color: var(--ink-secondary);
   font-size: 0.72rem;
 }
 
 .export-snap-body {
-  color: var(--color-text-secondary);
+  color: var(--ink-secondary);
   font-size: 0.75rem;
   line-height: 1.4;
   text-align: left;
@@ -11341,21 +11784,48 @@ a:focus-visible {
   cursor: pointer;
 }
 
-/* History drawer additions */
-.history-drawer__new {
-  padding: 1.25rem 1.5rem;
-  border-bottom: 1px solid rgba(31, 28, 24, 0.08);
-  flex-shrink: 0;
+/* Tier 3 ghost icon buttons for snapshot actions (.card-header-actions button outranks on headers) */
+.card-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.85rem;
+  height: 1.85rem;
+  position: relative;
+  border-radius: 999px;
+  border: var(--elev-3-border);
+  background: var(--elev-3-bg);
+  color: var(--elev-3-ink);
+  box-shadow: var(--elev-3-shadow);
+  font-size: 0.78rem;
+  cursor: pointer;
+  transition: background 140ms ease, color 140ms ease, transform 80ms ease;
 }
-
-.history-drawer-new-btn:hover {
-  transform: translate(-2px, -2px);
-  box-shadow: 6px 6px 0 0 rgba(30, 23, 20, 0.12);
+.card-icon-btn:hover {
+  background: var(--elev-3-hover-bg);
+  color: var(--elev-3-ink-hover);
+  box-shadow: none;
 }
-
-.history-drawer-new-btn:active {
-  transform: translate(2px, 2px);
-  box-shadow: 2px 2px 0 0 rgba(30, 23, 20, 0.12);
+.card-icon-btn:active {
+  transform: scale(0.95);
+}
+.card-icon-btn:focus-visible {
+  outline: 2px solid var(--line-ink);
+  outline-offset: 2px;
+}
+.card-icon-btn--quiet:hover {
+  background: var(--accent-rose-wash);
+  color: var(--ink-carbon);
+}
+@media (pointer: coarse) {
+  .card-icon-btn::after {
+    content: "";
+    position: absolute;
+    inset: 50%;
+    width: 44px;
+    height: 44px;
+    transform: translate(-50%, -50%);
+  }
 }
 
 /* Live route fallback when no PartyKit host is configured */

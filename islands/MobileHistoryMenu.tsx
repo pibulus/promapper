@@ -397,20 +397,20 @@ export default function MobileHistoryMenu() {
           order and screen-reader tree while invisible. */
       }
       <div
-        class={`history-drawer history-drawer-panel fixed inset-y-0 right-0 w-[420px] max-w-full ${
+        class={`history-drawer history-drawer-panel fixed ${
           isOpen.value ? "is-open" : "is-closed"
         }`}
         aria-hidden={!isOpen.value}
         // @ts-ignore inert is valid HTML; Preact's types lag behind
         inert={!isOpen.value ? true : undefined}
       >
-        {/* Header */}
-        <div class="history-drawer-header">
+        {/* Header — shared dashboard module wash + 1.5px ink border */}
+        <div class="dashboard-card-header history-drawer-header">
           <div class="card-header-title">
             <span class="card-header-icon" aria-hidden="true">
               <i class="fa fa-history"></i>
             </span>
-            <h2 class="card-header-heading" style={{ fontSize: "0.98rem" }}>
+            <h2 class="card-header-heading">
               Saved maps
             </h2>
             {conversations.value.length > 0 && (
@@ -434,6 +434,7 @@ export default function MobileHistoryMenu() {
         {/* New Conversation Button */}
         <div class="history-drawer__new">
           <button
+            type="button"
             onClick={handleNew}
             class="history-drawer-new-btn"
           >
@@ -446,6 +447,7 @@ export default function MobileHistoryMenu() {
               strokeWidth="3"
               strokeLinecap="round"
               strokeLinejoin="round"
+              aria-hidden="true"
             >
               <line x1="12" y1="5" x2="12" y2="19" />
               <line x1="5" y1="12" x2="19" y2="12" />
@@ -454,81 +456,109 @@ export default function MobileHistoryMenu() {
           </button>
         </div>
 
-        {/* All / Starred filter */}
+        {/* All / Starred segmented filter */}
         <div class="history-filter-row">
-          {(["all", "starred"] as FilterMode[]).map((mode) => (
-            <button
-              key={mode}
-              onClick={() => {
-                filterMode.value = mode;
-                searchQuery.value = "";
-              }}
-              class={`history-filter-btn${
-                filterMode.value === mode ? " is-active" : ""
-              }`}
-            >
-              {mode === "all" ? "All" : "★ Starred"}
-            </button>
-          ))}
+          <div
+            class="history-filter-segmented"
+            role="tablist"
+            aria-label="Filter saved maps"
+          >
+            {(["all", "starred"] as FilterMode[]).map((mode) => (
+              <button
+                key={mode}
+                type="button"
+                role="tab"
+                aria-selected={filterMode.value === mode}
+                onClick={() => {
+                  filterMode.value = mode;
+                  searchQuery.value = "";
+                }}
+                class={`history-filter-btn${
+                  filterMode.value === mode ? " is-active" : ""
+                }`}
+              >
+                {mode === "starred" && (
+                  <i
+                    class={filterMode.value === "starred"
+                      ? "fa-solid fa-star"
+                      : "fa-regular fa-star"}
+                    aria-hidden="true"
+                  >
+                  </i>
+                )}
+                <span>{mode === "all" ? "All" : "Starred"}</span>
+              </button>
+            ))}
+          </div>
         </div>
 
         {/* Search */}
         <div class="history-search">
-          <input
-            type="text"
-            value={searchQuery.value}
-            onInput={(e) =>
-              searchQuery.value = (e.target as HTMLInputElement).value}
-            placeholder="Search conversations"
-            aria-label="Search conversations"
-            class="w-full rounded px-2 py-1.5 focus:outline-none action-input--xs"
-          />
+          <div class="history-search-wrap">
+            <i
+              class="fa fa-magnifying-glass history-search__icon"
+              aria-hidden="true"
+            >
+            </i>
+            <input
+              type="text"
+              value={searchQuery.value}
+              onInput={(e) =>
+                searchQuery.value = (e.target as HTMLInputElement).value}
+              placeholder="Search saved maps"
+              aria-label="Search conversations"
+              class="history-search-input"
+            />
+            {searchQuery.value && (
+              <button
+                type="button"
+                class="history-search__clear"
+                onClick={() => (searchQuery.value = "")}
+                aria-label="Clear search"
+              >
+                <i class="fa fa-xmark" aria-hidden="true"></i>
+              </button>
+            )}
+          </div>
         </div>
 
         {/* Conversation List */}
-        <div
-          class="history-drawer__list overflow-y-auto space-y-3"
-          style={{ padding: "1rem 1.5rem", flex: 1 }}
-        >
+        <div class="history-drawer__list space-y-3">
           {groupedConversations.value.length === 0
             ? (
-              <div
-                style={{
-                  textAlign: "center",
-                  padding: "3rem 1rem",
-                  color: "var(--color-text-secondary)",
-                }}
-              >
-                <div
-                  style={{
-                    fontSize: "3rem",
-                    marginBottom: "1rem",
-                    opacity: 0.4,
-                  }}
-                >
-                  {filterMode.value === "starred" ? "★" : "✨"}
+              <div class="history-empty-state">
+                <div class="history-empty-icon" aria-hidden="true">
+                  <i
+                    class={searchQuery.value.trim()
+                      ? "fa fa-magnifying-glass"
+                      : filterMode.value === "starred"
+                      ? "fa-regular fa-star"
+                      : "fa fa-history"}
+                  >
+                  </i>
                 </div>
-                <p
-                  style={{
-                    fontSize: "var(--text-size)",
-                    fontWeight: "500",
-                    lineHeight: "var(--line-height)",
-                  }}
-                >
-                  {filterMode.value === "starred"
+                <p class="history-empty-copy">
+                  {searchQuery.value.trim()
                     ? (
                       <>
-                        No starred conversations yet.<br />
+                        No maps matching &ldquo;{searchQuery.value.trim()}
+                        &rdquo;.
+                      </>
+                    )
+                    : filterMode.value === "starred"
+                    ? (
+                      <>
+                        No starred maps yet.<br />
                         Tap the{" "}
                         <i class="fa-regular fa-star" aria-hidden="true"></i>
                         {" "}
-                        on any conversation to pin it here.
+                        on any map to pin it here.
                       </>
                     )
                     : (
                       <>
-                        No conversations yet.<br />
-                        Start creating some magic!
+                        No saved maps yet.<br />
+                        Start a fresh map to populate the drawer.
                       </>
                     )}
                 </p>
@@ -538,141 +568,115 @@ export default function MobileHistoryMenu() {
               groupedConversations.value.map((group) => (
                 <div key={group.label}>
                   <div class="history-date-group">{group.label}</div>
-                  {group.items.map((conv) => {
-                    const isActive = activeId === conv.id;
-                    const fullTitle = conv.conversation.title || "Untitled";
-                    const truncatedTitle = fullTitle.length > 35
-                      ? `${fullTitle.substring(0, 35)}…`
-                      : fullTitle;
-                    // Use cached date formatter for better performance
-                    const dateStr = dateFormatter.format(
-                      new Date(conv.updatedAt),
-                    );
+                  <div class="history-group-items">
+                    {group.items.map((conv) => {
+                      const isActive = activeId === conv.id;
+                      const fullTitle = conv.conversation.title || "Untitled";
+                      const truncatedTitle = fullTitle.length > 35
+                        ? `${fullTitle.substring(0, 35)}…`
+                        : fullTitle;
+                      // Use cached date formatter for better performance
+                      const dateStr = dateFormatter.format(
+                        new Date(conv.updatedAt),
+                      );
 
-                    return (
-                      <div
-                        key={conv.id}
-                        class={`history-item history-drawer__item${
-                          isActive ? " active" : ""
-                        }`}
-                      >
+                      return (
                         <div
-                          style={{
-                            display: "flex",
-                            alignItems: "start",
-                            justifyContent: "space-between",
-                            gap: "0.5rem",
-                          }}
+                          key={conv.id}
+                          class={`history-item history-drawer__item${
+                            isActive ? " active" : ""
+                          }`}
                         >
-                          <button
-                            onClick={() => handleLoad(conv.id)}
-                            class="flex-1 text-left bg-transparent border-none cursor-pointer p-0"
-                          >
-                            <h3
-                              title={fullTitle}
-                              class="history-item-heading"
+                          <div class="flex items-start justify-between gap-2">
+                            <button
+                              type="button"
+                              onClick={() => handleLoad(conv.id)}
+                              class="history-item-main flex-1 text-left bg-transparent border-none cursor-pointer p-0"
                             >
-                              {truncatedTitle}
-                            </h3>
-                            <div
-                              class="flex flex-wrap items-center gap-2 mt-2"
-                              style={{ fontSize: "var(--tiny-size)" }}
-                            >
-                              <span class="history-item-badge history-item-badge--accent">
-                                {conv.nodes.length} topics
-                              </span>
-                              <span class="history-item-badge history-item-badge--soft">
-                                {conv.actionItems.length} items
-                              </span>
+                              <h3
+                                title={fullTitle}
+                                class="history-item-heading"
+                              >
+                                {truncatedTitle}
+                              </h3>
+                              <div class="flex flex-wrap items-center gap-1.5 mt-1.5">
+                                <span class="history-item-badge history-item-badge--accent">
+                                  {conv.nodes.length} topics
+                                </span>
+                                <span class="history-item-badge history-item-badge--soft">
+                                  {conv.actionItems.length} items
+                                </span>
+                              </div>
+                              <p class="history-item-date">
+                                {dateStr}
+                              </p>
+                            </button>
+
+                            <div class="history-item-actions">
+                              {/* Star toggle */}
+                              <button
+                                type="button"
+                                onClick={(e) => handleToggleStar(e, conv.id)}
+                                title={conv.starred
+                                  ? "Unstar"
+                                  : "Star conversation"}
+                                aria-label={conv.starred
+                                  ? "Unstar map"
+                                  : "Star map"}
+                                class={`history-action-btn history-star-btn${
+                                  conv.starred ? " is-starred" : ""
+                                }`}
+                              >
+                                <i
+                                  class={conv.starred
+                                    ? "fa-solid fa-star"
+                                    : "fa-regular fa-star"}
+                                  aria-hidden="true"
+                                >
+                                </i>
+                              </button>
+
+                              {/* Delete */}
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleDelete(conv.id);
+                                }}
+                                class="history-action-btn history-delete-btn"
+                                data-tip="Delete"
+                                data-tip-align="right"
+                                aria-label="Delete map"
+                              >
+                                <i
+                                  class="fa-regular fa-trash-can"
+                                  aria-hidden="true"
+                                >
+                                </i>
+                              </button>
                             </div>
-                            <p class="history-item-date">
-                              {dateStr}
-                            </p>
-                          </button>
-
-                          <div
-                            style={{
-                              display: "flex",
-                              flexDirection: "column",
-                              gap: "0.5rem",
-                              alignItems: "center",
-                            }}
-                          >
-                            {/* Star toggle */}
-                            <button
-                              onClick={(e) => handleToggleStar(e, conv.id)}
-                              title={conv.starred
-                                ? "Unstar"
-                                : "Star conversation"}
-                              class={`history-action-btn history-star-btn${
-                                conv.starred ? " is-starred" : ""
-                              }`}
-                            >
-                              <i
-                                class={conv.starred
-                                  ? "fa-solid fa-star"
-                                  : "fa-regular fa-star"}
-                                aria-hidden="true"
-                              >
-                              </i>
-                            </button>
-
-                            {/* Delete */}
-                            <button
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleDelete(conv.id);
-                              }}
-                              class="history-action-btn history-delete-btn"
-                              data-tip="Delete"
-                              data-tip-align="right"
-                            >
-                              <i
-                                class="fa-regular fa-trash-can"
-                                aria-hidden="true"
-                              >
-                              </i>
-                            </button>
                           </div>
                         </div>
-                      </div>
-                    );
-                  })}
+                      );
+                    })}
+                  </div>
                 </div>
               ))
             )}
         </div>
 
         {/* Backup / Restore footer */}
-        <div
-          style={{
-            padding: "0.75rem 1.5rem",
-            borderTop: "1px solid rgba(31, 28, 24, 0.08)",
-            background: "rgba(31, 28, 24, 0.02)",
-            display: "flex",
-            flexDirection: "column",
-            gap: "0.625rem",
-            flexShrink: 0,
-          }}
-        >
+        <div class="history-drawer-footer">
           {/* Storage meter — makes the local-space ceiling visible */}
-          <div
-            style={{ display: "flex", flexDirection: "column", gap: "0.3rem" }}
-          >
-            <div
-              style={{
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "baseline",
-                fontSize: "var(--tiny-size)",
-                color: "var(--color-text-secondary)",
-                fontWeight: "500",
-              }}
-            >
+          <div class="history-storage">
+            <div class="history-storage__meta">
               <span>
                 {conversations.value.length} saved
               </span>
-              <span title="Conversations are stored in this browser's local storage (about 5MB). Export a backup to keep them safe.">
+              <span
+                class="history-storage__size"
+                title="Conversations are stored in this browser's local storage (about 5MB). Export a backup to keep them safe."
+              >
                 {formatBytes(storage.value.used)} ·{" "}
                 {Math.round(storage.value.percentage)}%
               </span>
@@ -683,12 +687,7 @@ export default function MobileHistoryMenu() {
                 visual contract, warning = recession, never alarm. */
             }
             <div
-              style={{
-                height: "5px",
-                borderRadius: "var(--btn-radius-pill)",
-                background: "rgba(31, 28, 24, 0.08)",
-                overflow: "hidden",
-              }}
+              class="history-storage__track"
               role="progressbar"
               aria-valuenow={Math.round(storage.value.percentage)}
               aria-valuemin={0}
@@ -696,46 +695,40 @@ export default function MobileHistoryMenu() {
               aria-label="Local storage used"
             >
               <div
+                class={`history-storage__fill${
+                  storage.value.percentage >= 80 ? " is-high" : ""
+                }`}
                 style={{
-                  height: "100%",
                   width: `${
                     Math.min(100, Math.max(2, storage.value.percentage))
                   }%`,
-                  borderRadius: "var(--btn-radius-pill)",
-                  background: storage.value.percentage >= 80
-                    ? "color-mix(in srgb, var(--color-accent) 45%, var(--color-text-secondary))"
-                    : "var(--color-accent)",
-                  opacity: storage.value.percentage >= 80 ? 0.85 : 1,
-                  transition: "width var(--transition-fast)",
                 }}
               />
             </div>
           </div>
 
-          {/* Backup actions */}
-          <div
-            style={{
-              display: "flex",
-              gap: "0.625rem",
-              alignItems: "center",
-            }}
-          >
+          {/* Labeled backup utility pills */}
+          <div class="history-backup-row">
             <button
-              onClick={handleExport}
-              class="history-backup-btn history-backup-btn--export"
-              data-tip="Save a JSON backup"
-              aria-label="Save a JSON backup"
+              type="button"
+              onClick={() => importInputRef.current?.click()}
+              class="history-backup-btn"
+              title="Merge from a backup file"
+              aria-label="Import backup file"
             >
-              <i class="fa fa-download" aria-hidden="true"></i>
+              <i class="fa fa-upload" aria-hidden="true"></i>
+              <span>Import</span>
             </button>
 
             <button
-              onClick={() => importInputRef.current?.click()}
-              class="history-backup-btn history-backup-btn--import"
-              data-tip="Merge from a backup file"
-              aria-label="Import a backup file"
+              type="button"
+              onClick={handleExport}
+              class="history-backup-btn"
+              title="Save a JSON backup"
+              aria-label="Export JSON backup"
             >
-              <i class="fa fa-upload" aria-hidden="true"></i>
+              <i class="fa fa-download" aria-hidden="true"></i>
+              <span>Export backup</span>
             </button>
 
             {/* Hidden file input */}
@@ -753,12 +746,7 @@ export default function MobileHistoryMenu() {
       {/* Delete Confirmation Modal */}
       {showConfirmDelete.value && (
         <div
-          class="fixed inset-0 flex items-center justify-center z-50 px-4"
-          style={{
-            background: "rgba(31, 28, 24, 0.45)",
-            backdropFilter: "blur(8px)",
-            WebkitBackdropFilter: "blur(8px)",
-          }}
+          class="history-delete-backdrop"
           onClick={(e) => {
             if (e.target === e.currentTarget) cancelDelete();
           }}
@@ -767,99 +755,29 @@ export default function MobileHistoryMenu() {
             role="dialog"
             aria-modal="true"
             aria-label="Delete this conversation?"
-            style={{
-              background: "var(--soft-cream)",
-              backdropFilter: "blur(20px)",
-              WebkitBackdropFilter: "blur(20px)",
-              borderRadius: "var(--border-radius-xl)",
-              border: `3px solid var(--color-danger-border)`,
-              boxShadow: "var(--shadow-xl)",
-              padding: "2rem",
-              maxWidth: "400px",
-              width: "100%",
-            }}
+            class="history-delete-dialog"
           >
-            <h3
-              style={{
-                fontSize: "var(--font-size-lg)",
-                fontWeight: "700",
-                marginBottom: "0.75rem",
-                color: "var(--color-text)",
-                lineHeight: "1.2",
-              }}
-            >
+            <h3 class="history-delete-dialog__title">
               Delete this conversation?
             </h3>
-            <p
-              style={{
-                fontSize: "var(--text-size)",
-                color: "var(--color-text-secondary)",
-                marginBottom: "1.5rem",
-                lineHeight: "var(--line-height)",
-              }}
-            >
+            <p class="history-delete-dialog__copy">
               This removes the conversation and all its data. You'll have a few
               seconds to undo if you change your mind.
             </p>
-            <div style={{ display: "flex", gap: "0.75rem" }}>
+            <div class="history-delete-dialog__actions">
               <button
+                type="button"
                 onClick={confirmDelete}
-                style={{
-                  flex: 1,
-                  padding: "14px 20px",
-                  fontSize: "var(--heading-size)",
-                  fontWeight: "700",
-                  // Destructive = recession + warm rose wash, never alarm
-                  // red (docs/COLOR-SYSTEM.md standing law) — this used to
-                  // be a solid --color-danger fill, which that same law
-                  // reserves for a class of modal this isn't meant to be.
-                  border:
-                    `3px solid color-mix(in srgb, var(--color-accent) 45%, transparent)`,
-                  borderRadius: "12px",
-                  background: "var(--accent-rose-wash)",
-                  color: "var(--color-text)",
-                  cursor: "pointer",
-                  transition: "all var(--transition-medium)",
-                  boxShadow: "var(--shadow-md)",
-                }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.transform = "translateY(-2px)";
-                  e.currentTarget.style.boxShadow = "var(--shadow-lg)";
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.transform = "translateY(0)";
-                  e.currentTarget.style.boxShadow = "var(--shadow-md)";
-                }}
+                class="history-delete-dialog__btn history-delete-dialog__btn--confirm"
               >
                 Delete
               </button>
               <button
+                type="button"
                 onClick={cancelDelete}
                 // Focus lands on the safe action when the dialog opens.
                 autofocus
-                style={{
-                  flex: 1,
-                  padding: "14px 20px",
-                  fontSize: "var(--heading-size)",
-                  fontWeight: "700",
-                  border: "3px solid rgba(31, 28, 24, 0.16)",
-                  borderRadius: "12px",
-                  background: "rgba(31, 28, 24, 0.05)",
-                  color: "var(--color-text)",
-                  cursor: "pointer",
-                  transition: "all var(--transition-medium)",
-                  boxShadow: "0 4px 0 0 rgba(31, 28, 24, 0.08)",
-                }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.transform = "translateY(-2px)";
-                  e.currentTarget.style.boxShadow =
-                    "0 6px 0 0 rgba(31, 28, 24, 0.08)";
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.transform = "translateY(0)";
-                  e.currentTarget.style.boxShadow =
-                    "0 4px 0 0 rgba(31, 28, 24, 0.08)";
-                }}
+                class="history-delete-dialog__btn history-delete-dialog__btn--cancel"
               >
                 Cancel
               </button>
