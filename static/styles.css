@@ -7779,6 +7779,17 @@ html.is-board-dragging [data-tip]::before {
   }
 }
 
+@media (min-width: 768px) and (max-width: 819px) {
+  .topic-node-detail__actions .topic-node-action {
+    padding: 0 0.22rem;
+  }
+
+  .topic-node-detail__actions .topic-node-action--recede {
+    min-width: 1.9rem;
+    padding: 0 0.4rem;
+  }
+}
+
 .history-drawer {
   /* Character in the slide: a springy settle (slight overshoot) instead of
      a flat ease — the drawer ARRIVES rather than merely appearing. */
@@ -8645,6 +8656,7 @@ a:focus-visible {
 
 /* The emoji glyph — the hero. Drop-shadow lifts it off the disc. */
 .node-group .emoji {
+  fill: var(--ink-carbon);
   filter: drop-shadow(0 2px 3px rgba(30, 23, 20, 0.22));
   pointer-events: none;
   user-select: none;
