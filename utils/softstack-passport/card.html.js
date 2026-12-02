@@ -90,8 +90,10 @@ const GHOST_SEAL = `<div class="ghost-seal" data-slot="qr-ghost" aria-hidden="tr
  * @param {boolean} [options.customAvatar] Show the reset affordance
  * @param {string} [options.qrUrl] Anchor href for the sync stamp
  * @param {string} [options.qrImageUrl] Data-URI QR image; omit for the ghost seal
- * @param {boolean} [options.revealed] Show the 4 words instead of the resting mask
- * @param {boolean} [options.showQr] Show the pairing QR instead of the resting ghost seal
+ * @param {"front"|"back"|"auto"} [options.face] front = licence (default) ·
+ *   back = hand-off plate · auto = both faces, flippable
+ * @param {boolean} [options.revealed] Legacy: maps to face "back" (the words live there now)
+ * @param {boolean} [options.showQr] Legacy: front never carries the QR any more; kept for call-site compatibility
  * @param {boolean} [options.copied]
  * @param {boolean} [options.squishing]
  * @param {boolean} [options.reducedMotion]
@@ -112,6 +114,7 @@ export function renderMembershipCard({
 	copied = false,
 	squishing = false,
 	reducedMotion = false,
+	face = "front",
 }) {
 	const resolvedQrImage = qrImageUrl || qrSvg;
 	const name = identity?.name || "Passport Pending";
@@ -121,19 +124,28 @@ export function renderMembershipCard({
 	// hash-derived words here (and copying them) handed holders a passkey that
 	// unlocked nothing; say Passport ID and show the code instead.
 	const hasPasskey = Boolean(phrase);
-	const displayPhrase = hasPasskey
-		? revealed
-			? phrase
-			: maskPassphrase(phrase)
-		: memberId;
+	const flippable = face === "auto";
+	const showingBack = face === "back" || (face === "auto" && revealed);
+	// On a two-faced card the front is a licence: it carries the PUBLIC handle.
+	// The words live on the back, beside the QR that encodes them — masking four
+	// dots next to a scannable code was the theatre this replaces.
+	const displayPhrase = flippable
+		? memberId
+		: hasPasskey
+			? revealed
+				? phrase
+				: maskPassphrase(phrase)
+			: memberId;
 	const initials = identity?.initials || "SS";
 	const isPlaceholder = Boolean(identity?.isFallback);
 	const kicker = isPreview ? "Passport Preview" : `${appName} Passport`;
 	const passkeyLabel = isPreview
 		? "Sample Passkey"
-		: hasPasskey
-			? "4-Word Passkey"
-			: "Passport ID";
+		: flippable
+			? "Passport ID"
+			: hasPasskey
+				? "4-Word Passkey"
+				: "Passport ID";
 	const chipLabel = isPreview
 		? "Passport preview (sample)"
 		: hasPasskey
@@ -151,11 +163,17 @@ export function renderMembershipCard({
 	const tapHint = isPreview
 		? ""
 		: `<span class="passport-tap-hint">tap to copy</span>`;
+	// A flippable card turns over instead of revealing in place: the control sits
+	// where REVEAL used to and means the same thing — "I need the words".
 	const revealBtn = isPreview || !hasPasskey
 		? ""
-		: `<button type="button" class="passport-reveal-btn" data-passport-reveal aria-pressed="${
-				revealed ? "true" : "false"
-		  }">${revealed ? "Hide" : "Reveal"}</button>`;
+		: flippable
+			? `<button type="button" class="passport-reveal-btn" data-passport-flip-toggle aria-pressed="${
+					showingBack ? "true" : "false"
+			  }">${showingBack ? "Front" : "Show code"}</button>`
+			: `<button type="button" class="passport-reveal-btn" data-passport-reveal aria-pressed="${
+					revealed ? "true" : "false"
+			  }">${revealed ? "Hide" : "Reveal"}</button>`;
 
 	const avatar = avatarUri
 		? `<img src="${escapeHtml(avatarUri)}" alt="" class="avatar-img" draggable="false" />`
@@ -165,24 +183,29 @@ export function renderMembershipCard({
 		? `<button type="button" class="avatar-reset" title="Reset to default avatar" aria-label="Reset custom Passport avatar">&times;</button>`
 		: "";
 
-	const qr = showQr && resolvedQrImage
-		? !isPreview && qrUrl
-			? `<a class="passport-qr-stamp" href="${escapeHtml(qrUrl)}" aria-label="Open ${escapeHtml(appName)} on another device">
-				<img src="${escapeHtml(resolvedQrImage)}" alt="" decoding="async" referrerpolicy="no-referrer" loading="eager" />
-				<span class="qr-tap-hint" aria-hidden="true">tap to sync</span>
-			</a>`
-			: `<div class="passport-qr-stamp passport-qr-stamp--preview" aria-hidden="true">
-				<img src="${escapeHtml(resolvedQrImage)}" alt="" decoding="async" referrerpolicy="no-referrer" loading="eager" />
-			</div>`
-		: resolvedQrImage && !isPreview
-			? `<button type="button" class="ghost-seal ghost-seal--interactive" data-slot="qr-ghost" data-passport-qr-toggle title="Pair a device" aria-label="Pair a device">
-			<svg class="ghost-mark" viewBox="0 0 32 36" focusable="false" aria-hidden="true">
-				<path d="M16 3c-7.1 0-12 5.4-12 13.1V32l3.5-2.2L11 32l3.5-2.2L18 32l3.5-2.2L25 32l3-1.9v-14C28 8.4 23.1 3 16 3Z" />
-				<circle cx="11.5" cy="16" r="2.4" />
-				<circle cx="20.5" cy="16" r="2.4" />
-			</svg>
-		</button>`
-			: GHOST_SEAL;
+	// A flippable front carries no hand-off at all: the code lives on the back,
+	// where the words are. Otherwise the front is masking dots next to a scannable
+	// copy of the same four words — the exact thing two faces replace.
+	const qr = flippable
+		? ""
+		: showQr && resolvedQrImage
+			? !isPreview && qrUrl
+				? `<a class="passport-qr-stamp" href="${escapeHtml(qrUrl)}" aria-label="Open ${escapeHtml(appName)} on another device">
+					<img src="${escapeHtml(resolvedQrImage)}" alt="" decoding="async" referrerpolicy="no-referrer" loading="eager" />
+					<span class="qr-tap-hint" aria-hidden="true">tap to sync</span>
+				</a>`
+				: `<div class="passport-qr-stamp passport-qr-stamp--preview" aria-hidden="true">
+					<img src="${escapeHtml(resolvedQrImage)}" alt="" decoding="async" referrerpolicy="no-referrer" loading="eager" />
+				</div>`
+			: resolvedQrImage && !isPreview
+				? `<button type="button" class="ghost-seal ghost-seal--interactive" data-slot="qr-ghost" data-passport-qr-toggle title="Pair a device" aria-label="Pair a device">
+				<svg class="ghost-mark" viewBox="0 0 32 36" focusable="false" aria-hidden="true">
+					<path d="M16 3c-7.1 0-12 5.4-12 13.1V32l3.5-2.2L11 32l3.5-2.2L18 32l3.5-2.2L25 32l3-1.9v-14C28 8.4 23.1 3 16 3Z" />
+					<circle cx="11.5" cy="16" r="2.4" />
+					<circle cx="20.5" cy="16" r="2.4" />
+				</svg>
+			</button>`
+				: GHOST_SEAL;
 
 	const classes = [
 		"passport-card",
@@ -194,11 +217,32 @@ export function renderMembershipCard({
 		.filter(Boolean)
 		.join(" ");
 
-	const phraseAttr = revealed
+	const phraseAttr = revealed && !flippable
 		? ` data-passport-phrase="${escapeHtml(phrase)}"`
 		: ` data-passport-masked="true"`;
 
-	return `<div class="${classes}" style="${escapeHtml(cardStyleFor(skin))}" role="button" tabindex="0" aria-label="${cardAria}" data-passport-card data-card-app="${escapeHtml(appName)}" data-passport-name="${escapeHtml(name)}"${phraseAttr} data-member-id="${escapeHtml(memberId)}" data-palette="${escapeHtml(skin.palette.name)}" data-holo="${escapeHtml(skin.choices.holo)}" data-frame="${escapeHtml(skin.choices.frame)}" data-texture="${escapeHtml(skin.choices.texture)}" data-type="${escapeHtml(skin.choices.type)}" data-avatar="${escapeHtml(skin.avatarStyle)}">
+	/* ── the back: how to carry it ──────────────────────────────────────── */
+	const backQr = resolvedQrImage
+		? `<img src="${escapeHtml(resolvedQrImage)}" alt="" decoding="async" referrerpolicy="no-referrer" loading="eager" />`
+		: "";
+	const backInner = `
+		<span class="passport-back-stripe" aria-hidden="true"></span>
+		<div class="passport-back-copy">
+			<span class="passport-back-eyebrow">${escapeHtml(appName)} Passport · back</span>
+			<span class="passport-back-name">${escapeHtml(name)}</span>
+			<span class="passport-back-rule" aria-hidden="true"></span>
+			<span class="passport-back-label">4-word passkey</span>
+			<span class="passport-back-phrase">${escapeHtml(hasPasskey ? phrase : "—")}</span>
+			<span class="passport-back-meta">${escapeHtml(memberId)}</span>
+			${
+				flippable
+					? `<button type="button" class="passport-back-btn" data-passport-flip-toggle>Front</button>`
+					: ""
+			}
+		</div>
+		<div class="passport-back-qr" aria-hidden="${backQr ? "false" : "true"}">${backQr}</div>`;
+
+	const front = `<div class="${classes}" style="${escapeHtml(cardStyleFor(skin))}" role="button" tabindex="0" aria-label="${cardAria}" data-passport-card data-card-app="${escapeHtml(appName)}" data-passport-name="${escapeHtml(name)}"${phraseAttr} data-member-id="${escapeHtml(memberId)}" data-palette="${escapeHtml(skin.palette.name)}" data-holo="${escapeHtml(skin.choices.holo)}" data-frame="${escapeHtml(skin.choices.frame)}" data-texture="${escapeHtml(skin.choices.texture)}" data-type="${escapeHtml(skin.choices.type)}" data-avatar="${escapeHtml(skin.avatarStyle)}">
 		<div class="passport-substrate" aria-hidden="true"></div>
 		<div class="passport-glow" aria-hidden="true"></div>
 		<div class="holofoil" aria-hidden="true"></div>
@@ -236,6 +280,25 @@ export function renderMembershipCard({
 			${qr}
 		</div>
 	</div>`;
+
+	if (face === "back") {
+		// Static hand-off plate: no flip, no front — what the email sends.
+		return `<div class="passport-card-back passport-card-back--solo" style="${escapeHtml(
+			cardStyleFor(skin)
+		)}" role="img" aria-label="Passkey and pairing code for ${escapeHtml(name)}" data-passport-card-back data-member-id="${escapeHtml(memberId)}">${backInner}</div>`;
+	}
+
+	if (!flippable) return front;
+
+	// Both faces: the wrapper carries the skin vars so the back inherits the palette.
+	return `<div class="passport-flip" data-passport-flip="${showingBack ? "back" : "front"}" style="${escapeHtml(
+		cardStyleFor(skin)
+	)}">
+	<div class="passport-flip__inner">
+		${front}
+		<div class="passport-card-back" aria-hidden="${showingBack ? "false" : "true"}">${backInner}</div>
+	</div>
+</div>`;
 }
 
 export const renderCardHtml = renderMembershipCard;

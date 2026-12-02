@@ -49,3 +49,36 @@ is not a bundle: it does not change the code, name, phrase or card.
 pinned in `scripts/check.mjs` and in each app's parity test. `test-vectors.json`
 pins the phrase (`umbra-scanner-amplify-cosmos`), derived code (`SS-FA39-DE19-4608`),
 identity (`Quiet Tapir`), card skin/palette, and legacy migration fixture (`SS-03D2-9722-1310`).
+
+## Faces — the card is two-sided (2026-12-03)
+
+`renderMembershipCard({ …, face })` takes `"front"` (default), `"back"`, or `"auto"`.
+
+- **front** — the licence: moniker, face, palette, and the **public `SS-` handle**.
+  It never carries the passkey and never carries the QR.
+- **back** — the hand-off: the four words in plain mono, the pairing QR, the code.
+- **auto** — both, flippable. `togglePassportFace()` / `wirePassportFlip()` in
+  `index.js` are the whole controller; apps should not re-implement the flip.
+
+**Why.** Masking four dots on the same face as a scannable QR of those four words
+was the appearance of security, not the thing itself — anyone who can see the card
+can scan it. The words moved to the back, beside the code that encodes them, which
+is also the face the email has always rendered statically (`face: "back"`).
+
+`revealed` and `showQr` still work and now map onto faces: `revealed: true` starts
+a flippable card on its back, and `showQr` no longer prints a QR on a front.
+
+## The arm contract
+
+The passport names you; each app brings a **storage arm**. To claim the passport,
+an arm must:
+
+1. key its vault on the **`SS-` code** (the phrase is one-way — an arm keyed on the
+   phrase cannot be recovered by the credential we email);
+2. encrypt at rest, with the key derivation declared;
+3. honour the fleet's single recovery rule: **email the passphrase at issue**
+   (the only moment it is known) and treat the code as the public handle.
+
+Merge granularity and extras (audio, embeddings) stay per-app and must be published
+as capabilities rather than promised as parity. See
+`docs/AUDIT-2026-12-03-arcade-vs-fleet.md` for the current state of each arm.

@@ -760,3 +760,192 @@
 		background-position: 100% 65%;
 	}
 }
+
+/* ══════════════════════════════════════════════════════════════════════════
+   TWO FACES (2026-12-03)
+   Front = the licence. Back = the hand-off: the four words, the QR, the code.
+   A flip replaces `revealed` + `showQr`, because masking four dots beside a
+   scannable code of the same four words was the appearance of security, not
+   the thing itself.
+
+   Markup comes from renderMembershipCard({ face: "auto" }) — the wrapper owns
+   the 3D, the two children are the faces. Opt out with face: "front".
+   ══════════════════════════════════════════════════════════════════════════ */
+
+.passport-flip {
+	position: relative;
+	width: 100%;
+	max-width: 342px;
+	perspective: 1600px;
+}
+
+.passport-flip__inner {
+	position: relative;
+	transform-style: preserve-3d;
+	transition: transform 520ms cubic-bezier(0.4, 0.15, 0.2, 1);
+}
+
+.passport-flip[data-passport-flip="back"] .passport-flip__inner {
+	transform: rotateY(180deg);
+}
+
+.passport-flip .passport-card,
+.passport-flip .passport-card-back {
+	-webkit-backface-visibility: hidden;
+	backface-visibility: hidden;
+}
+
+/* The card keeps its own aspect-ratio; the back is pinned to that same box
+   (not sized by its own aspect-ratio, or padding would push it out). */
+.passport-flip .passport-card-back {
+	position: absolute;
+	inset: 0;
+	width: auto;
+	height: auto;
+	aspect-ratio: auto;
+	transform: rotateY(180deg);
+}
+
+/* A flippable front shows the Passport ID and its own control; the legacy
+   "tap to copy" hint has nowhere to live and only ended up clipped. */
+.passport-flip .passport-tap-hint { display: none; }
+
+@media (prefers-reduced-motion: reduce) {
+	.passport-flip__inner { transition: none; }
+}
+
+/* ── the plate itself ─────────────────────────────────────────────────── */
+
+.passport-card-back {
+	--back-paper: #fffef7;
+	box-sizing: border-box;
+	position: relative;
+	display: flex;
+	align-items: center;
+	gap: 0.85rem;
+	width: 100%;
+	max-width: 342px;
+	aspect-ratio: 1.586 / 1;
+	padding: 1.25rem;
+	overflow: hidden;
+	border-radius: var(--f-radius, 1.55rem);
+	border: var(--f-border, 2px solid rgba(255, 254, 247, 0.38));
+	color: var(--back-paper);
+	background:
+		radial-gradient(120% 100% at 8% 0%, var(--p-accent-22, rgba(255, 210, 76, 0.22)), transparent 58%),
+		radial-gradient(90% 90% at 100% 100%, var(--p-glow-24, rgba(78, 205, 196, 0.24)), transparent 60%),
+		repeating-linear-gradient(0deg, rgba(255, 254, 247, 0.045) 0 1px, transparent 1px 5px),
+		linear-gradient(160deg, #1b1510, #120d0a 72%);
+	box-shadow: var(--f-shadow, 0 24px 48px var(--p-glow-38, rgba(0, 0, 0, 0.38)));
+}
+
+.passport-card-back--solo {
+	max-width: 342px;
+}
+
+.passport-back-stripe {
+	position: absolute;
+	inset: 0 0 auto 0;
+	height: 11px;
+	background: linear-gradient(180deg, #0a0806, #2a1e14 52%, #0a0806);
+	box-shadow: inset 0 1px 0 var(--p-accent-22, rgba(255, 224, 150, 0.22));
+	border-bottom: 1px solid var(--p-glow-20, rgba(255, 224, 150, 0.16));
+}
+
+.passport-back-copy {
+	flex: 1 1 auto;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+}
+
+.passport-back-eyebrow {
+	font-size: 0.56rem;
+	letter-spacing: 0.2em;
+	text-transform: uppercase;
+	color: var(--p-accent, #ffd24c);
+	opacity: 0.9;
+}
+
+.passport-back-name {
+	margin-top: 0.15rem;
+	font-size: 1.28rem;
+	font-weight: 800;
+	line-height: 1.06;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.passport-back-rule {
+	height: 1px;
+	margin: 0.4rem 0 0.35rem;
+	background: linear-gradient(90deg, var(--p-accent-40, rgba(255, 210, 76, 0.4)), transparent);
+}
+
+.passport-back-label {
+	font-size: 0.52rem;
+	letter-spacing: 0.18em;
+	text-transform: uppercase;
+	color: rgba(255, 254, 247, 0.5);
+}
+
+.passport-back-phrase {
+	margin-top: 0.1rem;
+	font-family: ui-monospace, "SFMono-Regular", Menlo, monospace;
+	font-size: 0.86rem;
+	font-weight: 700;
+	line-height: 1.25;
+	letter-spacing: 0.02em;
+	color: var(--back-paper);
+	overflow-wrap: anywhere;
+}
+
+.passport-back-meta {
+	margin-top: 0.3rem;
+	font-family: ui-monospace, "SFMono-Regular", Menlo, monospace;
+	font-size: 0.54rem;
+	letter-spacing: 0.14em;
+	color: rgba(255, 254, 247, 0.42);
+}
+
+.passport-back-qr {
+	flex: 0 0 auto;
+	width: 37%;
+	max-width: 118px;
+	aspect-ratio: 1;
+	padding: 0.35rem;
+	border-radius: 0.7rem;
+	background: var(--back-paper);
+	box-shadow: 0 8px 18px rgba(0, 0, 0, 0.45), inset 0 0 0 1px rgba(30, 23, 20, 0.1);
+}
+
+.passport-back-qr img {
+	display: block;
+	width: 100%;
+	height: 100%;
+	border-radius: 0;
+	object-fit: contain;
+}
+
+.passport-back-btn {
+	appearance: none;
+	cursor: pointer;
+	align-self: flex-start;
+	margin-top: 0.5rem;
+	padding: 0.2rem 0.55rem;
+	font: inherit;
+	font-size: 0.6rem;
+	letter-spacing: 0.12em;
+	text-transform: uppercase;
+	color: rgba(255, 254, 247, 0.72);
+	background: transparent;
+	border: 1px solid rgba(255, 254, 247, 0.24);
+	border-radius: 0.4rem;
+}
+
+.passport-back-btn:hover {
+	color: var(--back-paper);
+	border-color: rgba(255, 254, 247, 0.5);
+}
