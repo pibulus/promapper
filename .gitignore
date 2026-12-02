@@ -63,3 +63,9 @@ scripts/fa-venv/
 
 # Generated at build time by scripts/stamp-version.ts
 static/version.json
+
+# Local agent & ops notes (untracked on GitHub)
+.claude
+CLAUDE.md
+GLOSSARY.md
+BACKLOG.md
