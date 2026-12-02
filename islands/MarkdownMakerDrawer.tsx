@@ -871,9 +871,9 @@ export default function MarkdownMakerDrawer(
             <span class="card-header-icon" aria-hidden="true">
               <i class="fa fa-file-export"></i>
             </span>
-            <h3 class="card-header-heading">
+            <h2 class="card-header-heading">
               {spanish ? "Estudio de Exportación" : "Export Studio"}
-            </h3>
+            </h2>
             {savedOutputs.value.length > 0 && (
               <span class="card-header-count">
                 {savedOutputs.value.length} {spanish ? "guardados" : "saved"}

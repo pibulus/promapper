@@ -2008,10 +2008,12 @@ html.is-board-dragging [data-tip]::before {
   cursor: pointer;
 }
 
-.history-item:hover:not(.active) {
-  border-color: rgba(28, 25, 23, 0.28);
-  background: var(--paper-recessed);
-  transform: none;
+@media (hover: hover) {
+  .history-item:hover:not(.active) {
+    border-color: rgba(28, 25, 23, 0.28);
+    background: var(--paper-recessed);
+    transform: none;
+  }
 }
 
 /* Tap feedback — hover states are dead on touch, so give a quick press-in on
@@ -9104,15 +9106,6 @@ a:focus-visible {
   flex-shrink: 0;
 }
 
-.history-drawer-title {
-  font-family: var(--font-mono);
-  font-size: var(--small-size, 0.85rem);
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--ink-primary);
-}
-
 /* Close (✕) button — Tier 3 ghost icon. */
 .history-drawer-close {
   background: var(--elev-3-bg);
@@ -11037,29 +11030,6 @@ a:focus-visible {
   }
 }
 
-.export-drawer-close-btn {
-  color: var(--elev-3-ink);
-  background: var(--elev-3-bg);
-  border: var(--elev-3-border);
-  border-radius: 999px;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  position: relative;
-  font-size: 1rem;
-}
-/* The visible glyph is a 24px svg; give the primary way to close this drawer
-   on mobile a real 44px tap zone instead of a bare icon-sized hitbox. */
-.export-drawer-close-btn::after {
-  content: "";
-  position: absolute;
-  inset: 50%;
-  width: 44px;
-  height: 44px;
-  transform: translate(-50%, -50%);
-}
-
 /* Supporter — a footer dial beside Keys, not a header plate. The two doors
    (support / bring your own key) sit together, and both stay off the porch:
    footer controls only render once a conversation exists, so the app never
@@ -11068,12 +11038,6 @@ a:focus-visible {
 .footer-supporter-btn.is-active {
   color: var(--accent-ink);
   background: color-mix(in srgb, var(--color-accent) 16%, transparent);
-}
-
-.export-drawer-close-btn:hover {
-  color: var(--accent-ink);
-  background: color-mix(in srgb, var(--color-accent) 14%, transparent);
-  border-radius: var(--border-radius-sm);
 }
 
 /* The header Export CTA — Tier 1 Enamel CTA */
