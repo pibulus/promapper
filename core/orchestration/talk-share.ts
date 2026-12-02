@@ -12,6 +12,7 @@ export interface SpeakerShare {
   words: number;
   /** 0..1 fraction of all attributed words. */
   share: number;
+  turns: number;
 }
 
 function countWords(text: string): number {
@@ -35,12 +36,14 @@ export function computeTalkShare(
   if (known.size === 0) return [];
 
   const counts = new Map<string, number>();
+  const turnCounts = new Map<string, number>();
   let current: string | null = null;
 
   for (const line of text.split("\n")) {
     const match = /^([^:\n]{1,100}):\s*(.*)$/.exec(line);
     if (match && known.has(match[1].trim())) {
       current = match[1].trim();
+      turnCounts.set(current, (turnCounts.get(current) ?? 0) + 1);
       counts.set(current, (counts.get(current) ?? 0) + countWords(match[2]));
     } else if (current) {
       counts.set(current, (counts.get(current) ?? 0) + countWords(line));
@@ -51,7 +54,12 @@ export function computeTalkShare(
   if (total === 0) return [];
 
   return [...counts.entries()]
-    .map(([speaker, words]) => ({ speaker, words, share: words / total }))
+    .map(([speaker, words]) => ({
+      speaker,
+      words,
+      share: words / total,
+      turns: turnCounts.get(speaker) ?? 0,
+    }))
     .sort((a, b) => b.words - a.words);
 }
 

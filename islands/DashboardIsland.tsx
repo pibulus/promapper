@@ -12,6 +12,11 @@ import {
 } from "@signals/conversationStore.ts";
 import { renameSpeaker, setActionItems } from "@signals/actionItemsStore.ts";
 import {
+  activeSpeakerFilter,
+  filterTranscriptBySpeaker,
+  transcriptFlipFrontNonce,
+} from "@signals/topicLensStore.ts";
+import {
   clearCompletedActionItems,
   completeAllActionItems,
 } from "@core/orchestration/conversation-ops.ts";
@@ -749,6 +754,7 @@ export default function DashboardIsland() {
               back: "Back to Transcript",
             }}
             sizeControl={sizeControl}
+            forceFrontNonce={transcriptFlipFrontNonce.value}
             front={
               <TranscriptCard
                 transcript={transcript}
@@ -759,6 +765,11 @@ export default function DashboardIsland() {
               <TranscriptBack
                 text={transcript?.text ?? ""}
                 speakers={transcript?.speakers ?? []}
+                activeSpeaker={activeSpeakerFilter.value}
+                onSelectSpeaker={(speaker) =>
+                  filterTranscriptBySpeaker(
+                    activeSpeakerFilter.value === speaker ? null : speaker,
+                  )}
               />
             }
           />

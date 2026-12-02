@@ -22,7 +22,9 @@ Deno.test("attributes multi-line turns to the current speaker", () => {
   // "Gerald the moth has tenure now." = 6, "He sits in on every meeting." = 6,
   // "You disagree with everything." = 4 → 16
   assertEquals(shares[0].words, 16);
+  assertEquals(shares[0].turns, 2);
   assertEquals(shares[1].words, 5); // "I disagree with the moth." = 5
+  assertEquals(shares[1].turns, 1);
   assert(Math.abs(shares[0].share + shares[1].share - 1) < 1e-9);
 });
 

@@ -17,6 +17,7 @@
  */
 
 import type { ComponentChildren } from "preact";
+import { useEffect } from "preact/hooks";
 import { useSignal } from "@preact/signals";
 import { hapticTap } from "@utils/haptics.ts";
 import { soundToggle } from "@utils/sound.ts";
@@ -54,6 +55,8 @@ interface FlipCardProps {
   backBadge?: boolean;
   /** Optional inline size cycler rendered immediately left of Flip in the corner. */
   sizeControl?: ComponentChildren;
+  /** Bumped externally to return a flipped card cleanly to its front face. */
+  forceFrontNonce?: number;
 }
 
 export default function FlipCard(
@@ -70,9 +73,17 @@ export default function FlipCard(
     frontBadge,
     backBadge,
     sizeControl,
+    forceFrontNonce,
   }: FlipCardProps,
 ) {
   const flipped = useSignal(false);
+
+  useEffect(() => {
+    if (forceFrontNonce && flipped.value) {
+      flipped.value = false;
+      onFlip?.(false);
+    }
+  }, [forceFrontNonce]);
 
   function toggle() {
     flipped.value = !flipped.value;

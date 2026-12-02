@@ -73,32 +73,40 @@ export default function SummaryBack(
       <div class="dashboard-card-body">
         <div class="card-back-sections">
           {/* The shape of the project */}
-          <div>
-            {started && (
-              <div class="card-back-stat">
-                <span class="card-back-label">Started</span>
-                <span class="card-back-stat-value">{started}</span>
-              </div>
-            )}
-            <div class="card-back-stat">
-              <span class="card-back-label">Topics</span>
-              <span class="card-back-stat-value">{topicCount}</span>
+          <div class="card-back-kpi-grid">
+            <div class="card-back-kpi">
+              <span class="card-back-kpi__value">{topicCount}</span>
+              <span class="card-back-kpi__label">
+                {topicCount === 1 ? "Topic" : "Topics"}
+              </span>
             </div>
-            <div class="card-back-stat">
-              <span class="card-back-label">Tasks</span>
-              <span class="card-back-stat-value">{taskCount}</span>
+            <div class="card-back-kpi">
+              <span class="card-back-kpi__value">{taskCount}</span>
+              <span class="card-back-kpi__label">
+                {taskCount === 1 ? "Task" : "Tasks"}
+              </span>
             </div>
-            {talkWords > 0 && summaryWords > 0 && (
-              <div class="card-back-stat">
-                <span class="card-back-label">Distilled</span>
-                <span class="card-back-stat-value">
-                  {talkWords.toLocaleString()} → {summaryWords.toLocaleString()}
-                  {" "}
-                  words
-                </span>
-              </div>
-            )}
+            <div class="card-back-kpi">
+              <span class="card-back-kpi__value">
+                {started ||
+                  (summaryWords > 0 ? summaryWords.toLocaleString() : "—")}
+              </span>
+              <span class="card-back-kpi__label">
+                {started ? "Started" : "Words"}
+              </span>
+            </div>
           </div>
+
+          {talkWords > 0 && summaryWords > 0 && (
+            <div class="card-back-distill">
+              <span class="card-back-label">Distilled</span>
+              <span class="card-back-distill__value">
+                {talkWords.toLocaleString()} → {summaryWords.toLocaleString()}
+                {" "}
+                words
+              </span>
+            </div>
+          )}
 
           {/* The append story — each take and what it changed */}
           <div>

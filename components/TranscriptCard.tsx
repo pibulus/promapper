@@ -10,10 +10,14 @@ import { useEffect, useRef } from "preact/hooks";
 import { openReader } from "@signals/readerStore.ts";
 import { conversationData } from "@signals/conversationStore.ts";
 import {
+  activeSpeakerFilter,
   activeTopicId,
   clearActiveTopic,
+  filterTranscriptBySpeaker,
   jumpToTranscriptTurn,
 } from "@signals/topicLensStore.ts";
+import { computeTalkShare } from "@core/orchestration/talk-share.ts";
+import { speakerColor } from "@core/theme/speakerColors.ts";
 import { matchTopicEvidence } from "@utils/topicMatch.ts";
 import Modal from "./Modal.tsx";
 
@@ -41,7 +45,7 @@ export default function TranscriptCard(
     ? matchTopicEvidence(activeTopic, data)
     : null;
 
-  // Highlight matching speaker turns when a topic is active on the map
+  // Highlight matching speaker turns & apply optional speaker filter from Voices
   useEffect(() => {
     const container = contentRef.current;
     if (!container) return;
@@ -49,11 +53,18 @@ export default function TranscriptCard(
       ".transcript-utterance",
     );
     const matching = topicEvidence?.matchingTurnIndices;
+    const speakerFilter = activeSpeakerFilter.value;
     utterances.forEach((el, idx) => {
       const hit = Boolean(matching && matching.has(idx));
       el.classList.toggle("is-topic-match", hit);
+      const spk = el.querySelector<HTMLElement>("[data-speaker]")?.dataset
+        .speaker;
+      el.classList.toggle(
+        "is-speaker-hidden",
+        Boolean(speakerFilter && spk !== speakerFilter),
+      );
     });
-  }, [activeTopicId.value, transcript?.text]);
+  }, [activeTopicId.value, activeSpeakerFilter.value, transcript?.text]);
 
   // Smooth-scroll & pulse a specific turn when clicked from the Map inspector
   useEffect(() => {
@@ -96,6 +107,9 @@ export default function TranscriptCard(
     }
 
     onRenameSpeaker?.(oldName, newName);
+    if (activeSpeakerFilter.value === oldName) {
+      activeSpeakerFilter.value = newName;
+    }
     cancelRename();
   }
 
@@ -163,50 +177,91 @@ export default function TranscriptCard(
                 <div class="empty-state-text">Quiet here</div>
               </div>
             )
-            : (
-              <div class="relative">
-                {activeTopic && topicEvidence &&
-                  topicEvidence.mentions.length > 0 && (
-                  <div class="board-topic-lens-bar" role="status">
-                    <span>
-                      {activeTopic.emoji || "✨"}{" "}
-                      <strong>{activeTopic.label}</strong> ·{" "}
-                      {topicEvidence.mentions.length}{" "}
-                      {topicEvidence.mentions.length === 1
-                        ? "mention"
-                        : "mentions"}
-                    </span>
-                    <button
-                      type="button"
-                      class="board-topic-lens-clear"
-                      onClick={() =>
-                        clearActiveTopic()}
-                      aria-label="Clear topic highlight"
-                    >
-                      <i class="fa fa-xmark" aria-hidden="true"></i>
-                    </button>
-                  </div>
-                )}
-                <div
-                  ref={contentRef}
-                  class="whitespace-pre-wrap leading-relaxed transcript-content"
-                  onClick={(e) => {
-                    const el = (e.target as HTMLElement).closest(
-                      "[data-speaker]",
-                    ) as HTMLElement | null;
-                    if (el?.dataset.speaker && onRenameSpeaker) {
-                      startRename(el.dataset.speaker);
-                    }
-                  }}
-                  dangerouslySetInnerHTML={{
-                    __html: formatTranscriptSafe(
-                      transcript.text,
-                      transcript.speakers ?? [],
-                    ),
-                  }}
-                />
-              </div>
-            )}
+            : (() => {
+              const speakerFilter = activeSpeakerFilter.value;
+              const activeShare = speakerFilter
+                ? computeTalkShare(
+                  transcript.text,
+                  transcript.speakers ?? [],
+                ).find((s) => s.speaker === speakerFilter)
+                : null;
+              return (
+                <div class="relative">
+                  {activeTopic && topicEvidence &&
+                    topicEvidence.mentions.length > 0 && (
+                    <div class="board-topic-lens-bar" role="status">
+                      <span>
+                        {activeTopic.emoji || "✨"}{" "}
+                        <strong>{activeTopic.label}</strong> ·{" "}
+                        {topicEvidence.mentions.length}{" "}
+                        {topicEvidence.mentions.length === 1
+                          ? "mention"
+                          : "mentions"}
+                      </span>
+                      <button
+                        type="button"
+                        class="board-topic-lens-clear"
+                        onClick={() =>
+                          clearActiveTopic()}
+                        aria-label="Clear topic highlight"
+                      >
+                        <i class="fa fa-xmark" aria-hidden="true"></i>
+                      </button>
+                    </div>
+                  )}
+                  {speakerFilter && (
+                    <div class="board-topic-lens-bar" role="status">
+                      <span class="flex items-center gap-2 min-w-0">
+                        <span
+                          class="card-back-speaker-dot"
+                          style={{
+                            backgroundColor: speakerColor(
+                              speakerFilter,
+                              transcript.speakers ?? [],
+                            ),
+                          }}
+                          aria-hidden="true"
+                        />
+                        <strong class="truncate">{speakerFilter}</strong>
+                        {activeShare && (
+                          <span>
+                            · {activeShare.turns}{" "}
+                            {activeShare.turns === 1 ? "turn" : "turns"}
+                          </span>
+                        )}
+                      </span>
+                      <button
+                        type="button"
+                        class="board-topic-lens-clear"
+                        onClick={() =>
+                          filterTranscriptBySpeaker(null)}
+                        aria-label="Show all speakers"
+                      >
+                        <i class="fa fa-xmark" aria-hidden="true"></i>
+                      </button>
+                    </div>
+                  )}
+                  <div
+                    ref={contentRef}
+                    class="whitespace-pre-wrap leading-relaxed transcript-content"
+                    onClick={(e) => {
+                      const el = (e.target as HTMLElement).closest(
+                        "[data-speaker]",
+                      ) as HTMLElement | null;
+                      if (el?.dataset.speaker && onRenameSpeaker) {
+                        startRename(el.dataset.speaker);
+                      }
+                    }}
+                    dangerouslySetInnerHTML={{
+                      __html: formatTranscriptSafe(
+                        transcript.text,
+                        transcript.speakers ?? [],
+                      ),
+                    }}
+                  />
+                </div>
+              );
+            })()}
         </div>
       </div>
 

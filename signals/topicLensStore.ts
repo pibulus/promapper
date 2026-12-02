@@ -14,6 +14,12 @@ import { showModule } from "@signals/moduleStore.ts";
 /** Currently inspected/focused topic node id across the board (or null). */
 export const activeTopicId = signal<string | null>(null);
 
+/** Active speaker filter selected from TranscriptBack Voices view (or null). */
+export const activeSpeakerFilter = signal<string | null>(null);
+
+/** Nonce bumped when picking a speaker on Voices flips Transcript back to front. */
+export const transcriptFlipFrontNonce = signal<number>(0);
+
 /** Active visualization lens in the Topic Map card ("map" | "threads"). */
 export const activeMapViz = signal<string>("map");
 
@@ -41,6 +47,7 @@ effect(() => {
   if (nextId !== lastConversationId) {
     lastConversationId = nextId;
     activeTopicId.value = null;
+    activeSpeakerFilter.value = null;
     jumpToTranscriptTurn.value = null;
     pendingAskPrompt.value = null;
   }
@@ -64,11 +71,19 @@ export function openTopicOnMap(topicId: string): void {
 }
 
 export function jumpToTranscript(turnIndex: number, label: string): void {
+  activeSpeakerFilter.value = null;
   jumpToTranscriptTurn.value = {
     turnIndex,
     label,
     nonce: Date.now() + Math.random(),
   };
+}
+
+export function filterTranscriptBySpeaker(speaker: string | null): void {
+  activeSpeakerFilter.value = speaker;
+  if (speaker) {
+    transcriptFlipFrontNonce.value = Date.now() + Math.random();
+  }
 }
 
 /** Reveal the Ask module on the board and hand it a pre-filled question. */

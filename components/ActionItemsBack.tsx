@@ -207,16 +207,24 @@ export default function ActionItemsBack(
           )
           : (
             <div class="card-back-sections">
-              {/* Progress */}
+              {/* Top KPI strip + Progress bar */}
               <div>
-                <div class="card-back-stat" style={{ marginBottom: "0.4rem" }}>
-                  <span class="card-back-label">Progress</span>
-                  <span
-                    class="card-back-stat-value"
-                    style={{ color: "var(--color-text)" }}
-                  >
-                    {done} / {total} · {pct}%
-                  </span>
+                <div
+                  class="card-back-kpi-grid"
+                  style={{ marginBottom: "0.45rem" }}
+                >
+                  <div class="card-back-kpi">
+                    <span class="card-back-kpi__value">{done}</span>
+                    <span class="card-back-kpi__label">Done</span>
+                  </div>
+                  <div class="card-back-kpi">
+                    <span class="card-back-kpi__value">{pending}</span>
+                    <span class="card-back-kpi__label">Open</span>
+                  </div>
+                  <div class="card-back-kpi">
+                    <span class="card-back-kpi__value">{pct}%</span>
+                    <span class="card-back-kpi__label">Complete</span>
+                  </div>
                 </div>
                 <div class="card-back-bar">
                   <div
@@ -260,11 +268,11 @@ export default function ActionItemsBack(
                     </p>
                   )
                   : (
-                    <div class="flex flex-col gap-2">
+                    <div class="flex flex-col gap-1.5">
                       {people.map(([who, count]) => {
                         const isUnassigned = who === "Unassigned";
                         const color = isUnassigned
-                          ? "var(--ink-muted, #71717A)"
+                          ? "var(--ink-muted, #6b6860)"
                           : speakerColor(who, speakers);
                         return (
                           <div key={who}>

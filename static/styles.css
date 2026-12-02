@@ -5517,20 +5517,288 @@ html.is-board-dragging [data-tip]::before {
    re-invent "section label / stat row / mini bar / bulk button" per card.
    ================================================================ */
 
+.flip-card-back .dashboard-card-body {
+  display: flex;
+  flex-direction: column;
+  padding: calc(var(--card-padding) - 0.4rem) var(--card-padding) 0.72rem;
+}
+
 /* Vertical stack of sections on a back face. */
 .card-back-sections {
   display: flex;
   flex-direction: column;
-  gap: 1rem;
+  gap: 0.62rem;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+/* Top 3-column mini-stat tile grid */
+.card-back-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.45rem;
+}
+
+.card-back-kpi {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.1rem;
+  padding: 0.42rem 0.35rem;
+  border-radius: 10px;
+  background: var(--paper-recessed);
+  border: var(--elev-2-border);
+  box-shadow: none;
+  text-align: center;
+  min-width: 0;
+}
+
+.card-back-kpi__value {
+  font-family: var(--font-mono);
+  font-size: 0.96rem;
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-carbon);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.card-back-kpi__label {
+  font-family: var(--font-display);
+  font-size: 0.6rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-secondary);
+  line-height: 1.15;
+}
+
+@media (max-width: 380px) {
+  .card-back-kpi {
+    padding: 0.5rem 0.25rem;
+  }
+
+  .card-back-kpi__value {
+    font-size: 0.9rem;
+  }
 }
 
 /* Small uppercase section label (the one true tiny-label style). */
 .card-back-label {
-  font-size: var(--tiny-size);
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-secondary);
+}
+
+.card-back-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.35rem;
+}
+
+.card-back-section-meta {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
   font-weight: 600;
-  letter-spacing: 0.04em;
-  color: var(--color-text-secondary);
-  opacity: 0.85;
+  color: var(--ink-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.card-back-distill {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.42rem 0.62rem;
+  border-radius: 8px;
+  background: var(--paper-recessed);
+  border: var(--elev-2-border);
+  font-size: 0.74rem;
+  color: var(--ink-secondary);
+  box-shadow: none;
+}
+
+.card-back-distill__value {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  color: var(--ink-carbon);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Combined 100% stacked share ribbon */
+.card-back-ribbon {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  height: 11px;
+  width: 100%;
+  margin-bottom: 0.42rem;
+  border-radius: 999px;
+  background: #efeae0;
+  border: 1px solid rgba(28, 25, 23, 0.2);
+  box-shadow: none;
+  overflow: hidden;
+}
+
+.card-back-ribbon__seg {
+  flex: 1 1 0;
+  min-width: 6px;
+  height: 100%;
+  border: none;
+  padding: 0;
+  border-radius: 2px;
+  cursor: pointer;
+  box-shadow: inset 0 -1px 0 rgba(31, 28, 24, 0.14);
+  transition: filter 120ms ease, opacity 120ms ease;
+}
+
+.card-back-ribbon__seg:hover,
+.card-back-ribbon__seg:focus-visible {
+  outline: none;
+  filter: brightness(0.92);
+}
+
+/* Interactive speaker rows & breakdown meters */
+.card-back-speaker-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.18rem;
+}
+
+.card-back-speaker-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  width: calc(100% + 0.7rem);
+  margin: 0 -0.35rem;
+  padding: 0.22rem 0.35rem;
+  border: 1.5px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  box-shadow: none;
+  text-align: left;
+  cursor: pointer;
+  transition: background 130ms ease, border-color 130ms ease;
+}
+
+.card-back-speaker-row:hover,
+.card-back-speaker-row:focus-visible {
+  outline: none;
+  background: var(--paper-recessed);
+}
+
+.card-back-speaker-row.is-active {
+  background: var(--paper-recessed);
+  border-color: var(--line-ink);
+}
+
+.card-back-speaker-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.78rem;
+  line-height: 1.2;
+  color: var(--ink-carbon);
+}
+
+.card-back-speaker-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.42rem;
+  min-width: 0;
+  font-weight: 650;
+  color: var(--ink-carbon);
+}
+
+.card-back-speaker-dot {
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 999px;
+  border: 1px solid rgba(28, 25, 23, 0.24);
+  flex-shrink: 0;
+}
+
+.card-back-speaker-nums {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.45rem;
+  flex-shrink: 0;
+}
+
+.card-back-speaker-words {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--ink-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.card-back-speaker-pct {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: var(--ink-carbon);
+  min-width: 2.35rem;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Bottom-anchored Voices footer strip */
+.card-back-footer {
+  margin-top: auto;
+  padding-top: 0.48rem;
+  border-top: 1px solid rgba(31, 28, 24, 0.1);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.3rem 0.6rem;
+}
+
+.card-back-footer__lead {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+  font-size: 0.75rem;
+  color: var(--ink-carbon);
+}
+
+.card-back-footer__turns {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--ink-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.card-back-footer__hint {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.71rem;
+  color: var(--ink-secondary);
+}
+
+.card-back-footer__clear {
+  margin-left: auto;
+  padding: 0.1rem 0.45rem;
+  border: 1px solid rgba(28, 25, 23, 0.18);
+  border-radius: 999px;
+  background: var(--paper-recessed);
+  color: var(--ink-carbon);
+  font-size: 0.68rem;
+  font-weight: 700;
+  cursor: pointer;
 }
 
 /* A label/value row (e.g. "Alice ........ 3"). */
@@ -5540,7 +5808,7 @@ html.is-board-dragging [data-tip]::before {
   justify-content: space-between;
   gap: 0.5rem;
   font-size: var(--small-size);
-  color: var(--color-text);
+  color: var(--ink-carbon);
 }
 .card-back-stat-value {
   font-variant-numeric: tabular-nums;
@@ -5549,18 +5817,21 @@ html.is-board-dragging [data-tip]::before {
   color: var(--color-text-secondary);
 }
 
-/* Mini progress / proportion bar. Width set inline via --fill (a %). */
+/* Chunky tactile progress / proportion bar. Width set inline via --fill (a %). */
 .card-back-bar {
-  height: 0.5rem;
+  height: 10px;
   border-radius: 999px;
-  background: var(--surface-card-deep);
+  background: #efeae0;
+  border: 1px solid rgba(28, 25, 23, 0.16);
+  box-shadow: none;
   overflow: hidden;
 }
 .card-back-bar-fill {
   width: var(--fill, 0%);
   height: 100%;
   border-radius: 999px;
-  background: var(--color-accent);
+  background: var(--role-enamel);
+  box-shadow: inset 0 -1px 0 rgba(31, 28, 24, 0.14);
   transition: width var(--transition-slow);
 }
 
@@ -5588,6 +5859,7 @@ html.is-board-dragging [data-tip]::before {
 }
 .card-back-btn:hover:not(:disabled) {
   background: var(--role-enamel);
+  color: var(--role-enamel-ink);
   border-color: var(--line-ink);
   transform: none;
   box-shadow: none;
@@ -5616,6 +5888,7 @@ html.is-board-dragging [data-tip]::before {
 
 /* Section divider above an actions block. */
 .card-back-actions {
+  margin-top: auto;
   display: flex;
   flex-direction: column;
   gap: 0.45rem;
@@ -7659,6 +7932,10 @@ html.is-board-dragging [data-tip]::before {
 .transcript-utterance {
   transition: background 220ms ease, box-shadow 220ms ease;
   border-radius: 0 10px 10px 0;
+}
+
+.transcript-utterance.is-speaker-hidden {
+  display: none;
 }
 
 .transcript-utterance.is-topic-match {
