@@ -40,7 +40,7 @@ export default function VisualizationSelector() {
   }, [menuOpen.value]);
 
   return (
-    <div class="relative h-full">
+    <div class="topic-viz-wrap relative h-full">
       {count >= 2 && count <= 3 && (
         <div
           class="topic-viz-switcher topic-viz-segmented"

@@ -57,7 +57,7 @@ interface ForceDirectedGraphProps {
   loading?: boolean;
 }
 
-const EDGE_INK = "#1e1714";
+const EDGE_INK = "#1f1c18";
 
 const QUICK_EMOJIS = [
   "✨",
@@ -1465,83 +1465,85 @@ export default function ForceDirectedGraph(
           </div>
         </div>
 
-        {/* Interactive 1-tap relationship kind switcher */}
-        {edgeSource && edgeTarget && !readOnly && (
-          <div class="topic-node-section">
-            <div class="topic-node-section-label">Relationship type</div>
-            <div class="topic-edge-kind-grid">
-              {EDGE_KIND_ENTRIES.map(([kindKey, phrase]) => {
-                const isCurrent = selectedEdge.kind === kindKey;
-                return (
-                  <button
-                    type="button"
-                    key={kindKey}
-                    class={`topic-edge-kind-pill ${
-                      isCurrent ? "is-active" : ""
-                    }`}
-                    onClick={() => {
-                      updateEdge(edgeSource.id, edgeTarget.id, {
-                        kind: isCurrent ? null : kindKey,
-                      });
-                    }}
-                  >
-                    {phrase}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
-        {edgeSource && edgeTarget && !readOnly && (
-          <div class="topic-node-detail__actions">
-            <button
-              type="button"
-              class="topic-node-action"
-              onClick={() => {
-                updateEdge(edgeSource.id, edgeTarget.id, { reverse: true });
-              }}
-            >
-              <i class="fa fa-arrow-right" aria-hidden="true"></i>
-              <span>Flip direction</span>
-            </button>
-            <button
-              type="button"
-              class="topic-node-action topic-node-action--recede"
-              onClick={() => {
-                const srcLabel = edgeSource.label || "topic";
-                const tgtLabel = edgeTarget.label || "topic";
-                deleteEdge(edgeSource.id, edgeTarget.id);
-                selectedEdgeId.value = null;
-                if (canUndo()) {
-                  showUndoToast(
-                    `Unlinked "${srcLabel}" and "${tgtLabel}"`,
-                    undoLastMutation,
+        <div class="topic-node-detail__body">
+          {/* Interactive 1-tap relationship kind switcher */}
+          {edgeSource && edgeTarget && !readOnly && (
+            <div class="topic-node-section">
+              <div class="topic-node-section-label">Relationship type</div>
+              <div class="topic-edge-kind-grid">
+                {EDGE_KIND_ENTRIES.map(([kindKey, phrase]) => {
+                  const isCurrent = selectedEdge.kind === kindKey;
+                  return (
+                    <button
+                      type="button"
+                      key={kindKey}
+                      class={`topic-edge-kind-pill ${
+                        isCurrent ? "is-active" : ""
+                      }`}
+                      onClick={() => {
+                        updateEdge(edgeSource.id, edgeTarget.id, {
+                          kind: isCurrent ? null : kindKey,
+                        });
+                      }}
+                    >
+                      {phrase}
+                    </button>
                   );
-                }
-              }}
-            >
-              <i class="fa fa-link-slash" aria-hidden="true"></i>
-              <span>Unlink</span>
-            </button>
-          </div>
-        )}
+                })}
+              </div>
+            </div>
+          )}
 
-        <div class="topic-node-detail__links topic-edge-endpoints">
-          {[edgeSource, edgeTarget].filter(Boolean).map((topic: any) => (
-            <button
-              type="button"
-              key={topic.id}
-              class="topic-node-picker-chip"
-              onClick={() => {
-                selectedNodeId.value = topic.id;
-                selectedEdgeId.value = null;
-              }}
-            >
-              <span>{topic.emoji || "•"}</span>
-              <span>{topic.label}</span>
-            </button>
-          ))}
+          {edgeSource && edgeTarget && !readOnly && (
+            <div class="topic-node-detail__actions">
+              <button
+                type="button"
+                class="topic-node-action"
+                onClick={() => {
+                  updateEdge(edgeSource.id, edgeTarget.id, { reverse: true });
+                }}
+              >
+                <i class="fa fa-arrow-right" aria-hidden="true"></i>
+                <span>Flip direction</span>
+              </button>
+              <button
+                type="button"
+                class="topic-node-action topic-node-action--recede"
+                onClick={() => {
+                  const srcLabel = edgeSource.label || "topic";
+                  const tgtLabel = edgeTarget.label || "topic";
+                  deleteEdge(edgeSource.id, edgeTarget.id);
+                  selectedEdgeId.value = null;
+                  if (canUndo()) {
+                    showUndoToast(
+                      `Unlinked "${srcLabel}" and "${tgtLabel}"`,
+                      undoLastMutation,
+                    );
+                  }
+                }}
+              >
+                <i class="fa fa-link-slash" aria-hidden="true"></i>
+                <span>Unlink</span>
+              </button>
+            </div>
+          )}
+
+          <div class="topic-node-detail__links topic-edge-endpoints">
+            {[edgeSource, edgeTarget].filter(Boolean).map((topic: any) => (
+              <button
+                type="button"
+                key={topic.id}
+                class="topic-node-picker-chip"
+                onClick={() => {
+                  selectedNodeId.value = topic.id;
+                  selectedEdgeId.value = null;
+                }}
+              >
+                <span>{topic.emoji || "•"}</span>
+                <span>{topic.label}</span>
+              </button>
+            ))}
+          </div>
         </div>
       </aside>
     );
@@ -1564,97 +1566,99 @@ export default function ForceDirectedGraph(
           </button>
         )}
 
-        {focusedNodeId.value && (
+        <div class="topic-map-ctrls__dock">
+          {focusedNodeId.value && (
+            <button
+              type="button"
+              class="topic-map-ctrl topic-map-ctrl--active tooltip-btn"
+              data-tip="Exit focus mode"
+              onClick={() => (focusedNodeId.value = null)}
+              aria-label="Show all topics"
+            >
+              <i class="fa fa-compress" aria-hidden="true"></i>
+              <span>All</span>
+            </button>
+          )}
+
           <button
             type="button"
-            class="topic-map-ctrl topic-map-ctrl--active tooltip-btn"
-            data-tip="Exit focus mode"
-            onClick={() => (focusedNodeId.value = null)}
-            aria-label="Show all topics"
+            class={`topic-map-ctrl topic-map-ctrl--mode tooltip-btn ${
+              layoutMode.value !== "organic" ? "is-engaged" : ""
+            }`}
+            data-tip={layoutInfo.tip}
+            onClick={cycleLayout}
+            aria-label={`Layout mode: ${layoutInfo.label}`}
           >
-            <i class="fa fa-compress" aria-hidden="true"></i>
-            <span>All</span>
+            {layoutMode.value === "radial" ? <RadialIcon /> : (
+              <i
+                class={layoutMode.value === "spread"
+                  ? "fa fa-share-nodes"
+                  : "fa fa-diagram-project"}
+                aria-hidden="true"
+              >
+              </i>
+            )}
+            <span class="hidden lg:inline">{layoutInfo.label}</span>
           </button>
-        )}
 
-        <button
-          type="button"
-          class={`topic-map-ctrl topic-map-ctrl--mode tooltip-btn ${
-            layoutMode.value !== "organic" ? "is-engaged" : ""
-          }`}
-          data-tip={layoutInfo.tip}
-          onClick={cycleLayout}
-          aria-label={`Layout mode: ${layoutInfo.label}`}
-        >
-          {layoutMode.value === "radial" ? <RadialIcon /> : (
-            <i
-              class={layoutMode.value === "spread"
-                ? "fa fa-share-nodes"
-                : "fa fa-diagram-project"}
-              aria-hidden="true"
-            >
-            </i>
-          )}
-          <span class="hidden md:inline">{layoutInfo.label}</span>
-        </button>
+          <button
+            type="button"
+            class={`topic-map-ctrl tooltip-btn ${
+              showEdgeLabels.value ? "is-engaged" : ""
+            }`}
+            data-tip={showEdgeLabels.value
+              ? "Hide link labels"
+              : "Show link labels"}
+            onClick={() => (showEdgeLabels.value = !showEdgeLabels.value)}
+            aria-label="Toggle relationship labels"
+            aria-pressed={showEdgeLabels.value}
+          >
+            <LabelsPillIcon />
+          </button>
 
-        <button
-          type="button"
-          class={`topic-map-ctrl tooltip-btn ${
-            showEdgeLabels.value ? "is-engaged" : ""
-          }`}
-          data-tip={showEdgeLabels.value
-            ? "Hide link labels"
-            : "Show link labels"}
-          onClick={() => (showEdgeLabels.value = !showEdgeLabels.value)}
-          aria-label="Toggle relationship labels"
-          aria-pressed={showEdgeLabels.value}
-        >
-          <LabelsPillIcon />
-        </button>
+          <span class="topic-map-ctrls__sep" aria-hidden="true" />
 
-        <span class="topic-map-ctrls__sep" aria-hidden="true" />
+          <button
+            type="button"
+            class="topic-map-ctrl hidden sm:inline-flex tooltip-btn"
+            data-tip="Zoom out"
+            onClick={zoomOut}
+            aria-label="Zoom out"
+          >
+            <ZoomOutIcon />
+          </button>
 
-        <button
-          type="button"
-          class="topic-map-ctrl hidden sm:inline-flex tooltip-btn"
-          data-tip="Zoom out"
-          onClick={zoomOut}
-          aria-label="Zoom out"
-        >
-          <ZoomOutIcon />
-        </button>
+          <button
+            type="button"
+            class="topic-map-ctrl tooltip-btn"
+            data-tip="Center & fit map"
+            onClick={fitToView}
+            aria-label="Fit map in view"
+          >
+            <CrosshairIcon />
+          </button>
 
-        <button
-          type="button"
-          class="topic-map-ctrl tooltip-btn"
-          data-tip="Center & fit map"
-          onClick={fitToView}
-          aria-label="Fit map in view"
-        >
-          <CrosshairIcon />
-        </button>
+          <button
+            type="button"
+            class="topic-map-ctrl hidden sm:inline-flex tooltip-btn"
+            data-tip="Zoom in"
+            onClick={zoomIn}
+            aria-label="Zoom in"
+          >
+            <ZoomInIcon />
+          </button>
 
-        <button
-          type="button"
-          class="topic-map-ctrl hidden sm:inline-flex tooltip-btn"
-          data-tip="Zoom in"
-          onClick={zoomIn}
-          aria-label="Zoom in"
-        >
-          <ZoomInIcon />
-        </button>
-
-        <button
-          type="button"
-          class="topic-map-ctrl tooltip-btn"
-          data-tip="Re-tidy layout"
-          data-tip-align="right"
-          onClick={resetVisualization}
-          aria-label="Re-tidy layout"
-        >
-          <i class="fa fa-rotate" aria-hidden="true"></i>
-        </button>
+          <button
+            type="button"
+            class="topic-map-ctrl tooltip-btn"
+            data-tip="Re-tidy layout"
+            data-tip-align="right"
+            onClick={resetVisualization}
+            aria-label="Re-tidy layout"
+          >
+            <i class="fa fa-rotate" aria-hidden="true"></i>
+          </button>
+        </div>
       </div>
     );
   }
@@ -1790,7 +1794,7 @@ export default function ForceDirectedGraph(
                 placeholder="✨"
                 maxLength={16}
                 aria-label="Topic emoji"
-                class="w-12 h-11 text-center text-xl shrink-0 border-2 border-[var(--border-strong)] rounded-lg bg-[var(--surface-item)] shadow-[2px_2px_0px_var(--border-strong)]"
+                class="w-12 h-11 text-center text-xl shrink-0 border-[1.5px] border-[var(--line-ink-soft)] rounded-lg bg-[var(--paper-recessed)] focus:border-[var(--line-ink)] focus:bg-[var(--paper-cream)] focus:outline-none"
               />
               <input
                 type="text"
@@ -1804,7 +1808,7 @@ export default function ForceDirectedGraph(
                 maxLength={MAX_LABEL_LENGTH}
                 autoFocus
                 aria-label="Topic name"
-                class="flex-1 min-w-0 h-11 px-3 border-2 border-[var(--border-strong)] rounded-lg bg-[var(--surface-item)] shadow-[2px_2px_0px_var(--border-strong)] text-sm font-medium"
+                class="flex-1 min-w-0 h-11 px-3 border-[1.5px] border-[var(--line-ink-soft)] rounded-lg bg-[var(--paper-recessed)] focus:border-[var(--line-ink)] focus:bg-[var(--paper-cream)] focus:outline-none text-sm font-medium"
               />
             </div>
             <div class="topic-emoji-grid mt-1">

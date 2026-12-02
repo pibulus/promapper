@@ -5888,6 +5888,7 @@ html.is-board-dragging [data-tip]::before {
 
 .topic-visualizations-placeholder {
   min-height: 360px;
+  background-color: var(--paper-cream);
 }
 
 /* ===================================================================
@@ -5895,51 +5896,58 @@ html.is-board-dragging [data-tip]::before {
    THREADS VIEW & BOARD MAGNETISM
    =================================================================== */
 
-/* Bottom-right spatial control cluster — Soft Neo Toybrut Pill Dock */
+/* Bottom-right spatial control cluster — standalone + Topic CTA + flat utility dock */
 .topic-map-ctrls {
   position: absolute;
-  bottom: 0.85rem;
-  right: 0.85rem;
+  bottom: 0.75rem;
+  right: 0.75rem;
   display: flex;
   align-items: center;
-  gap: 0.25rem;
-  padding: 0.3rem 0.38rem;
-  background: color-mix(
-    in srgb,
-    var(--surface-white-warm, #fffef7) 96%,
-    transparent
-  );
-  border: 2px solid var(--line-ink);
-  border-radius: 9999px;
-  box-shadow: 2.5px 2.5px 0 var(--line-ink);
+  gap: 0.45rem;
+  padding: 0;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
   z-index: 12;
-  max-width: calc(100% - 1.7rem);
+  max-width: calc(100% - 1.5rem);
+}
+
+.topic-map-ctrls__dock {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.16rem;
+  padding: 0.2rem 0.28rem;
+  background: var(--paper-cream);
+  border: 1.5px solid var(--line-ink);
+  border-radius: 9999px;
+  box-shadow: none;
 }
 
 .topic-map-ctrls__sep {
-  width: 1.5px;
-  height: 1.15rem;
+  width: 1px;
+  height: 1.05rem;
   background: var(--line-ink-soft);
-  margin: 0 0.1rem;
+  margin: 0 0.12rem;
   flex-shrink: 0;
 }
 
 .topic-map-ctrl {
-  min-width: 2.1rem;
-  height: 2.1rem;
-  padding: 0 0.4rem;
+  min-width: 1.95rem;
+  height: 1.95rem;
+  padding: 0 0.36rem;
   position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.32rem;
-  border: 1.5px solid transparent;
+  gap: 0.3rem;
+  border: var(--elev-3-border);
   border-radius: 9999px;
-  background: transparent;
-  box-shadow: none;
-  color: var(--ink-carbon);
+  background: var(--elev-3-bg);
+  box-shadow: var(--elev-3-shadow);
+  color: var(--elev-3-ink);
   font-family: var(--font-display);
-  font-size: 0.76rem;
+  font-size: 0.75rem;
   font-weight: 700;
   cursor: pointer;
   white-space: nowrap;
@@ -5953,6 +5961,13 @@ html.is-board-dragging [data-tip]::before {
 
 /* 44px tap target on touch devices — uses ::after so [data-tip]::before stays intact. */
 @media (pointer: coarse) {
+  .topic-map-ctrls__dock {
+    gap: 0.24rem;
+  }
+  .topic-map-ctrl {
+    min-width: 2.1rem;
+    height: 2.1rem;
+  }
   .topic-map-ctrl::after {
     content: "";
     position: absolute;
@@ -6010,15 +6025,25 @@ html.is-board-dragging [data-tip]::before {
   box-shadow: none;
 }
 
+.topic-map-ctrl.is-engaged:hover,
+.topic-map-ctrl.is-engaged:focus-visible {
+  border-color: var(--line-ink);
+  background: color-mix(in srgb, var(--color-accent) 26%, var(--paper-cream));
+  color: var(--ink-carbon);
+  box-shadow: none;
+}
+
 .topic-map-ctrl--mode {
-  padding: 0 0.58rem;
+  padding: 0 0.52rem;
 }
 
 /* Add-topic leads the cluster as the primary spatial action — Tier 1 Enamel CTA */
 .topic-map-ctrl--add {
   width: auto;
+  min-width: 2.35rem;
+  height: 2.35rem;
   gap: 0.32rem;
-  padding: 0 0.72rem;
+  padding: 0 0.82rem;
   font-weight: 700;
   border: 1.5px solid var(--line-ink);
   background: var(--role-enamel);
@@ -6028,10 +6053,23 @@ html.is-board-dragging [data-tip]::before {
 
 .topic-map-ctrl--add:hover,
 .topic-map-ctrl--add:focus-visible {
+  border-color: var(--line-ink);
   color: var(--role-enamel-ink);
   background: var(--role-enamel-hover);
   transform: translate(-1px, -1px);
   box-shadow: var(--elev-1-shadow-cta-hover);
+}
+
+.topic-map-ctrl.topic-map-ctrl--add:active {
+  transform: translate(1px, 1px);
+  border-color: var(--line-ink);
+  box-shadow: var(--elev-1-shadow-cta-active);
+}
+
+@media (max-width: 639px) {
+  .topic-map-ctrl--add {
+    padding: 0 0.62rem;
+  }
 }
 
 /* Active focus-exit chip when isolating a neighborhood — flat engaged toggle */
@@ -6048,7 +6086,10 @@ html.is-board-dragging [data-tip]::before {
 
 .topic-map-ctrl--active:hover,
 .topic-map-ctrl--active:focus-visible {
+  border-color: var(--line-ink);
   background: color-mix(in srgb, var(--color-accent) 30%, var(--paper-cream));
+  color: var(--ink-carbon);
+  box-shadow: none;
 }
 
 /* Linking-mode status banner floating top-center */
@@ -6164,7 +6205,7 @@ html.is-board-dragging [data-tip]::before {
 
 .topic-map-search-close:hover {
   color: var(--ink-carbon);
-  background: var(--surface-card, #fbf1e4);
+  background: var(--elev-3-hover-bg);
 }
 
 .topic-map-search-results {
@@ -6209,11 +6250,32 @@ html.is-board-dragging [data-tip]::before {
 }
 
 /* Viz switcher — floats on the map's top-left, above the canvas. */
+.topic-viz-wrap {
+  --topic-inspector-width: min(21rem, 44%);
+}
+
 .topic-viz-switcher {
   position: absolute;
   top: 0.8rem;
   left: 0.85rem;
   z-index: var(--z-dropdown);
+  transition: left 180ms ease;
+}
+
+@media (min-width: 768px) {
+  .topic-viz-wrap:has(.topic-map-inspector-desktop .topic-node-detail)
+    .topic-viz-switcher {
+    left: calc(var(--topic-inspector-width) + 0.85rem);
+  }
+
+  .topic-map-stage:has(.topic-map-inspector-desktop .topic-node-detail)
+    .topic-map-banner,
+  .topic-map-fullscreen__stage:has(.topic-node-detail) .topic-map-banner {
+    left: calc(
+      var(--topic-inspector-width) + (100% - var(--topic-inspector-width)) / 2
+    );
+    max-width: calc(100% - var(--topic-inspector-width) - 1.6rem);
+  }
 }
 
 .topic-viz-segmented {
@@ -6221,10 +6283,10 @@ html.is-board-dragging [data-tip]::before {
   align-items: center;
   gap: 0.18rem;
   padding: 0.22rem;
-  border: 2px solid var(--line-ink);
+  border: 1.5px solid var(--line-ink);
   border-radius: 9999px;
   background: var(--paper-cream);
-  box-shadow: 2px 2px 0 var(--line-ink);
+  box-shadow: none;
 }
 
 .topic-viz-seg-btn {
@@ -6290,8 +6352,8 @@ html.is-board-dragging [data-tip]::before {
   padding: 0.35rem;
   border: 2px solid var(--line-ink);
   border-radius: var(--border-radius-sm);
-  background: var(--surface-white-warm, #fffef7);
-  box-shadow: 4px 4px 0 var(--line-ink);
+  background: var(--paper-cream);
+  box-shadow: var(--elev-1-shadow-popover);
 }
 
 .topic-viz-menu-item {
@@ -6328,10 +6390,12 @@ html.is-board-dragging [data-tip]::before {
   background-color: var(--paper-cream);
   background-image:
     radial-gradient(
-    rgba(31, 28, 24, 0.12) 1.25px,
-    transparent 1.6px
+    rgba(31, 28, 24, 0.12) 1.15px,
+    transparent 1.45px
   );
   background-size: 24px 24px;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   box-shadow: none;
 }
 
@@ -6346,7 +6410,7 @@ html.is-board-dragging [data-tip]::before {
 
 /* Arrowhead markers & typed curved edges */
 .map-arrow-head {
-  fill: #1e1714;
+  fill: var(--ink-carbon);
   transition: fill 160ms ease;
 }
 
@@ -6395,19 +6459,19 @@ html.is-board-dragging [data-tip]::before {
 }
 
 .topic-map-canvas .edge-pill-bg {
-  fill: #fffef7;
-  stroke: rgba(30, 23, 20, 0.72);
+  fill: var(--paper-cream);
+  stroke: rgba(31, 28, 24, 0.72);
   stroke-width: 1.25;
 }
 
 .topic-map-canvas .edge-group.edge--tension .edge-pill-bg {
-  fill: #fff6f4;
+  fill: color-mix(in srgb, #b84234 7%, var(--paper-cream));
   stroke: rgba(184, 66, 52, 0.7);
 }
 
 .topic-map-canvas .edge-group.is-selected .edge-pill-bg,
 .topic-map-canvas .edge-group.is-hovered .edge-pill-bg {
-  fill: var(--cta-plate);
+  fill: var(--role-enamel);
   stroke: var(--ink-carbon);
 }
 
@@ -6422,16 +6486,16 @@ html.is-board-dragging [data-tip]::before {
 
 .topic-map-canvas .edge-group.is-selected .edge-pill-text,
 .topic-map-canvas .edge-group.is-hovered .edge-pill-text {
-  fill: var(--cta-ink, #1e1714);
+  fill: var(--role-enamel-ink);
 }
 
 /* Selected node label badge respects theme plate + contrast-solved ink */
 .topic-map-canvas .node-group.is-selected .node-label-pill {
-  fill: var(--cta-plate);
+  fill: var(--role-enamel);
 }
 
 .topic-map-canvas .node-group.is-selected .label {
-  fill: var(--cta-ink, #1e1714);
+  fill: var(--role-enamel-ink);
 }
 
 /* ── INSPECTOR DRAWER (NODE & EDGE) ──────────────────────────────── */
@@ -6441,19 +6505,24 @@ html.is-board-dragging [data-tip]::before {
 
 .topic-node-detail {
   position: absolute;
-  left: 0.85rem;
-  bottom: 0.85rem;
+  top: 0;
+  left: 0;
+  bottom: 0;
   z-index: 14;
-  width: min(22rem, calc(100% - 1.7rem));
-  max-height: calc(100% - 5.2rem);
+  width: var(--topic-inspector-width, min(21rem, 44%));
+  height: 100%;
+  max-height: none;
   display: flex;
   flex-direction: column;
-  gap: 0.65rem;
-  padding: 0.85rem 0.9rem;
-  border: var(--elev-1-border);
-  border-radius: 14px;
+  gap: 0.7rem;
+  padding: 0.9rem 0.9rem 0.85rem;
+  border: none;
+  border-right: 1.5px solid var(--line-ink);
+  border-radius: 0;
   background: var(--paper-cream);
-  box-shadow: var(--elev-1-shadow);
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   overflow: hidden;
 }
 
@@ -6520,8 +6589,9 @@ html.is-board-dragging [data-tip]::before {
 
 .topic-node-detail__emoji.is-editable:hover,
 .topic-node-detail__emoji.is-open {
-  background: color-mix(in srgb, var(--color-accent) 16%, #fffef7);
-  transform: translate(-1px, -1px);
+  background: color-mix(in srgb, var(--role-enamel) 22%, var(--paper-cream));
+  border-color: var(--line-ink);
+  transform: none;
 }
 
 .topic-node-detail h4 {
@@ -6570,19 +6640,21 @@ html.is-board-dragging [data-tip]::before {
   min-width: 0;
   min-height: 2rem;
   padding: 0.25rem 0.5rem;
-  border: 1.5px solid var(--line-ink);
+  border: var(--elev-2-border);
   border-radius: 8px;
-  background: var(--surface-card, #fbf1e4);
-  color: var(--color-text);
+  background: var(--paper-recessed);
+  color: var(--ink-carbon);
   font-family: var(--font-display);
   font-size: 0.86rem;
   font-weight: 700;
+  box-shadow: none;
 }
 
 .topic-node-rename-input:focus {
   outline: none;
-  box-shadow: 2px 2px 0 var(--line-ink);
-  background: var(--surface-white-warm, #fffef7);
+  border-color: var(--line-ink);
+  box-shadow: none;
+  background: var(--paper-cream);
 }
 
 .topic-node-rename-btns {
@@ -6597,17 +6669,20 @@ html.is-board-dragging [data-tip]::before {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border: 1.5px solid var(--line-ink);
+  border: var(--elev-2-border);
   border-radius: 7px;
-  background: var(--surface-white-warm, #fffef7);
+  background: var(--paper-cream);
   color: var(--ink-carbon);
   font-size: 0.74rem;
+  box-shadow: none;
   cursor: pointer;
 }
 
 .topic-node-rename-btn.is-save {
-  background: var(--cta-plate);
-  color: var(--cta-ink, #1e1714);
+  border: 1.5px solid var(--line-ink);
+  background: var(--role-enamel);
+  color: var(--role-enamel-ink);
+  box-shadow: none;
 }
 
 .topic-node-rename-btn:disabled {
@@ -6615,62 +6690,100 @@ html.is-board-dragging [data-tip]::before {
   cursor: not-allowed;
 }
 
-/* Action row — Focus / Link / Rename / Merge / Remove on one crisp row */
+/* Unified flat toolbar strip — Focus / Link / Rename / Merge / Remove */
 .topic-node-detail__actions {
   display: flex;
   flex-wrap: nowrap;
-  gap: 0.28rem;
+  align-items: stretch;
+  gap: 0;
   flex-shrink: 0;
+  border: 1px solid rgba(28, 25, 23, 0.16);
+  border-radius: 9px;
+  background: var(--paper-recessed);
+  box-shadow: none;
+  overflow: hidden;
 }
 
 .topic-node-action {
-  flex: 1 1 auto;
   min-height: 2rem;
-  padding: 0 0.4rem;
+  padding: 0 0.65rem;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 0.24rem;
   border: var(--elev-2-border);
-  border-radius: 9px;
-  background: var(--elev-2-bg);
+  border-radius: 8px;
+  background: var(--paper-cream);
   color: var(--ink-carbon);
   font-family: var(--font-display);
-  font-size: 0.71rem;
+  font-size: 0.72rem;
   font-weight: 700;
-  box-shadow: var(--elev-2-shadow);
+  box-shadow: none;
   cursor: pointer;
   white-space: nowrap;
-  transition: border-color 120ms ease, background 120ms ease;
+  transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
 }
 
-.topic-node-action:hover {
+.topic-node-action:hover,
+.topic-node-action:focus-visible {
+  outline: none;
   background: var(--elev-2-bg-hover);
   border-color: rgba(28, 25, 23, 0.28);
+  color: var(--ink-carbon);
   transform: none;
   box-shadow: none;
 }
 
-.topic-node-action.is-active {
-  background: var(--role-enamel);
-  border: var(--elev-2-active-border);
-  color: var(--role-enamel-ink);
-}
-
-.topic-node-action--recede {
-  flex: 0 0 auto;
-  min-width: 2rem;
-  color: var(--ink-secondary);
-  background: var(--paper-cream);
-  border: var(--elev-2-border);
+.topic-node-detail__actions .topic-node-action {
+  flex: 1 1 auto;
+  min-height: 2rem;
+  padding: 0 0.34rem;
+  gap: 0.22rem;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  font-size: 0.7rem;
   box-shadow: none;
 }
 
-.topic-node-action--recede:hover {
-  border-color: rgba(28, 25, 23, 0.28);
-  background: var(--elev-2-bg);
+.topic-node-detail__actions .topic-node-action + .topic-node-action {
+  border-left: 1px solid rgba(28, 25, 23, 0.14);
+}
+
+.topic-node-detail__actions .topic-node-action:hover,
+.topic-node-detail__actions .topic-node-action:focus-visible {
+  outline: none;
+  background: rgba(28, 25, 23, 0.08);
+  border-color: rgba(28, 25, 23, 0.14);
   color: var(--ink-carbon);
+  transform: none;
   box-shadow: none;
+}
+
+.topic-node-detail__actions .topic-node-action.is-active {
+  background: var(--role-enamel);
+  color: var(--role-enamel-ink);
+  box-shadow: none;
+}
+
+.topic-node-detail__actions .topic-node-action--recede {
+  flex: 0 0 auto;
+  min-width: 2.05rem;
+  padding: 0 0.48rem;
+  color: var(--ink-secondary);
+  background: transparent;
+  box-shadow: none;
+}
+
+.topic-node-detail__actions .topic-node-action--recede:hover,
+.topic-node-detail__actions .topic-node-action--recede:focus-visible {
+  background: rgba(184, 66, 52, 0.1);
+  color: #9e3226;
+  box-shadow: none;
+}
+
+.topic-edge-detail .topic-node-detail__actions .topic-node-action--recede {
+  flex: 1 1 auto;
 }
 
 /* Sub-drawers inside inspector (emoji picker, link picker, merge picker) */
@@ -6679,9 +6792,10 @@ html.is-board-dragging [data-tip]::before {
   flex-direction: column;
   gap: 0.4rem;
   padding: 0.55rem;
-  border: 1.5px dashed var(--line-ink-soft);
+  border: 1px dashed rgba(28, 25, 23, 0.22);
   border-radius: 10px;
-  background: var(--surface-card, #fbf1e4);
+  background: var(--paper-recessed);
+  box-shadow: none;
   flex-shrink: 0;
 }
 
@@ -6698,7 +6812,7 @@ html.is-board-dragging [data-tip]::before {
   justify-content: center;
   border: 1.5px solid transparent;
   border-radius: 8px;
-  background: #fffef7;
+  background: var(--paper-cream);
   font-size: 1.05rem;
   cursor: pointer;
   transition: transform 100ms ease, border-color 100ms ease;
@@ -6707,7 +6821,7 @@ html.is-board-dragging [data-tip]::before {
 .topic-emoji-choice:hover,
 .topic-emoji-choice.is-current {
   border-color: var(--line-ink);
-  background: color-mix(in srgb, var(--cta-plate) 28%, #fffef7);
+  background: color-mix(in srgb, var(--role-enamel) 28%, var(--paper-cream));
   transform: scale(1.06);
 }
 
@@ -6721,9 +6835,10 @@ html.is-board-dragging [data-tip]::before {
   min-width: 0;
   height: 2rem;
   padding: 0 0.5rem;
-  border: 1.5px solid var(--line-ink-soft);
+  border: var(--elev-2-border);
   border-radius: 8px;
-  background: #fffef7;
+  background: var(--paper-cream);
+  color: var(--ink-carbon);
   font-size: 0.85rem;
 }
 
@@ -6740,18 +6855,20 @@ html.is-board-dragging [data-tip]::before {
   align-items: center;
   gap: 0.3rem;
   padding: 0.24rem 0.55rem;
-  border: 1.5px solid var(--line-ink-soft);
+  border: var(--elev-2-border);
   border-radius: 999px;
-  background: #fffef7;
+  background: var(--paper-recessed);
   color: var(--ink-carbon);
   font-size: 0.74rem;
   font-weight: 650;
+  box-shadow: none;
   cursor: pointer;
+  transition: border-color 120ms ease, background 120ms ease;
 }
 
 .topic-node-picker-chip:hover {
   border-color: var(--line-ink);
-  background: color-mix(in srgb, var(--color-accent) 14%, #fffef7);
+  background: var(--paper-cream);
 }
 
 /* Evidence & connection sections inside inspector */
@@ -6760,7 +6877,7 @@ html.is-board-dragging [data-tip]::before {
   flex-direction: column;
   gap: 0.32rem;
   padding-top: 0.45rem;
-  border-top: 1px solid var(--border-subtle, #e2dcd2);
+  border-top: 1px solid var(--border-subtle);
 }
 
 .topic-node-section-row {
@@ -6790,12 +6907,13 @@ html.is-board-dragging [data-tip]::before {
   align-items: center;
   gap: 0.32rem;
   padding: 0.16rem 0.5rem;
-  border: 1.5px solid var(--line-ink-soft);
+  border: var(--elev-2-border);
   border-radius: 999px;
-  background: var(--surface-card, #fbf1e4);
-  color: var(--color-text);
+  background: var(--paper-recessed);
+  color: var(--ink-carbon);
   font-size: 0.72rem;
   font-weight: 650;
+  box-shadow: none;
 }
 
 .topic-voice-pill__dot {
@@ -6814,24 +6932,26 @@ html.is-board-dragging [data-tip]::before {
 .topic-node-mention-btn {
   display: block;
   width: 100%;
-  padding: 0.42rem 0.55rem;
-  border: var(--elev-2-border);
+  padding: 0.48rem 0.62rem;
+  border: none;
   border-left: 3px solid var(--color-accent);
-  border-radius: 8px;
-  background: var(--elev-2-bg);
+  border-radius: 0 8px 8px 0;
+  background: var(--paper-recessed);
   color: var(--ink-carbon);
-  font-size: 0.74rem;
-  line-height: 1.38;
+  font-size: 0.75rem;
+  line-height: 1.42;
   text-align: left;
-  box-shadow: var(--elev-2-shadow);
+  box-shadow: none;
   cursor: pointer;
   transition: border-color 120ms ease, background 120ms ease;
 }
 
-.topic-node-mention-btn:hover {
-  border-color: rgba(28, 25, 23, 0.28);
-  border-left-color: var(--color-accent);
-  background: var(--paper-cream);
+.topic-node-mention-btn:hover,
+.topic-node-mention-btn:focus-visible {
+  outline: none;
+  background: color-mix(in srgb, var(--color-accent) 10%, var(--paper-recessed));
+  border-left-color: var(--ink-carbon);
+  box-shadow: none;
 }
 
 .topic-node-bridge-btns {
@@ -6846,20 +6966,23 @@ html.is-board-dragging [data-tip]::before {
   padding: 0.2rem 0.52rem;
   border: var(--elev-2-border);
   border-radius: 999px;
-  background: var(--elev-2-bg);
+  background: var(--paper-recessed);
   color: var(--ink-carbon);
   font-size: 0.71rem;
   font-weight: 700;
-  box-shadow: var(--elev-2-shadow);
+  box-shadow: none;
   cursor: pointer;
-  transition: border-color 110ms ease, background 110ms ease;
+  transition: border-color 110ms ease, background 110ms ease, color 110ms ease;
 }
 
-.topic-bridge-btn:hover {
+.topic-bridge-btn:hover,
+.topic-bridge-btn:focus-visible {
+  outline: none;
   background: var(--role-enamel);
   color: var(--role-enamel-ink);
   border-color: var(--line-ink);
   transform: none;
+  box-shadow: none;
 }
 
 .topic-node-actions-list {
@@ -6913,19 +7036,21 @@ html.is-board-dragging [data-tip]::before {
   justify-content: space-between;
   gap: 0.4rem;
   padding: 0.28rem 0.55rem;
-  border: 1.5px solid var(--line-ink-soft);
+  border: var(--elev-2-border);
   border-radius: 9px;
-  background: var(--surface-card, #fbf1e4);
+  background: var(--paper-recessed);
   color: var(--ink-carbon);
   font-size: 0.73rem;
   font-weight: 600;
   text-align: left;
+  box-shadow: none;
   cursor: pointer;
+  transition: border-color 120ms ease, background 120ms ease;
 }
 
 .topic-node-link-peer:hover {
-  border-color: var(--line-ink);
-  background: #fffef7;
+  border-color: rgba(28, 25, 23, 0.28);
+  background: var(--paper-cream);
 }
 
 .topic-node-link-verb {
@@ -6948,17 +7073,21 @@ html.is-board-dragging [data-tip]::before {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border: 1.5px solid var(--line-ink-soft);
-  border-radius: 8px;
-  background: #fffef7;
-  color: var(--color-text-secondary);
+  border: var(--elev-3-border);
+  border-radius: 999px;
+  background: var(--elev-3-bg);
+  color: var(--elev-3-ink);
   font-size: 0.68rem;
+  box-shadow: var(--elev-3-shadow);
   cursor: pointer;
+  transition: background 120ms ease, color 120ms ease;
 }
 
 .topic-node-link-edit:hover {
-  border-color: var(--line-ink);
-  color: var(--ink-carbon);
+  border-color: transparent;
+  background: var(--elev-3-hover-bg);
+  color: var(--elev-3-ink-hover);
+  box-shadow: none;
 }
 
 /* Edge inspector interactive kind pill grid */
@@ -6969,15 +7098,15 @@ html.is-board-dragging [data-tip]::before {
 }
 
 .topic-edge-kind-pill {
-  padding: 0.3rem 0.5rem;
+  padding: 0.32rem 0.5rem;
   border: var(--elev-2-border);
   border-radius: 8px;
-  background: var(--elev-2-bg);
+  background: var(--paper-recessed);
   color: var(--ink-carbon);
   font-size: 0.72rem;
   font-weight: 650;
   text-align: center;
-  box-shadow: var(--elev-2-shadow);
+  box-shadow: none;
   cursor: pointer;
   transition: background 120ms ease, border-color 120ms ease;
 }
@@ -6988,10 +7117,10 @@ html.is-board-dragging [data-tip]::before {
 }
 
 .topic-edge-kind-pill.is-active {
-  border: var(--elev-2-active-border);
+  border: 1.5px solid var(--line-ink);
   background: var(--role-enamel);
   color: var(--role-enamel-ink);
-  box-shadow: var(--elev-2-active-shadow);
+  box-shadow: none;
 }
 
 .topic-edge-endpoints {
@@ -7008,9 +7137,9 @@ html.is-board-dragging [data-tip]::before {
   align-items: center;
   justify-content: center;
   padding: clamp(0.6rem, 2vw, 1.4rem);
-  background: rgba(30, 23, 20, 0.8);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background: rgba(31, 28, 24, 0.62);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
 }
 
 .topic-map-fullscreen__panel {
@@ -7020,11 +7149,11 @@ html.is-board-dragging [data-tip]::before {
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
-  border: 2px solid var(--line-ink);
+  border: var(--elev-1-border);
   border-radius: 16px;
-  background: var(--surface-card, #fbf1e4);
+  background: var(--paper-cream);
   padding: clamp(0.75rem, 1.8vw, 1.05rem);
-  box-shadow: 5px 5px 0 var(--line-ink);
+  box-shadow: var(--elev-1-shadow-popover);
 }
 
 .topic-map-fullscreen__header {
@@ -7105,11 +7234,12 @@ html.is-board-dragging [data-tip]::before {
 
 /* Inner stage keeps dock, search, banner & inspector strictly INSIDE the canvas border */
 .topic-map-fullscreen__stage {
+  --topic-inspector-width: min(21rem, 44%);
   position: relative;
   flex: 1;
   min-height: 0;
   display: flex;
-  border: 2px solid var(--line-ink);
+  border: 1.5px solid var(--line-ink);
   border-radius: 12px;
   overflow: hidden;
 }
@@ -7259,10 +7389,11 @@ html.is-board-dragging [data-tip]::before {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border: 2px solid var(--line-ink);
+  border: var(--elev-2-border);
   border-radius: 10px;
-  background: var(--surface-card, #fbf1e4);
+  background: var(--paper-recessed);
   font-size: 1.25rem;
+  box-shadow: none;
 }
 
 .topic-thread-card__head h4 {
@@ -7285,22 +7416,23 @@ html.is-board-dragging [data-tip]::before {
 .topic-thread-card__quote {
   display: block;
   width: 100%;
-  padding: 0.42rem 0.55rem;
-  border: var(--elev-2-border);
+  padding: 0.48rem 0.62rem;
+  border: none;
   border-left: 3px solid var(--color-accent);
-  border-radius: 8px;
-  background: var(--elev-2-bg);
+  border-radius: 0 8px 8px 0;
+  background: var(--paper-recessed);
   color: var(--ink-carbon);
   font-size: 0.74rem;
   line-height: 1.38;
   text-align: left;
-  box-shadow: var(--elev-2-shadow);
+  box-shadow: none;
   cursor: pointer;
+  transition: border-color 120ms ease, background 120ms ease;
 }
 
 .topic-thread-card__quote:hover {
-  border-color: var(--line-ink);
-  border-left-color: var(--color-accent);
+  background: color-mix(in srgb, var(--color-accent) 10%, var(--paper-recessed));
+  border-left-color: var(--ink-carbon);
 }
 
 .topic-thread-card__edges {
@@ -7315,12 +7447,13 @@ html.is-board-dragging [data-tip]::before {
   gap: 0.28rem;
   max-width: 100%;
   padding: 0.18rem 0.48rem;
-  border: 1.5px solid var(--line-ink-soft);
+  border: var(--elev-2-border);
   border-radius: 999px;
-  background: var(--surface-card, #fbf1e4);
+  background: var(--paper-recessed);
   color: var(--ink-carbon);
   font-size: 0.7rem;
   font-weight: 600;
+  box-shadow: none;
   cursor: pointer;
 }
 
@@ -7332,7 +7465,7 @@ html.is-board-dragging [data-tip]::before {
 .topic-thread-card__foot {
   margin-top: auto;
   padding-top: 0.45rem;
-  border-top: 1px solid var(--border-subtle, #e2dcd2);
+  border-top: 1px solid var(--border-subtle);
   display: flex;
   gap: 0.35rem;
 }
@@ -7344,19 +7477,20 @@ html.is-board-dragging [data-tip]::before {
   align-items: center;
   justify-content: center;
   gap: 0.28rem;
-  border: 1.5px solid var(--line-ink-soft);
+  border: var(--elev-2-border);
   border-radius: 8px;
-  background: var(--surface-card, #fbf1e4);
-  color: var(--color-text);
+  background: var(--paper-recessed);
+  color: var(--ink-carbon);
   font-size: 0.71rem;
   font-weight: 700;
+  box-shadow: none;
   cursor: pointer;
 }
 
 .topic-thread-foot-btn:hover {
   border-color: var(--line-ink);
-  background: var(--cta-plate);
-  color: var(--cta-ink, #1e1714);
+  background: var(--role-enamel);
+  color: var(--role-enamel-ink);
 }
 
 /* ── BOARD MAGNETISM (TRANSCRIPT, ACTIONS, ASK) ──────────────────── */
@@ -7451,15 +7585,17 @@ html.is-board-dragging [data-tip]::before {
 
   .topic-map-inspector-mobile {
     display: block;
-    border-top: 2px solid var(--line-ink);
-    background: var(--surface-white-warm, #fffef7);
+    border-top: 1.5px solid var(--line-ink);
+    background: var(--paper-cream);
   }
 
   .topic-map-inspector-mobile .topic-node-detail {
     position: relative;
+    top: auto;
     left: auto;
     bottom: auto;
     width: 100%;
+    height: auto;
     max-height: none;
     border: none;
     border-radius: 0;
@@ -7468,16 +7604,24 @@ html.is-board-dragging [data-tip]::before {
   }
 
   .topic-map-fullscreen .topic-node-detail {
-    left: 0.65rem;
-    right: 0.65rem;
-    bottom: 4.1rem;
-    width: auto;
-    max-height: 44%;
+    top: auto;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: 100%;
+    height: auto;
+    max-height: 48%;
+    border: none;
+    border-top: 1.5px solid var(--line-ink);
+    border-radius: 0;
+    box-shadow: none;
+    z-index: 16;
   }
 
   .topic-map-ctrls {
     bottom: 0.65rem;
     right: 0.65rem;
+    gap: 0.35rem;
   }
 
   .topic-map-fullscreen__header {
@@ -7491,6 +7635,19 @@ html.is-board-dragging [data-tip]::before {
   .topic-fs-btn {
     min-width: 2.5rem;
     height: 2.5rem;
+  }
+}
+
+@media (max-width: 380px) {
+  .topic-node-detail__actions .topic-node-action {
+    font-size: 0.66rem;
+    padding: 0 0.22rem;
+    gap: 0.16rem;
+  }
+
+  .topic-node-detail__actions .topic-node-action--recede {
+    min-width: 1.85rem;
+    padding: 0 0.35rem;
   }
 }
 
@@ -8348,7 +8505,7 @@ a:focus-visible {
 
 /* Crisp warm-paper stamp disc that floats cleanly off the recessed drafting mat. */
 .node-disc {
-  fill: var(--surface-white-warm, #fffef7);
+  fill: var(--paper-cream);
   stroke: var(--ink-carbon);
   stroke-width: 2;
   transition: stroke 0.2s ease, stroke-width 0.2s ease;
@@ -8377,7 +8534,7 @@ a:focus-visible {
 }
 
 .node-label-pill {
-  fill: var(--surface-white-warm, #fffef7);
+  fill: var(--paper-cream);
   stroke: var(--ink-carbon);
   stroke-width: 1.8;
   transition: fill 0.2s ease, stroke 0.2s ease;
