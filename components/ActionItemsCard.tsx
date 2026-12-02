@@ -753,10 +753,7 @@ export default function ActionItemsCard(
               the header pulldown; no permanent chrome row at all) */
           }
           {searchOpen.value && (
-            <div
-              class="action-items-search"
-              style={{ padding: "0.6rem var(--card-padding) 0" }}
-            >
+            <div class="action-items-search">
               <input
                 type="text"
                 value={searchQuery.value}
@@ -770,7 +767,7 @@ export default function ActionItemsCard(
                 placeholder="Search tasks…"
                 aria-label="Search action items"
                 autoFocus
-                class="w-full rounded-lg px-2.5 py-1.5 focus:outline-none action-input--xs font-mono"
+                class="action-items-search__input w-full rounded-lg px-2.5 py-1.5 focus:outline-none font-mono"
               />
             </div>
           )}
@@ -804,7 +801,7 @@ export default function ActionItemsCard(
                   )
               )
               : (
-                <div class="space-y-3">
+                <div class="action-items-list">
                   {(() => {
                     // Tag colors re-read after a re-roll (the tick is the
                     // dependency; colors themselves live in localStorage).
@@ -855,7 +852,9 @@ export default function ActionItemsCard(
                           onClick={() => selectedItemIndex.value = index}
                           class={`action-item-card relative${
                             item.status === "completed" ? " is-completed" : ""
-                          }${isSelected ? " is-selected" : ""}${
+                          }${isEditing ? " is-editing" : ""}${
+                            isSelected ? " is-selected" : ""
+                          }${
                             topicMatchedActionIds?.has(item.id)
                               ? " is-topic-match"
                               : ""
@@ -880,7 +879,7 @@ export default function ActionItemsCard(
                               (no second box, no jump-cut). */
                           }
                           {isEditing && (
-                            <div class="action-edit relative z-[2] font-mono">
+                            <div class="action-edit relative z-[2]">
                               <textarea
                                 aria-label="Edit description"
                                 value={editingDescription.value}
@@ -1029,16 +1028,18 @@ export default function ActionItemsCard(
 
                                   <div class="action-edit-footer">
                                     <button
+                                      type="button"
                                       onMouseEnter={soundHover}
                                       onClick={(e) => {
                                         e.stopPropagation();
                                         cancelEdit();
                                       }}
-                                      class="btn btn--secondary btn--compact font-bold text-xs"
+                                      class="action-edit-cancel"
                                     >
                                       Cancel
                                     </button>
                                     <button
+                                      type="button"
                                       onMouseEnter={soundHover}
                                       onClick={(e) => {
                                         e.stopPropagation();
@@ -1046,7 +1047,7 @@ export default function ActionItemsCard(
                                       }}
                                       disabled={!editingDescription.value
                                         .trim()}
-                                      class="btn btn--accent btn--compact font-bold text-xs"
+                                      class="action-edit-save"
                                     >
                                       Save
                                     </button>
@@ -1055,349 +1056,342 @@ export default function ActionItemsCard(
                               </div>
                             </div>
                           )}
-                          {!isEditing && (
-                            <div class="grid grid-cols-[auto_auto_1fr] gap-2.5 items-start relative z-[2]">
-                              {/* Checkbox leads the row — the primary affordance. */}
-                              <div class="flex items-center pt-1">
-                                <button
-                                  type="button"
-                                  onMouseEnter={soundHover}
-                                  disabled={readOnly}
-                                  onPointerDown={(event) => {
-                                    event.stopPropagation();
-                                    if (event.pointerType === "mouse") {
-                                      event.preventDefault();
-                                      checkboxHandledByPointer.current = true;
-                                      toggleActionItem(item.id);
-                                    }
-                                  }}
-                                  onClick={(event) => {
-                                    event.stopPropagation();
-                                    if (checkboxHandledByPointer.current) {
-                                      checkboxHandledByPointer.current = false;
-                                      return;
-                                    }
-                                    toggleActionItem(item.id);
-                                  }}
-                                  onKeyDown={(event) => {
-                                    if (
-                                      event.key !== "Enter" &&
-                                      event.key !== " "
-                                    ) {
-                                      return;
-                                    }
-                                    event.preventDefault();
-                                    event.stopPropagation();
-                                    toggleActionItem(item.id);
-                                  }}
-                                  class={`action-item-checkbox-button${
-                                    item.status === "completed"
-                                      ? " is-checked"
-                                      : ""
-                                  }${
-                                    poppingId.value === item.id
-                                      ? " is-popping"
-                                      : ""
-                                  }`}
-                                  title={item.assignee
-                                    ? `Assigned to ${item.assignee}`
-                                    : undefined}
-                                  role="checkbox"
-                                  aria-checked={item.status === "completed"}
-                                  aria-label={`Mark ${item.description} as ${
-                                    item.status === "completed"
-                                      ? "pending"
-                                      : "completed"
-                                  }`}
-                                >
-                                  {item.status === "completed" && (
-                                    <i
-                                      class="fa fa-check"
-                                      aria-hidden="true"
-                                    >
-                                    </i>
-                                  )}
-                                </button>
-                              </div>
-
-                              {/* Drag Handle (mouse/pen: press to grab; touch: long-press the row) */}
-                              <div class="flex items-center pt-1">
-                                {canDrag
-                                  ? (
-                                    <i
-                                      class="fa fa-grip-vertical drag-handle"
-                                      title="Drag to reorder"
-                                      onPointerDown={(e) =>
-                                        onHandlePointerDown(e, item.id)}
-                                    >
-                                    </i>
-                                  )
-                                  : <div class="drag-handle-placeholder"></div>}
-                              </div>
-
-                              {/* Content */}
-                              <div class="flex flex-col gap-2 min-w-0 w-full pr-12">
-                                {
-                                  /* Two-line clamp keeps every row the same
-                                          shape. Desktop: click the words to
-                                          edit them in place (hover title
-                                          reads the full text). Touch: a tap
-                                          UNCLAMPS to read — no keyboard pop
-                                          for "just reading" — and the same
-                                          tap reveals the pencil for editing. */
-                                }
-                                <p
-                                  class={`action-item-description leading-relaxed${
-                                    item.status === "completed"
-                                      ? " is-completed"
-                                      : ""
-                                  }${
-                                    expandedItemId.value === item.id
-                                      ? " is-expanded"
-                                      : ""
-                                  }`}
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    selectedItemIndex.value = index;
-                                    if (matchMedia("(hover: none)").matches) {
-                                      expandedItemId.value =
-                                        expandedItemId.value === item.id
-                                          ? null
-                                          : item.id;
-                                      return;
-                                    }
-                                    startEditing(
-                                      item.id,
-                                      item.description,
-                                      item.assignee,
-                                      item.color ?? null,
-                                    );
-                                  }}
-                                  // Full text on hover (truncated rows), native so it wraps.
-                                  title={item.description}
-                                >
-                                  {
-                                    /* The sentence, tokenized: #tags render
-                                      as colored chips in place; tapping one
-                                      re-rolls its color everywhere. */
-                                  }
-                                  {tokenizeActionText(item.description).map(
-                                    (token, ti) =>
-                                      token.kind === "tag"
-                                        ? (
-                                          // A word wearing the theme colour,
-                                          // not a control. It was a <button>
-                                          // whose only job was re-rolling the
-                                          // tag's hue; tags are one colour
-                                          // now, so the tap did nothing while
-                                          // the tooltip still promised it
-                                          // would.
-                                          <span
-                                            key={ti}
-                                            class="action-tag-chip"
-                                          >
-                                            #{token.value}
-                                          </span>
-                                        )
-                                        : <span key={ti}>{token.raw}</span>,
-                                  )}
-                                </p>
-
-                                {
-                                  /* Metadata — only what EXISTS renders: the
-                                    person as an @chip, the color as a dot.
-                                    No fixed meaning on the color — people
-                                    make up their own rules for it (replaced
-                                    the typed "when" field, Sept 30 2026).
-                                    Empty slots show nothing. */
-                                }
-                                {(item.assignee || item.color ||
-                                  pickingColorId.value === item.id) && (
-                                  <div class="action-item-meta flex items-center gap-2 flex-nowrap overflow-x-auto">
-                                    {item.assignee && (
-                                      <span
-                                        class="action-person-chip"
-                                        style={{
-                                          "--person-color": speakerColor(
-                                            item.assignee,
-                                            speakers,
-                                          ),
-                                        }}
+                          {!isEditing && (() => {
+                            const hasMeta = Boolean(
+                              item.assignee ||
+                                item.color ||
+                                pickingColorId.value === item.id,
+                            );
+                            return (
+                              <div class="grid grid-cols-[auto_auto_1fr] gap-2 items-start relative z-[2]">
+                                {/* Left-rail Drag Handle (mouse/pen: press to grab; touch: long-press the row) */}
+                                <div class="action-item-rail flex items-center pt-1">
+                                  {canDrag
+                                    ? (
+                                      <i
+                                        class="fa fa-grip-vertical drag-handle"
+                                        title="Drag to reorder"
+                                        onPointerDown={(e) =>
+                                          onHandlePointerDown(e, item.id)}
                                       >
-                                        @{item.assignee}
-                                      </span>
+                                      </i>
+                                    )
+                                    : (
+                                      <div class="drag-handle-placeholder">
+                                      </div>
                                     )}
-                                    {pickingColorId.value === item.id
-                                      ? (
-                                        <div
-                                          class="action-color-picker"
-                                          role="group"
-                                          aria-label="Pick a color"
-                                        >
-                                          {DOT_COLORS.map((c) => (
-                                            <button
-                                              type="button"
-                                              key={c}
-                                              class={`action-color-swatch${
-                                                item.color === c
-                                                  ? " is-selected"
-                                                  : ""
-                                              }`}
-                                              style={{ "--dot-color": c }}
-                                              aria-label="Set this item's color"
-                                              onMouseEnter={soundHover}
-                                              onClick={(e) => {
-                                                e.stopPropagation();
-                                                setItemColor(
-                                                  item.id,
-                                                  item.color === c ? null : c,
-                                                );
-                                                pickingColorId.value = null;
-                                              }}
-                                            />
-                                          ))}
-                                        </div>
-                                      )
-                                      : item.color && (
-                                        <button
-                                          type="button"
-                                          onMouseEnter={soundHover}
-                                          class="action-color-dot"
-                                          style={{
-                                            "--dot-color": item.color,
-                                          }}
-                                          onClick={(e) => {
-                                            e.stopPropagation();
-                                            pickingColorId.value = item.id;
-                                          }}
-                                          data-tip="Change color"
-                                          aria-label="Change this item's color"
-                                        />
-                                      )}
-                                  </div>
-                                )}
+                                </div>
 
-                                {
-                                  /* AI self-checkoff — make the magic take
-                                        a bow. Chip shows when the AI flipped
-                                        this item; tap reveals what it heard.
-                                        Fields vanish on manual toggle (by
-                                        design) and the chip goes with them. */
-                                }
-                                {(item as AIFlaggedItem).ai_checked && (
-                                  // aria-live: the checked_reason paragraph
-                                  // mounts on tap — announce it.
-                                  <div
-                                    class="action-item-ai"
-                                    aria-live="polite"
-                                  >
-                                    <button
-                                      type="button"
-                                      onMouseEnter={soundHover}
-                                      class="action-item-chip action-item-chip--ai px-3 py-1 rounded text-xs"
-                                      aria-expanded={expandedReasonId
-                                        .value === item.id}
-                                      onClick={() =>
-                                        expandedReasonId.value =
-                                          expandedReasonId.value ===
-                                              item.id
-                                            ? null
-                                            : item.id}
-                                      title="This updated itself from the conversation — tap for why"
-                                    >
-                                      {item.status === "completed"
-                                        ? "ticked itself off"
-                                        : "reopened itself"}
-                                    </button>
-                                    {expandedReasonId.value === item.id &&
-                                      (item as AIFlaggedItem)
-                                        .checked_reason &&
-                                      (
-                                        <p class="action-item-ai-reason">
-                                          "{(item as AIFlaggedItem)
-                                            .checked_reason}"
-                                        </p>
-                                      )}
-                                  </div>
-                                )}
-                              </div>
-
-                              {
-                                /* Edit + delete — an overlay at the row's right
-                                  edge, clear of the in-flow checkbox. Overlay,
-                                  not a grid column: a hidden column still
-                                  reserved width and starved the words (the
-                                  dead-space bug). pointer-events gate in CSS. */
-                              }
-                              <div
-                                class={`action-item-actions${
-                                  pickingColorId.value === item.id
-                                    ? " is-hidden"
-                                    : ""
-                                }`}
-                              >
-                                {!item.color &&
-                                  item.status === "pending" && (
+                                {/* Checkbox leads the item beside the quiet left rail */}
+                                <div class="flex items-center pt-0.5">
                                   <button
                                     type="button"
                                     onMouseEnter={soundHover}
+                                    disabled={readOnly}
+                                    onPointerDown={(event) => {
+                                      event.stopPropagation();
+                                      if (event.pointerType === "mouse") {
+                                        event.preventDefault();
+                                        checkboxHandledByPointer.current = true;
+                                        toggleActionItem(item.id);
+                                      }
+                                    }}
+                                    onClick={(event) => {
+                                      event.stopPropagation();
+                                      if (checkboxHandledByPointer.current) {
+                                        checkboxHandledByPointer.current =
+                                          false;
+                                        return;
+                                      }
+                                      toggleActionItem(item.id);
+                                    }}
+                                    onKeyDown={(event) => {
+                                      if (
+                                        event.key !== "Enter" &&
+                                        event.key !== " "
+                                      ) {
+                                        return;
+                                      }
+                                      event.preventDefault();
+                                      event.stopPropagation();
+                                      toggleActionItem(item.id);
+                                    }}
+                                    class={`action-item-checkbox-button${
+                                      item.status === "completed"
+                                        ? " is-checked"
+                                        : ""
+                                    }${
+                                      poppingId.value === item.id
+                                        ? " is-popping"
+                                        : ""
+                                    }`}
+                                    title={item.assignee
+                                      ? `Assigned to ${item.assignee}`
+                                      : undefined}
+                                    role="checkbox"
+                                    aria-checked={item.status === "completed"}
+                                    aria-label={`Mark ${item.description} as ${
+                                      item.status === "completed"
+                                        ? "pending"
+                                        : "completed"
+                                    }`}
+                                  >
+                                    {item.status === "completed" && (
+                                      <i
+                                        class="fa fa-check"
+                                        aria-hidden="true"
+                                      >
+                                      </i>
+                                    )}
+                                  </button>
+                                </div>
+
+                                {/* Content */}
+                                <div class="action-item-content flex flex-col gap-1.5 min-w-0 w-full">
+                                  {
+                                    /* Two-line clamp keeps every row the same
+                                            shape. Desktop: click the words to
+                                            edit them in place (hover title
+                                            reads the full text). Touch: a tap
+                                            UNCLAMPS to read — no keyboard pop
+                                            for "just reading". */
+                                  }
+                                  <p
+                                    class={`action-item-description leading-relaxed${
+                                      item.status === "completed"
+                                        ? " is-completed"
+                                        : ""
+                                    }${
+                                      expandedItemId.value === item.id
+                                        ? " is-expanded"
+                                        : ""
+                                    }`}
                                     onClick={(e) => {
                                       e.stopPropagation();
-                                      pickingColorId.value = item.id;
+                                      selectedItemIndex.value = index;
+                                      if (matchMedia("(hover: none)").matches) {
+                                        expandedItemId.value =
+                                          expandedItemId.value === item.id
+                                            ? null
+                                            : item.id;
+                                        return;
+                                      }
+                                      startEditing(
+                                        item.id,
+                                        item.description,
+                                        item.assignee,
+                                        item.color ?? null,
+                                      );
                                     }}
-                                    class="action-item-icon-btn"
-                                    aria-label={`Add a color to "${item.description}"`}
-                                    title="Add a color"
+                                    // Full text on hover (truncated rows), native so it wraps.
+                                    title={item.description}
                                   >
-                                    <i
-                                      class="fa fa-circle text-xs"
-                                      aria-hidden="true"
+                                    {
+                                      /* The sentence, tokenized: #tags render
+                                        as colored chips in place. */
+                                    }
+                                    {tokenizeActionText(item.description).map(
+                                      (token, ti) =>
+                                        token.kind === "tag"
+                                          ? (
+                                            <span
+                                              key={ti}
+                                              class="action-tag-chip"
+                                            >
+                                              #{token.value}
+                                            </span>
+                                          )
+                                          : <span key={ti}>{token.raw}</span>,
+                                    )}
+                                  </p>
+
+                                  {/* Metadata + inline row controls on the right edge (clear of text) */}
+                                  {(hasMeta || !readOnly) && (
+                                    <div class="action-item-footer">
+                                      <div class="action-item-meta">
+                                        {item.assignee && (
+                                          <span
+                                            class="action-person-chip"
+                                            style={{
+                                              "--person-color": speakerColor(
+                                                item.assignee,
+                                                speakers,
+                                              ),
+                                            }}
+                                          >
+                                            @{item.assignee}
+                                          </span>
+                                        )}
+                                        {pickingColorId.value === item.id
+                                          ? (
+                                            <div
+                                              class="action-color-picker"
+                                              role="group"
+                                              aria-label="Pick a color"
+                                            >
+                                              {DOT_COLORS.map((c) => (
+                                                <button
+                                                  type="button"
+                                                  key={c}
+                                                  class={`action-color-swatch${
+                                                    item.color === c
+                                                      ? " is-selected"
+                                                      : ""
+                                                  }`}
+                                                  style={{ "--dot-color": c }}
+                                                  aria-label="Set this item's color"
+                                                  onMouseEnter={soundHover}
+                                                  onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    setItemColor(
+                                                      item.id,
+                                                      item.color === c
+                                                        ? null
+                                                        : c,
+                                                    );
+                                                    pickingColorId.value = null;
+                                                  }}
+                                                />
+                                              ))}
+                                            </div>
+                                          )
+                                          : item.color && (
+                                            <button
+                                              type="button"
+                                              onMouseEnter={soundHover}
+                                              class="action-color-dot"
+                                              style={{
+                                                "--dot-color": item.color,
+                                              }}
+                                              onClick={(e) => {
+                                                e.stopPropagation();
+                                                pickingColorId.value = item.id;
+                                              }}
+                                              data-tip="Change color"
+                                              aria-label="Change this item's color"
+                                            />
+                                          )}
+                                      </div>
+
+                                      {!readOnly && (
+                                        <div
+                                          class={`action-item-actions${
+                                            pickingColorId.value === item.id
+                                              ? " is-hidden"
+                                              : ""
+                                          }`}
+                                        >
+                                          {!item.color &&
+                                            item.status === "pending" && (
+                                            <button
+                                              type="button"
+                                              onMouseEnter={soundHover}
+                                              onClick={(e) => {
+                                                e.stopPropagation();
+                                                pickingColorId.value = item.id;
+                                              }}
+                                              class="action-item-icon-btn"
+                                              aria-label={`Add a color to "${item.description}"`}
+                                              title="Add a color"
+                                            >
+                                              <i
+                                                class="fa fa-circle text-xs"
+                                                aria-hidden="true"
+                                              >
+                                              </i>
+                                            </button>
+                                          )}
+                                          <button
+                                            type="button"
+                                            onMouseEnter={soundHover}
+                                            onClick={(e) => {
+                                              e.stopPropagation();
+                                              startEditing(
+                                                item.id,
+                                                item.description,
+                                                item.assignee,
+                                                item.color ?? null,
+                                              );
+                                            }}
+                                            class="action-item-icon-btn"
+                                            aria-label={`Edit "${item.description}"`}
+                                            title="Edit"
+                                          >
+                                            <i
+                                              class="fa fa-pencil text-xs"
+                                              aria-hidden="true"
+                                            >
+                                            </i>
+                                          </button>
+                                          <button
+                                            type="button"
+                                            onMouseEnter={soundHover}
+                                            onClick={(e) => {
+                                              e.stopPropagation();
+                                              deleteItem(item.id);
+                                            }}
+                                            class="action-item-icon-btn action-item-icon-btn--delete"
+                                            aria-label={`Delete "${item.description}"`}
+                                            title="Delete (undoable)"
+                                          >
+                                            <i
+                                              class="fa fa-times text-xs"
+                                              aria-hidden="true"
+                                            >
+                                            </i>
+                                          </button>
+                                        </div>
+                                      )}
+                                    </div>
+                                  )}
+
+                                  {
+                                    /* AI self-checkoff — make the magic take
+                                          a bow. Chip shows when the AI flipped
+                                          this item; tap reveals what it heard.
+                                          Fields vanish on manual toggle (by
+                                          design) and the chip goes with them. */
+                                  }
+                                  {(item as AIFlaggedItem).ai_checked && (
+                                    // aria-live: the checked_reason paragraph
+                                    // mounts on tap — announce it.
+                                    <div
+                                      class="action-item-ai"
+                                      aria-live="polite"
                                     >
-                                    </i>
-                                  </button>
-                                )}
-                                <button
-                                  type="button"
-                                  onMouseEnter={soundHover}
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    startEditing(
-                                      item.id,
-                                      item.description,
-                                      item.assignee,
-                                      item.color ?? null,
-                                    );
-                                  }}
-                                  class="action-item-icon-btn"
-                                  aria-label={`Edit "${item.description}"`}
-                                  title="Edit"
-                                >
-                                  <i
-                                    class="fa fa-pencil text-xs"
-                                    aria-hidden="true"
-                                  >
-                                  </i>
-                                </button>
-                                <button
-                                  type="button"
-                                  onMouseEnter={soundHover}
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    deleteItem(item.id);
-                                  }}
-                                  class="action-item-icon-btn action-item-icon-btn--delete"
-                                  aria-label={`Delete "${item.description}"`}
-                                  title="Delete (undoable)"
-                                >
-                                  <i
-                                    class="fa fa-times text-xs"
-                                    aria-hidden="true"
-                                  >
-                                  </i>
-                                </button>
+                                      <button
+                                        type="button"
+                                        onMouseEnter={soundHover}
+                                        class="action-item-chip action-item-chip--ai px-3 py-1 rounded text-xs"
+                                        aria-expanded={expandedReasonId
+                                          .value === item.id}
+                                        onClick={() =>
+                                          expandedReasonId.value =
+                                            expandedReasonId.value ===
+                                                item.id
+                                              ? null
+                                              : item.id}
+                                        title="This updated itself from the conversation — tap for why"
+                                      >
+                                        {item.status === "completed"
+                                          ? "ticked itself off"
+                                          : "reopened itself"}
+                                      </button>
+                                      {expandedReasonId.value === item.id &&
+                                        (item as AIFlaggedItem)
+                                          .checked_reason &&
+                                        (
+                                          <p class="action-item-ai-reason">
+                                            "{(item as AIFlaggedItem)
+                                              .checked_reason}"
+                                          </p>
+                                        )}
+                                    </div>
+                                  )}
+                                </div>
                               </div>
-                            </div>
-                          )}
+                            );
+                          })()}
                         </div>
                       );
                     };

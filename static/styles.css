@@ -609,62 +609,54 @@ h6,
   background: var(--color-secondary);
 }
 
-/* Row action cluster (edit / delete) — an overlay pinned at the row's right
-   edge, a fixed gap LEFT of the in-flow checkbox (so it can never land on
-   it — the old corner buttons did exactly that at narrow widths). An overlay
-   rather than a grid column because a hidden column still reserves width and
-   starves the words of space. Hidden = no pointer events, so the text under
-   it stays clickable. On touch, tapping the row selects it and the pair
-   fades in. */
-.action-item-actions {
-  position: absolute;
-  z-index: 3;
-  right: 0.6rem;
-  top: 50%;
-  transform: translateY(-50%);
+/* Row action cluster (color / edit / delete) — aligned cleanly on the right
+   edge of the metadata row (clear of task text), revealed on row hover or
+   focus. Tier 3 ghost icons with zero resting box or shadow. */
+.action-item-footer {
   display: flex;
   align-items: center;
-  gap: 0.25rem;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-height: 1.5rem;
+}
+
+.action-item-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.action-item-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.15rem;
+  margin-left: auto;
+  flex-shrink: 0;
   opacity: 0;
   pointer-events: none;
-  transition: opacity var(--transition-fast);
+  transition: opacity 150ms ease;
 }
+
 .action-item-card:hover .action-item-actions,
 .action-item-card:focus-within .action-item-actions,
 .action-item-card.is-selected .action-item-actions {
   opacity: 1;
   pointer-events: auto;
 }
-/* The color swatch picker needs the room this overlay would otherwise sit
-   on top of — hidden for the row whose picker is open, regardless of
-   hover state. */
+
+@media (hover: none), (pointer: coarse) {
+  .action-item-actions {
+    opacity: 0.72;
+    pointer-events: auto;
+  }
+}
+
+/* The color swatch picker needs the room this cluster sits on — hide cleanly while picking. */
 .action-item-actions.is-hidden {
-  opacity: 0 !important;
-  pointer-events: none !important;
-}
-/* Feathered scrim so covered words fade out under the buttons instead of
-   peeking through the gaps between them. The scrim must match the row's
-   ACTUAL background: base rows are accent-tinted, hovered rows deepen —
-   a fixed deep scrim showed a seam on touch-selected (non-hovered) rows. */
-.action-item-actions::before {
-  content: "";
-  position: absolute;
-  inset: -0.6rem -0.45rem;
-  z-index: -1;
-  border-radius: 0.6rem;
-  background: linear-gradient(
-    to right,
-    transparent,
-    var(--paper-cream) 40%
-  );
-  pointer-events: none;
-}
-.action-item-card:hover .action-item-actions::before {
-  background: linear-gradient(
-    to right,
-    transparent,
-    var(--paper-recessed) 40%
-  );
+  display: none;
 }
 
 .action-item-icon-btn {
@@ -672,37 +664,45 @@ h6,
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 1.5rem;
-  height: 1.5rem;
+  width: 1.55rem;
+  height: 1.55rem;
   border-radius: 9999px;
-  border: 1.5px solid var(--color-border);
-  background: var(--surface-cream);
-  color: var(--color-text-secondary);
+  border: var(--elev-3-border);
+  background: var(--elev-3-bg);
+  color: var(--elev-3-ink);
+  box-shadow: var(--elev-3-shadow);
   cursor: pointer;
   transition:
-    background var(--transition-fast),
-    color var(--transition-fast),
-    transform var(--transition-fast);
+    background 140ms ease,
+    color 140ms ease;
 }
-/* Tall tap target without growing the 24px visual. Width capped at 30px —
-   the neighbor button's center sits ~28px away, so 44px-wide targets would
-   overlap and make the pair a coin-flip on touch. */
-.action-item-icon-btn::before {
-  content: "";
-  position: absolute;
-  inset: 50%;
-  width: 30px;
-  height: 44px;
-  transform: translate(-50%, -50%);
+
+@media (pointer: coarse) {
+  .action-item-icon-btn::before {
+    content: "";
+    position: absolute;
+    inset: 50%;
+    width: 30px;
+    height: 42px;
+    transform: translate(-50%, -50%);
+  }
 }
-.action-item-icon-btn:hover {
-  background: var(--surface-cream-hover);
-  color: var(--accent-ink);
+
+.action-item-icon-btn:hover,
+.action-item-icon-btn:focus-visible {
+  outline: none;
+  background: var(--elev-3-hover-bg);
+  color: var(--elev-3-ink-hover);
+  border-color: transparent;
+  transform: none;
+  box-shadow: none;
 }
-.action-item-icon-btn--delete:hover {
-  /* Warm rose lift (project_mapper/ziplist pattern) — never reddens. */
-  background: color-mix(in srgb, var(--color-accent) 14%, var(--surface-cream));
-  transform: scale(1.12) rotate(8deg);
+
+.action-item-icon-btn--delete:hover,
+.action-item-icon-btn--delete:focus-visible {
+  background: rgba(184, 66, 52, 0.1);
+  color: #9e3226;
+  transform: none;
 }
 
 /* ===================================================================
@@ -2445,7 +2445,7 @@ html.is-board-dragging [data-tip]::before {
   }
 
   .action-items-search {
-    padding: 0.65rem 0.9rem 0.2rem !important;
+    padding: 0.7rem var(--card-padding) 0.25rem;
   }
 
   .action-items-scroll {
@@ -2457,21 +2457,6 @@ html.is-board-dragging [data-tip]::before {
        quick-add bar is a sibling after this container, so the footer is safe. */
     max-height: none !important;
     overflow-y: visible !important;
-  }
-
-  .action-item-card {
-    padding: 0.75rem 0.7rem !important;
-    border-radius: var(--border-radius-sm) !important;
-  }
-
-  .action-item-card.is-completed {
-    /* Theme-correct completed tint (mirrors the desktop rule); the old fixed
-       mint wash glowed off-theme under the 4 non-mint accents. */
-    background: linear-gradient(
-      180deg,
-      color-mix(in srgb, var(--color-accent) 10%, transparent) 0%,
-      var(--surface-card) 100%
-    ) !important;
   }
 
   .action-item-description {
@@ -2488,15 +2473,15 @@ html.is-board-dragging [data-tip]::before {
   }
 
   .action-item-meta {
-    gap: 0.45rem !important;
+    gap: 0.4rem;
   }
 
   .action-item-chip {
-    padding: 0.42rem 0.55rem !important;
+    padding: 0.35rem 0.55rem;
   }
 
   .action-item-card .grid {
-    gap: 0.55rem;
+    gap: 0.5rem;
   }
 
   /* (No checkbox size override here — the base 1.25rem applies everywhere;
@@ -4726,13 +4711,21 @@ html.is-board-dragging [data-tip]::before {
   white-space: pre-wrap;
 }
 
+.action-items-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
 .action-item-card {
   position: relative;
-  padding: 0.72rem 0.85rem;
-  border-radius: 10px;
-  background: var(--paper-cream);
-  border: var(--elev-2-border);
-  box-shadow: var(--elev-2-shadow);
+  padding: 0.78rem 0.35rem;
+  border: none;
+  border-bottom: 1px solid rgba(31, 28, 24, 0.1);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--ink-carbon);
   transition:
     transform 160ms ease,
     box-shadow 160ms ease,
@@ -4743,18 +4736,26 @@ html.is-board-dragging [data-tip]::before {
   font-family: var(--font-display);
 }
 
+.action-items-list > .action-item-card:last-child,
+.porch-actions .action-item-card:last-child,
+.action-item-card:has(+ .action-done-toggle),
+.action-item-card:has(+ .action-item-card.is-editing) {
+  border-bottom-color: transparent;
+}
+
 .action-item-card:hover {
   transform: none;
-  box-shadow: var(--elev-2-shadow);
-  border-color: rgba(28, 25, 23, 0.24);
-  background: var(--elev-2-bg);
+  box-shadow: none;
+  border-bottom-color: rgba(31, 28, 24, 0.14);
+  background: color-mix(in srgb, var(--paper-recessed) 60%, transparent);
 }
 
 .action-item-card.is-completed {
-  opacity: 0.58;
-  background: var(--elev-2-bg);
-  border: var(--elev-2-border);
-  box-shadow: var(--elev-2-shadow);
+  opacity: 0.6;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid rgba(31, 28, 24, 0.08);
+  box-shadow: none;
   transform: none;
   transition:
     opacity 300ms ease,
@@ -4765,10 +4766,11 @@ html.is-board-dragging [data-tip]::before {
 }
 
 .action-item-card.is-completed:hover {
-  opacity: 0.8;
+  opacity: 0.82;
   transform: none;
-  box-shadow: var(--elev-2-shadow);
-  border-color: rgba(28, 25, 23, 0.24);
+  box-shadow: none;
+  background: color-mix(in srgb, var(--paper-recessed) 45%, transparent);
+  border-bottom-color: rgba(31, 28, 24, 0.12);
 }
 
 .action-item-card.is-completed .action-item-description {
@@ -4784,20 +4786,40 @@ html.is-board-dragging [data-tip]::before {
   border-color: var(--line-ink-soft) !important;
 }
 
-/* Selected/editing = Tier 2 active lift onto cream card with ink border + hard shadow. */
-.action-item-card.is-selected {
-  background: var(--elev-2-active-bg);
-  border: var(--elev-2-active-border);
-  border-color: var(--accent-ink);
-  box-shadow: var(--elev-2-active-shadow);
+/* Quiet keyboard/tap selection stays flat; only active editing lifts into a focus card. */
+.action-item-card.is-selected:not(.is-editing) {
+  background: var(--paper-recessed);
+  border-radius: 8px;
+  border-bottom-color: transparent;
+  box-shadow: none;
 }
 
-/* Pointer-drag states (usePointerSortable). The lifted row gets a bigger
-   shadow + accent border so it reads as "picked up"; transform stays owned by
-   JS so the row follows the pointer smoothly without !important conflict. */
+/* Tactile focus card ONLY when actively editing this single row. */
+.action-item-card.is-editing {
+  margin: 0.45rem 0;
+  padding: 0.78rem 0.85rem;
+  background: var(--paper-cream);
+  border: 1.5px solid var(--line-ink);
+  border-radius: 11px;
+  box-shadow: 2px 2px 0px var(--line-ink);
+  z-index: 3;
+  cursor: default;
+}
+
+.action-item-card.is-editing:hover {
+  background: var(--paper-cream);
+  border-color: var(--line-ink);
+  box-shadow: 2px 2px 0px var(--line-ink);
+}
+
+/* Pointer-drag states (usePointerSortable). The lifted row gets a crisp
+   ink lift without modifying static rest rows. */
 .action-item-card.is-lifting {
-  box-shadow: 6px 6px 0px 0px var(--color-accent) !important;
-  border-color: var(--accent-ink) !important;
+  background: var(--paper-cream) !important;
+  border: 1.5px solid var(--line-ink) !important;
+  border-radius: 10px !important;
+  padding: 0.78rem 0.6rem;
+  box-shadow: 4px 4px 0px 0px var(--line-ink) !important;
   cursor: grabbing;
   user-select: none;
   -webkit-user-select: none;
@@ -4825,50 +4847,52 @@ html.is-board-dragging [data-tip]::before {
   }
 }
 
-/* Drag handle — a discoverable grabbable affordance. Faint at rest, warms + lifts on row hover; turns accent on grab. */
+/* Left-rail drag handle — hidden until row hover on desktop; soft cue on touch. */
 .drag-handle {
   position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 1.5rem;
+  width: 1.15rem;
   height: 1.5rem;
-  border-radius: var(--border-radius-sm);
-  opacity: 0.35;
-  color: var(--color-text-secondary);
-  font-size: var(--font-size-lg);
+  border-radius: 6px;
+  opacity: 0;
+  color: var(--ink-secondary);
+  font-size: 0.85rem;
   cursor: grab;
   touch-action: none;
   transition:
-    opacity var(--transition-fast),
-    background var(--transition-fast),
-    color var(--transition-fast),
-    transform 160ms ease;
+    opacity 150ms ease,
+    background 140ms ease,
+    color 140ms ease;
 }
 
 .action-item-card:hover .drag-handle,
-.action-item-card:focus-within .drag-handle {
-  opacity: 0.75;
+.action-item-card:focus-within .drag-handle,
+.action-item-card.is-selected .drag-handle,
+.action-item-card.is-lifting .drag-handle {
+  opacity: 0.65;
 }
 
 .drag-handle:hover {
-  background: var(--surface-cream-hover);
-  color: var(--accent-ink) !important;
-  transform: scale(1.15);
+  opacity: 1;
+  background: var(--elev-3-hover-bg);
+  color: var(--ink-carbon) !important;
+  transform: none;
 }
 
 @media (hover: none), (pointer: coarse) {
   .drag-handle {
-    opacity: 0.65;
+    opacity: 0.4;
   }
   /* Generous touch target around the visible grip without encroaching on the
-     checkbox to its left (shifted slightly right/vertically). */
+     checkbox to its right (shifted left on the rail). */
   .drag-handle::after {
     content: "";
     position: absolute;
     top: 50%;
-    left: 55%;
-    width: 30px;
+    left: 35%;
+    width: 28px;
     height: 42px;
     transform: translate(-50%, -50%);
   }
@@ -4876,12 +4900,12 @@ html.is-board-dragging [data-tip]::before {
 
 .drag-handle:active {
   cursor: grabbing;
-  color: var(--accent-ink) !important;
-  transform: scale(1.15);
+  color: var(--ink-carbon) !important;
+  transform: none;
 }
 
 .drag-handle-placeholder {
-  width: 1.5rem;
+  width: 1.15rem;
   height: 1.5rem;
 }
 
@@ -4961,10 +4985,10 @@ html.is-board-dragging [data-tip]::before {
    NibNab's capture buckets, and what each color means is up to whoever's
    using it. A solid dot once set; click to reopen the swatch picker. */
 .action-color-dot {
-  width: 1.1rem;
-  height: 1.1rem;
+  width: 0.95rem;
+  height: 0.95rem;
   border-radius: 999px;
-  border: 2px solid var(--border-strong, #1f1c18);
+  border: 1.5px solid var(--line-ink);
   background: var(--dot-color);
   cursor: pointer;
   padding: 0;
@@ -4978,18 +5002,17 @@ html.is-board-dragging [data-tip]::before {
 }
 
 /* The swatch picker — one row of the 5 dots, tap one to set it. Reused
-   as-is (no --inline variant styling needed) inside the row's meta strip
-   and inside the full pencil-edit form. */
+   as-is inside the row's meta strip and inside the inline edit form. */
 .action-color-picker {
   display: inline-flex;
   align-items: center;
-  gap: 0.4rem;
+  gap: 0.35rem;
 }
 .action-color-swatch {
-  width: 1.1rem;
-  height: 1.1rem;
+  width: 1rem;
+  height: 1rem;
   border-radius: 999px;
-  border: 2px solid var(--border-strong, #1f1c18);
+  border: 1.5px solid var(--line-ink);
   background: var(--dot-color);
   cursor: pointer;
   padding: 0;
@@ -5005,7 +5028,7 @@ html.is-board-dragging [data-tip]::before {
 }
 .action-color-swatch.is-selected {
   opacity: 1;
-  box-shadow: 0 0 0 2px var(--surface-card), 0 0 0 4px var(--dot-color);
+  box-shadow: 0 0 0 2px var(--paper-cream), 0 0 0 4px var(--dot-color);
 }
 
 .action-item-description {
@@ -5040,37 +5063,38 @@ html.is-board-dragging [data-tip]::before {
   opacity: 0.6;
 }
 
-/* ── Inline editor — the row grown in place, three calm beats: the words,
-   the who/when chips, the actions. No second box: the textarea sits where
-   the display text sat and everything else unfolds beneath it. ── */
+/* ── Inline editor — elevated row card with softly recessed textarea and
+   one tight meta control strip beneath it. No nested shadowed boxes. ── */
 .action-edit {
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
 }
 
-/* The words: a quiet field that grows with the text (JS keeps the height
-   synced — no scrollbar, no resize nub). */
+/* The words: softly recessed warm surface with subtle focus ring (zero drop shadow). */
 .action-edit-text {
   width: 100%;
-  border: 2px solid var(--color-border);
-  border-radius: var(--border-radius-sm);
-  background: var(--surface-card);
-  padding: 0.5rem 0.65rem;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: #f6f2e8;
+  padding: 0.48rem 0.6rem;
+  font-family: inherit;
   font-size: var(--small-size);
   line-height: 1.5;
-  color: var(--color-text);
+  color: var(--ink-carbon);
+  box-shadow: none;
   resize: none;
   overflow: hidden;
-  min-height: 2.6rem;
+  min-height: 2.5rem;
   transition:
-    border-color var(--transition-fast),
-    box-shadow var(--transition-fast);
+    border-color 140ms ease,
+    box-shadow 140ms ease,
+    background 140ms ease;
 }
 .action-edit-text:focus {
   outline: none;
-  border-color: var(--accent-ink);
-  box-shadow: 2px 2px 0 0 var(--color-accent);
+  border-color: rgba(31, 28, 24, 0.22);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-accent) 22%, transparent);
 }
 
 /* The unfold: chips + actions rise out of the row (grid-track 0fr → 1fr is
@@ -5116,43 +5140,48 @@ html.is-board-dragging [data-tip]::before {
 
 .action-edit-meta {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.45rem;
 }
 
-/* Who/when chips — the same pill language the display row speaks. */
+/* @who chip inside active edit — flat warm pill matching metadata language. */
 .action-edit-chip {
   display: inline-flex;
   align-items: center;
-  gap: 0.4rem;
-  padding: 0.3rem 0.65rem;
+  gap: 0.35rem;
+  padding: 0.22rem 0.58rem;
   border-radius: 9999px;
-  border: 2px solid var(--color-border);
-  background: var(--surface-cream);
-  color: var(--color-text-secondary);
-  font-size: var(--font-size-xs);
+  border: 1px solid rgba(28, 25, 23, 0.16);
+  background: var(--paper-recessed);
+  color: var(--ink-secondary);
+  font-family: var(--font-mono);
+  font-size: var(--tiny-size);
+  font-weight: 600;
+  box-shadow: none;
   cursor: text;
   transition:
-    border-color var(--transition-fast),
-    color var(--transition-fast),
-    background var(--transition-fast);
+    border-color 140ms ease,
+    color 140ms ease,
+    background 140ms ease;
 }
 .action-edit-chip i {
   font-size: 0.7rem;
 }
 .action-edit-chip:focus-within,
 .action-edit-chip--btn:hover {
-  border-color: var(--accent-ink);
-  color: var(--color-text);
-  background: var(--surface-card-deep);
+  border-color: var(--line-ink);
+  color: var(--ink-carbon);
+  background: var(--paper-cream);
 }
 .action-edit-chip--btn {
   cursor: pointer;
 }
 .action-edit-chip.has-value {
-  color: var(--color-text);
-  border-color: var(--soft-black);
+  color: var(--ink-carbon);
+  border-color: var(--line-ink);
+  background: var(--paper-cream);
 }
 .action-edit-chip-input {
   background: transparent;
@@ -5177,9 +5206,85 @@ html.is-board-dragging [data-tip]::before {
 
 .action-edit-footer {
   display: flex;
+  align-items: center;
   justify-content: flex-end;
-  gap: 0.5rem;
-  padding-top: 0.1rem;
+  gap: 0.4rem;
+  padding-top: 0.38rem;
+  border-top: 1px solid rgba(31, 28, 24, 0.08);
+}
+
+.action-edit-cancel {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 1.85rem;
+  padding: 0 0.62rem;
+  border: 1.5px solid transparent;
+  border-radius: 9999px;
+  background: transparent;
+  color: var(--ink-secondary);
+  font-family: var(--font-display);
+  font-size: var(--tiny-size);
+  font-weight: 700;
+  box-shadow: none;
+  cursor: pointer;
+  transition: background 130ms ease, color 130ms ease;
+}
+
+.action-edit-cancel:hover,
+.action-edit-cancel:focus-visible {
+  outline: none;
+  background: var(--elev-3-hover-bg);
+  color: var(--ink-carbon);
+  box-shadow: none;
+}
+
+.action-edit-save {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 1.85rem;
+  padding: 0 0.85rem;
+  border: 1.5px solid var(--line-ink);
+  border-radius: 9999px;
+  background: var(--role-enamel);
+  color: var(--role-enamel-ink);
+  font-family: var(--font-display);
+  font-size: var(--tiny-size);
+  font-weight: 700;
+  box-shadow: 1.5px 1.5px 0px var(--line-ink);
+  cursor: pointer;
+  transition:
+    background 130ms ease,
+    transform 120ms ease,
+    box-shadow 120ms ease;
+}
+
+.action-edit-save:not(:disabled):hover,
+.action-edit-save:not(:disabled):focus-visible {
+  outline: none;
+  background: var(--role-enamel-hover);
+  transform: translate(-0.5px, -0.5px);
+  box-shadow: 2px 2px 0px var(--line-ink);
+}
+
+.action-edit-save:not(:disabled):active {
+  transform: translate(1px, 1px);
+  box-shadow: 1px 1px 0px var(--line-ink);
+}
+
+.action-edit-save:disabled {
+  opacity: 0.45;
+  box-shadow: none;
+  transform: none;
+  cursor: not-allowed;
+}
+
+@media (pointer: coarse) {
+  .action-edit-cancel,
+  .action-edit-save {
+    min-height: 2.15rem;
+  }
 }
 
 /* Flat Tier 2 metadata chips */
@@ -5233,55 +5338,54 @@ html.is-board-dragging [data-tip]::before {
   width: 1.25rem;
   height: 1.25rem;
   border: 1.5px solid var(--line-ink);
-  border-radius: 0.35rem;
+  border-radius: 5px;
   background: var(--paper-cream);
   color: var(--paper-cream);
   cursor: pointer;
-  box-shadow: var(--elev-2-shadow);
+  box-shadow: none;
   transition:
-    background 180ms ease,
-    border-color 180ms ease,
-    color 180ms ease,
-    transform 180ms cubic-bezier(0.34, 1.56, 0.64, 1);
+    background 160ms ease,
+    border-color 160ms ease,
+    color 160ms ease,
+    transform 160ms cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
 .action-item-checkbox-button::before {
   content: "";
   position: absolute;
   inset: 50%;
-  width: 44px;
-  height: 44px;
+  width: 28px;
+  height: 28px;
   transform: translate(-50%, -50%);
+}
+
+@media (pointer: coarse) {
+  .action-item-checkbox-button::before {
+    width: 40px;
+    height: 40px;
+  }
 }
 
 .action-item-checkbox-button:hover,
 .action-item-checkbox-button:focus-visible {
-  border-color: var(--accent-ink);
-  color: var(--accent-ink);
+  border-color: var(--ink-carbon);
+  background: color-mix(in srgb, var(--role-enamel) 22%, var(--paper-cream));
+  color: var(--ink-carbon);
   outline: none;
-  transform: scale(1.1);
+  transform: scale(1.06);
   box-shadow: none;
 }
 
-/* NO per-person tint on the checkbox (removed Sept 15). Identity is already
-   carried once, on the label where it belongs: .action-person-chip wears
-   --person-color. Tinting the control too was a second, louder rendition of
-   the same fact — and a filled circular button has far more visual mass than
-   a small text chip, so four items showed four unrelated hues from the
-   theme-INDEPENDENT speaker palette. That read as mess, not identity.
-   Reverses "the checkbox IS the person" knowingly. */
-
 .action-item-checkbox-button.is-checked {
-  /* --accent-strong, not raw accent: the white check must stay readable on
-     every theme (GOLD/LIME raw accents fail contrast with white). */
-  background: var(--accent-strong);
+  background: var(--role-enamel);
   border-color: var(--line-ink);
-  color: var(--paper-cream);
+  color: var(--role-enamel-ink);
   box-shadow: none;
 }
 
 .action-item-checkbox-button.is-checked:hover {
-  transform: scale(1.08);
+  background: var(--role-enamel-hover);
+  transform: scale(1.06);
   box-shadow: none;
 }
 
@@ -5588,8 +5692,27 @@ html.is-board-dragging [data-tip]::before {
   cursor: text;
 }
 
-/* Vertical list — sideways overflow (sub-pixel rounding, the selected card's
-   -2px beam ring) must never grow a horizontal scrollbar under the items. */
+.action-items-search {
+  padding: 0.7rem var(--card-padding) 0.25rem;
+  flex-shrink: 0;
+}
+
+.action-items-search__input {
+  border: var(--elev-2-border);
+  background: var(--paper-recessed);
+  color: var(--ink-carbon);
+  font-size: var(--tiny-size);
+  box-shadow: none;
+  transition: border-color 140ms ease, background 140ms ease;
+}
+
+.action-items-search__input:focus {
+  border-color: var(--line-ink);
+  background: var(--paper-cream);
+}
+
+/* Vertical list — sideways overflow (sub-pixel rounding, focus card edges)
+   must never grow a horizontal scrollbar under the items. */
 .action-items-scroll {
   overflow-x: hidden;
   border-top: 0.5rem solid var(--paper-cream);
@@ -5636,11 +5759,11 @@ html.is-board-dragging [data-tip]::before {
 }
 .action-quickadd-input {
   width: 100%;
-  padding: 0.4rem 0.85rem;
-  border: 2px dashed var(--color-border);
+  padding: 0.42rem 0.85rem;
+  border: 1.5px dashed rgba(31, 28, 24, 0.24);
   border-radius: var(--border-radius-sm);
   background: transparent;
-  color: var(--color-text);
+  color: var(--ink-carbon);
   font-family: var(--font-family);
   font-size: var(--small-size);
   transition:
@@ -5654,8 +5777,8 @@ html.is-board-dragging [data-tip]::before {
 .action-quickadd-input:focus-visible {
   outline: none;
   border-style: solid;
-  border-color: var(--accent-ink);
-  background: var(--surface-cream);
+  border-color: var(--line-ink);
+  background: var(--paper-cream);
 }
 
 /* Done drawer toggle — a slim dashed seam at the list's tail holding the
@@ -7562,13 +7685,18 @@ html.is-board-dragging [data-tip]::before {
 }
 
 .action-item-card.is-topic-match {
-  border-color: var(--color-accent) !important;
-  background: color-mix(
-    in srgb,
-    var(--color-accent) 8%,
-    var(--paper-cream)
-  ) !important;
-  box-shadow: var(--elev-2-active-shadow) !important;
+  background: color-mix(in srgb, var(--color-accent) 9%, var(--paper-cream));
+  border-left: 3px solid var(--color-accent);
+  border-radius: 0 8px 8px 0;
+  padding-left: calc(0.35rem + 4px);
+  box-shadow: none;
+}
+
+.action-item-card.is-topic-match.is-editing {
+  border: 1.5px solid var(--line-ink);
+  border-radius: 11px;
+  padding: 0.78rem 0.85rem;
+  box-shadow: 2px 2px 0px var(--line-ink);
 }
 
 .ask-input.is-primed {
