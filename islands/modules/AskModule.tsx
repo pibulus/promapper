@@ -5,6 +5,7 @@
  * conversation is the record; Ask is just a lens on it).
  */
 
+import type { ComponentChildren } from "preact";
 import { useSignal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
 import {
@@ -23,7 +24,9 @@ interface Exchange {
   answer: string;
 }
 
-export default function AskModule() {
+export default function AskModule(
+  { sizeControl }: { sizeControl?: ComponentChildren } = {},
+) {
   const exchanges = useSignal<Exchange[]>([]);
   const asking = useSignal(false);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -185,6 +188,7 @@ export default function AskModule() {
                 <i class="fa fa-broom" aria-hidden="true"></i>
               </button>
             )}
+            {sizeControl}
             {!isViewingShared.value && (
               <button
                 type="button"

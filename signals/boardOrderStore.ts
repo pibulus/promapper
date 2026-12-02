@@ -6,7 +6,7 @@
  * first drag writes an explicit order which then applies at every
  * breakpoint. Sizes: an override map on top of each card's default
  * (small | medium | tall — the 1:2:4 row system in utils/boardLayout.ts);
- * tap a card's grip to cycle. The rack modal's reset clears both.
+ * click a card's header size button to cycle. The rack modal's reset clears both.
  */
 
 import { signal } from "@preact/signals";

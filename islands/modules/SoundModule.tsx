@@ -8,6 +8,7 @@
  * a drone at once is a haunting, not a feature).
  */
 
+import type { ComponentChildren } from "preact";
 import { useSignal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
 import { soundHover, soundTick } from "../../utils/sound.ts";
@@ -492,7 +493,9 @@ function loadSourceIndex(): number {
   }
 }
 
-export default function SoundModule() {
+export default function SoundModule(
+  { sizeControl }: { sizeControl?: ComponentChildren } = {},
+) {
   const playing = useSignal(false);
   const sourceIdx = useSignal(loadSourceIndex());
   const nowPlaying = useSignal("");
@@ -754,6 +757,7 @@ export default function SoundModule() {
       label="Sound dial"
       pillIcon={{ front: "fa-music", back: "fa-rotate-left" }}
       tipLabel={{ front: "Stations & moods dial", back: "Back to Sound" }}
+      sizeControl={sizeControl}
       hideAction={!isViewingShared.value
         ? {
           onHide: () => hideModule("sound"),

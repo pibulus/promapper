@@ -7,6 +7,7 @@
  * The JSON is the bus: rolls can be logged straight to the session Notes card with 1 tap.
  */
 
+import type { ComponentChildren } from "preact";
 import { useSignal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
 import {
@@ -52,7 +53,9 @@ const DIE_SIDES: Record<DieType, number> = {
 
 const DICE_LIST: DieType[] = ["d4", "d6", "d8", "d10", "d12", "d20", "d100"];
 
-export default function DiceModule() {
+export default function DiceModule(
+  { sizeControl }: { sizeControl?: ComponentChildren } = {},
+) {
   const selectedDie = useSignal<DieType>("d20");
   const count = useSignal<number>(1);
   const modifier = useSignal<number>(0);
@@ -234,6 +237,7 @@ export default function DiceModule() {
               <i class="fa fa-broom" aria-hidden="true"></i>
             </button>
           )}
+          {sizeControl}
           {!isViewingShared.value && (
             <button
               type="button"

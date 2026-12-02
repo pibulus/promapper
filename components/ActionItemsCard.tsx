@@ -755,7 +755,7 @@ export default function ActionItemsCard(
           {searchOpen.value && (
             <div
               class="action-items-search"
-              style={{ padding: "0.6rem var(--card-padding) 0.25rem" }}
+              style={{ padding: "0.6rem var(--card-padding) 0" }}
             >
               <input
                 type="text"
@@ -780,11 +780,6 @@ export default function ActionItemsCard(
             ref={listContainerRef}
             tabIndex={0}
             class="action-items-scroll overflow-y-auto focus-visible:outline-none"
-            style={{
-              // Top matches every other module body; bottom 0 because the
-              // quick-add bar is a sibling after this and carries its own.
-              padding: "var(--card-padding) var(--card-padding) 0",
-            }}
           >
             {sortedActionItems.value.length === 0
               ? (

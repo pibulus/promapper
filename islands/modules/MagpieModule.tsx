@@ -1,3 +1,4 @@
+import type { ComponentChildren } from "preact";
 import { useSignal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
 import {
@@ -39,7 +40,9 @@ import BodyPortal from "../../components/BodyPortal.tsx";
  * must outlive the button that can cancel it. */
 const UNDO_WINDOW_MS = 6000;
 
-export default function MagpieModule() {
+export default function MagpieModule(
+  { sizeControl }: { sizeControl?: ComponentChildren } = {},
+) {
   const inputRef = useRef<HTMLInputElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const draft = useSignal("");
@@ -419,27 +422,28 @@ export default function MagpieModule() {
           </div>
           <div class="card-header-actions">
             {!readOnly && (
-              <>
-                <button
-                  type="button"
-                  class="cursor-pointer"
-                  onClick={() => fileInputRef.current?.click()}
-                  data-tip="Keep a file"
-                  aria-label="Add a file to the shelf"
-                >
-                  <i class="fa fa-paperclip" aria-hidden="true"></i>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => hideModule("magpie")}
-                  class="card-header-btn--ghost"
-                  data-tip="Hide card"
-                  data-tip-align="right"
-                  aria-label="Hide Magpie card"
-                >
-                  <i class="fa fa-xmark" aria-hidden="true"></i>
-                </button>
-              </>
+              <button
+                type="button"
+                class="cursor-pointer"
+                onClick={() => fileInputRef.current?.click()}
+                data-tip="Keep a file"
+                aria-label="Add a file to the shelf"
+              >
+                <i class="fa fa-paperclip" aria-hidden="true"></i>
+              </button>
+            )}
+            {sizeControl}
+            {!readOnly && (
+              <button
+                type="button"
+                onClick={() => hideModule("magpie")}
+                class="card-header-btn--ghost"
+                data-tip="Hide card"
+                data-tip-align="right"
+                aria-label="Hide Magpie card"
+              >
+                <i class="fa fa-xmark" aria-hidden="true"></i>
+              </button>
             )}
           </div>
         </div>

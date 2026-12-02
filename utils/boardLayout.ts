@@ -25,7 +25,7 @@ export const CORE_CELL_IDS = [
 
 export type BoardSize = "small" | "medium" | "tall";
 
-/** Tap the grip: small → medium → tall → small. */
+/** Cycle card size: small → medium → tall → small. */
 export const NEXT_SIZE: Record<BoardSize, BoardSize> = {
   small: "medium",
   medium: "tall",

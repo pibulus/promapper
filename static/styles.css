@@ -851,10 +851,10 @@ h6,
   align-items: center;
   gap: 0.42rem;
   min-height: 2.15rem;
-  padding: 0.38rem 0.75rem;
+  padding: 0.38rem 0.78rem;
   min-width: 2.15rem;
   justify-content: center;
-  border-radius: 10px;
+  border-radius: 999px;
   font-size: var(--tiny-size);
   font-weight: 700;
   letter-spacing: -0.01em;
@@ -881,24 +881,32 @@ h6,
   font-size: 0.85rem;
 }
 
-/* Outlined plate with subtle cream surface — siblings of Export */
+/* Flat cream pills for secondary header actions (Add, Invite) so Export leads */
 .header-action-btn {
-  background: var(--surface-cream);
-  color: var(--color-text);
-  border: 2px solid var(--border-cream-medium);
-  box-shadow: 1.5px 1.5px 0 var(--line-ink);
+  background: var(--paper-cream);
+  color: var(--ink-carbon);
+  border: 1.5px solid rgba(31, 28, 24, 0.28);
+  box-shadow: none;
 }
 
 .header-action-btn:hover {
   border-color: var(--line-ink);
-  background: var(--surface-cream-hover);
-  box-shadow: 2.5px 2.5px 0 var(--line-ink);
-  transform: translateY(-1.5px);
+  background: var(--paper-recessed);
+  box-shadow: none;
+  transform: none;
 }
 
 .header-action-btn:active {
-  transform: translateY(0.5px);
-  box-shadow: 1px 1px 0 var(--line-ink);
+  transform: scale(0.97);
+  background: var(--elev-3-active-bg);
+  box-shadow: none;
+}
+
+.header-action-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+  box-shadow: none;
+  transform: none;
 }
 
 /* The words SURVIVE on mobile — they just get tighter. */
@@ -931,10 +939,7 @@ h6,
    quiet frosted strip with a hairline rule.
    ================================================================ */
 .app-header-glass {
-  /* Frost without the filter: at ~96% opacity the strip reads identically
-     to the old backdrop-filter blur(20px), minus the per-frame re-blur that
-     made window resizes chug. Performance mode over graphics mode. */
-  background: rgba(255, 250, 245, 0.96);
+  background: rgba(255, 253, 245, 0.97);
 }
 .app-header__brand {
   display: inline-flex;
@@ -2366,12 +2371,6 @@ html.is-board-dragging [data-tip]::before {
     font-size: 0.92rem;
   }
 
-  .dashboard-card-body {
-    padding: 0.9rem;
-    max-height: none;
-    overflow: visible;
-  }
-
   .board-skeleton__lines {
     padding: 1rem;
   }
@@ -2450,16 +2449,9 @@ html.is-board-dragging [data-tip]::before {
   }
 
   .action-items-scroll {
-    /* Top matches every other module's body. It was 0.45rem — exactly HALF —
-       so Actions and Magpie began their content at half the breathing room of
-       Notes/Ask/Takes/Sound.
-       Use the TOKEN, not a number: --card-padding is clamp(0.75rem, 1.5vw,
-       1.1rem) and resolves to 11.625px on a 390px phone, so the sibling
-       `.dashboard-card-body { padding: 0.9rem }` rule in this same block never
-       actually wins — the token does. Hardcoding 0.9rem here made the list
-       20% ROOMIER than its siblings instead of equal. Measured, not assumed. */
-    padding: var(--card-padding) var(--card-padding) var(--card-padding)
-      !important;
+    /* Top matches every other module's body; top buffer lives on the border. */
+    padding: calc(var(--card-padding) - 0.35rem) var(--card-padding)
+      var(--card-padding) !important;
     /* On mobile the page itself scrolls; a nested 384px scroll region traps the
        list into a double-scroll showing ~2 items. Let it grow naturally — the
        quick-add bar is a sibling after this container, so the footer is safe. */
@@ -2954,10 +2946,14 @@ html.is-board-dragging [data-tip]::before {
 
 /* Canvas module — the tactile desk pad model: recessed desk frame with drafting paper */
 .canvas-module-body,
-.canvas-flip-body {
+.canvas-flip-body,
+.dashboard-card-body.canvas-module-body,
+.dashboard-card-body.canvas-flip-body {
   max-height: none;
   background-color: var(--paper-recessed);
+  border-top: none;
   padding: 10px;
+  scroll-padding-top: 0;
   overflow: hidden;
   flex: 1;
   min-height: 0;
@@ -3675,7 +3671,7 @@ html.is-board-dragging [data-tip]::before {
    supplies it. (Duplicated rather than shared: Magpie reuses the
    action-items-card CLASS but not this one. Worth collapsing one day.) */
 .magpie-body {
-  padding: var(--card-padding) var(--card-padding) 0;
+  padding: calc(var(--card-padding) - 0.35rem) var(--card-padding) 0;
 }
 .magpie-list {
   display: flex;
@@ -3992,16 +3988,25 @@ html.is-board-dragging [data-tip]::before {
   transform: rotateY(180deg);
 }
 
-/* Every flipped card's header must reserve the corner the flip button owns —
-   without this, header action icons sit underneath the flip control. */
+/* Every flipped card's header must reserve the corner controls outside the 3D inner —
+   without this, header action icons sit underneath the Flip / Size / Hide cluster. */
 .flip-card-face .dashboard-card-header {
-  padding-right: calc(var(--header-pad-x) + 2.1rem + 0.35rem);
+  padding-right: calc(var(--header-pad-x) + 2.15rem);
 }
 
 /* Optional flipping modules (Sound, paired Notes+Takes) place [×] rightmost
    outside Flip so close/hide never sits inside the toolbar. */
 .flip-card-perspective.has-flip-hide .flip-card-face .dashboard-card-header {
-  padding-right: calc(var(--header-pad-x) + 4.3rem + 0.35rem);
+  padding-right: calc(var(--header-pad-x) + 4.3rem);
+}
+
+@media (min-width: 768px) {
+  .flip-card-perspective.has-flip-size .flip-card-face .dashboard-card-header {
+    padding-right: calc(var(--header-pad-x) + 4.3rem);
+  }
+  .flip-card-perspective.has-flip-size.has-flip-hide .flip-card-face .dashboard-card-header {
+    padding-right: calc(var(--header-pad-x) + 6.45rem);
+  }
 }
 
 /* Labeled pill flip button (e.g. Map ↔ Canvas) needs room for icon + word. */
@@ -4070,16 +4075,16 @@ html.is-board-dragging [data-tip]::before {
 }
 
 /* Corner control slot — stays upright outside the rotating 3D plane.
-   Holds the Flip control plus an optional rightmost [×] Hide button. */
+   Holds optional inline size button, Flip control, and optional [×] Hide button. */
 .flip-card-corner {
   position: absolute;
   top: 0;
   right: var(--header-pad-x);
   height: 3rem;
-  z-index: 2;
+  z-index: 3;
   display: inline-flex;
   align-items: center;
-  gap: 0.3rem;
+  gap: 0.25rem;
 }
 
 /* Corner flip button — Tier 3 ghost at rest for icon-only, flat 1.5px pill for mode switches */
@@ -4107,14 +4112,16 @@ html.is-board-dragging [data-tip]::before {
     color 140ms ease;
 }
 
-.flip-card-btn::after,
-.flip-card-hide-btn::after {
-  content: "";
-  position: absolute;
-  inset: 50%;
-  width: 44px;
-  height: 44px;
-  transform: translate(-50%, -50%);
+@media (pointer: coarse) {
+  .flip-card-btn::after,
+  .flip-card-hide-btn::after {
+    content: "";
+    position: absolute;
+    inset: 50%;
+    width: 44px;
+    height: 44px;
+    transform: translate(-50%, -50%);
+  }
 }
 
 /* Matching rightmost [×] button on optional flipping modules — Tier 3 ghost */
@@ -4254,7 +4261,7 @@ html.is-board-dragging [data-tip]::before {
   height: 0.55rem;
   border-radius: 50%;
   background: var(--accent-strong, var(--color-accent));
-  border: 1.5px solid #fffdf8;
+  border: 1.5px solid var(--paper-cream);
   animation: flip-dot-arrive 300ms ease;
 }
 @keyframes flip-dot-arrive {
@@ -4292,6 +4299,7 @@ html.is-board-dragging [data-tip]::before {
   align-items: center;
   gap: 0.5rem;
   min-height: 3rem;
+  flex-shrink: 0;
 }
 
 .dashboard-grid .dashboard-card-header {
@@ -4434,7 +4442,13 @@ html.is-board-dragging [data-tip]::before {
 }
 
 .dashboard-card-body {
-  padding: var(--card-padding);
+  /* Solid warm-cream top buffer sits outside the scroll clip rect so the first
+     line of body text (Summary, Transcript, etc.) never clips tight against the
+     bottom border of the card header while scrolling. */
+  border-top: 0.5rem solid var(--paper-cream);
+  padding: calc(var(--card-padding) - 0.35rem) var(--card-padding)
+    var(--card-padding);
+  scroll-padding-top: 0.65rem;
   max-height: 30rem;
   overflow-y: auto;
 }
@@ -4507,13 +4521,15 @@ html.is-board-dragging [data-tip]::before {
   color: var(--elev-3-ink);
 }
 
-.card-header-actions button::after {
-  content: "";
-  position: absolute;
-  inset: 50%;
-  width: 44px;
-  height: 44px;
-  transform: translate(-50%, -50%);
+@media (pointer: coarse) {
+  .card-header-actions button::after {
+    content: "";
+    position: absolute;
+    inset: 50%;
+    width: 44px;
+    height: 44px;
+    transform: translate(-50%, -50%);
+  }
 }
 
 .card-header-actions button:hover:not(:disabled) {
@@ -4536,6 +4552,85 @@ html.is-board-dragging [data-tip]::before {
   border: 1.5px solid var(--line-ink);
   color: var(--ink-carbon);
   box-shadow: none;
+}
+
+.card-header-actions button.is-active:hover:not(:disabled) {
+  background: var(--role-enamel);
+  border-color: var(--line-ink);
+  color: var(--ink-carbon);
+  box-shadow: none;
+}
+
+/* Inline S/M/L size cycler inside module headers — Tier 3 ghost icon */
+.card-size-btn {
+  position: relative;
+  width: 1.9rem;
+  height: 1.9rem;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  border: var(--elev-3-border);
+  background: var(--elev-3-bg);
+  color: var(--elev-3-ink);
+  box-shadow: var(--elev-3-shadow);
+  cursor: pointer;
+  transition:
+    transform 120ms ease,
+    background 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease;
+}
+
+@media (pointer: coarse) {
+  .card-size-btn::after {
+    content: "";
+    position: absolute;
+    inset: 50%;
+    width: 44px;
+    height: 44px;
+    transform: translate(-50%, -50%);
+  }
+}
+
+.card-size-btn:hover {
+  background: var(--elev-3-hover-bg);
+  border-color: transparent;
+  color: var(--elev-3-ink-hover);
+  box-shadow: none;
+}
+
+.card-size-btn:active {
+  background: var(--elev-3-active-bg);
+  transform: scale(0.95);
+  box-shadow: none;
+}
+
+.card-size-btn:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.card-size-btn__icon {
+  display: block;
+}
+
+.card-size-btn__bar {
+  transition: width 160ms ease, opacity 160ms ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card-size-btn__bar {
+    transition: none;
+  }
+}
+
+@media (max-width: 767px) {
+  button.card-size-btn,
+  .card-header-actions button.card-size-btn {
+    display: none;
+  }
 }
 
 .card-header-actions button:active:not(:disabled) {
@@ -5497,6 +5592,9 @@ html.is-board-dragging [data-tip]::before {
    -2px beam ring) must never grow a horizontal scrollbar under the items. */
 .action-items-scroll {
   overflow-x: hidden;
+  border-top: 0.5rem solid var(--paper-cream);
+  padding: calc(var(--card-padding) - 0.35rem) var(--card-padding) 0;
+  scroll-padding-top: 0.65rem;
 }
 
 /* Same equal-height treatment as .dashboard-card-body: the list fills the
@@ -9466,8 +9564,8 @@ a:focus-visible {
 
 /* App Header styling - integration of inline styles */
 .app-header-glass {
-  border-bottom: 2px solid var(--border-cream-medium);
-  box-shadow: 0 2px 10px rgba(30, 23, 20, 0.05);
+  border-bottom: 1px solid rgba(31, 28, 24, 0.16);
+  box-shadow: none;
   height: var(--header-height);
   display: flex;
   align-items: center;
@@ -9633,7 +9731,10 @@ a:focus-visible {
 .summary-content {
   font-size: var(--small-size);
   color: var(--color-text);
-  line-height: 1.5;
+  line-height: 1.55;
+}
+.summary-content > :first-child {
+  margin-top: 0;
 }
 .summary-content .markdown-body,
 .summary-content .markdown-body p {
@@ -9827,24 +9928,16 @@ a:focus-visible {
    controls right (theme dice, sound, shortcuts, backup live here now — the
    header stays for verbs, the footer holds the dials). */
 .app-footer {
-  /* LOCKED chrome: a slim frosted bar FIXED to the viewport bottom (content
-     scrolls under it), mirroring the header. fixed, not sticky — sticky's
-     geometry clipped the bar's lower half on some setups. z sits above
-     cards, below drawers/header. */
+  /* Grounded slim bar fixed to the viewport bottom (content scrolls under it),
+     mirroring the top header strip with clean left/right pill balance. */
   position: fixed;
   bottom: 0;
   left: 0;
   right: 0;
   z-index: calc(var(--z-drawer) - 5);
-  /* Horizontal gutter now lives on .app-footer__container (matches the
-     header's max-w-7xl mx-auto px-4 sm:px-6 exactly) — this bar only owns
-     vertical padding + the safe-area inset. */
-  padding: 0.3rem 0 calc(0.3rem + env(safe-area-inset-bottom, 0px));
-  border-top: 2px solid var(--color-border);
-  /* Frost without the filter (same trick as the header): a high-opacity
-     fill reads like the old blur(12px) minus re-blurring everything that
-     scrolls under this fixed bar. */
-  background: rgba(255, 250, 245, 0.97);
+  padding: 0.36rem 0 calc(0.36rem + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid rgba(31, 28, 24, 0.16);
+  background: var(--paper-cream);
   font-family: var(--font-mono);
   font-size: var(--tiny-size);
   color: var(--color-text-secondary);
@@ -9857,17 +9950,17 @@ a:focus-visible {
   gap: 1rem;
   flex-wrap: nowrap;
 }
-/* The phones-only title strip is retired (Sept 15): the project title now
-   lives in the footer's one left slot at every width, so the bar no longer
-   wraps to a second row on the screen with the least vertical room. */
-/* Footer dials are quieter than header controls — same button, smaller.
-   min-height 0 beats the mobile touch-target rule: the invisible 44px
-   ::after box still carries the tap zone, the BAR stays slim. */
+
+.app-footer .soft-kicker-pill {
+  min-height: 2.1rem;
+  padding: 0.25rem 0.72rem;
+}
+
 .app-footer .header-icon-btn {
-  width: 1.75rem;
-  height: 1.75rem;
+  width: 1.7rem;
+  height: 1.7rem;
   min-height: 0;
-  font-size: 0.8rem;
+  font-size: 0.78rem;
 }
 /* Footer tooltips must open UPWARD — the bar hugs the viewport bottom. */
 .app-footer [data-tip]::before {
@@ -9919,10 +10012,35 @@ a:focus-visible {
 .app-footer__controls {
   display: inline-flex;
   align-items: center;
-  /* 1.125rem clears 44px center-to-center tap boxes even on narrow phones
-     where root font-size scales down (~27px visual + 17.5px gap = 44.5px). */
-  gap: 1.125rem;
+  gap: 0.25rem;
+  min-height: 2.1rem;
+  padding: 0.14rem 0.28rem;
+  border-radius: 999px;
+  border: 1.5px solid var(--line-ink);
+  background: var(--paper-cream);
+  box-shadow: none;
   flex-shrink: 0;
+}
+
+@media (max-width: 360px) and (pointer: fine) {
+  .app-footer__controls {
+    gap: 0.45rem;
+    padding: 0.12rem 0.32rem;
+  }
+}
+
+@media (pointer: coarse) {
+  .app-footer__controls {
+    gap: 1.125rem;
+    padding: 0.14rem 0.48rem;
+  }
+}
+
+@media (max-width: 360px) and (pointer: coarse) {
+  .app-footer__controls {
+    gap: 0.78rem;
+    padding: 0.14rem 0.36rem;
+  }
 }
 
 /* Export drawer backdrop & container — Frosted Vellum Architectural Sidecar */
@@ -11701,13 +11819,12 @@ label {
 .board-cell {
   position: relative;
 }
-/* Card headers are grab surfaces for mouse/pen (buttons still click). */
+/* Card headers are grab surfaces (mouse/pen immediate, touch 220ms hold). */
 .board-cell .dashboard-card-header {
   cursor: grab;
 }
 .board-cell.is-lifting,
-.board-cell.is-lifting .dashboard-card-header,
-.board-cell.is-lifting .board-grip {
+.board-cell.is-lifting .dashboard-card-header {
   cursor: grabbing;
 }
 /* Lifted = picked up: accent hard shadow + accent edge, the same language
@@ -11723,74 +11840,9 @@ label {
   z-index: 30;
 }
 
-/* The grip — a tactile cartridge pull perched astride the card's TOP RIM so
-   it NEVER overlaps card header titles, count badges, or action buttons at any
-   viewport width. Hidden until hover/focus on desktop; always cleanly visible
-   with a generous invisible ::after touch hit area on iPad/mobile. */
-.board-grip {
-  position: absolute;
-  top: -0.52rem;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 4;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 2.5rem;
-  height: 1.05rem;
-  padding: 0 0.45rem;
-  border: 1.5px solid var(--line-ink);
-  border-radius: 999px;
-  background: var(--surface-white-warm, #fffef7);
-  color: color-mix(in srgb, var(--soft-black) 62%, transparent);
-  box-shadow: 1.5px 1.5px 0 var(--line-ink);
-  font-size: 0.6rem;
-  line-height: 1;
-  cursor: grab;
-  touch-action: none;
-  opacity: 0;
-  transition:
-    opacity var(--transition-fast),
-    background var(--transition-fast),
-    color var(--transition-fast),
-    box-shadow var(--transition-fast);
-}
-.board-grip::after {
-  content: "";
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 52px;
-  height: 28px;
-  transform: translate(-50%, -62%);
-}
-.board-cell:hover .board-grip,
-.board-cell.is-lifting .board-grip,
-.board-grip:focus-visible {
-  opacity: 1;
-}
-.board-grip:hover,
-.board-grip:focus-visible,
-.board-cell.is-lifting .board-grip {
-  background: var(--cta-plate);
-  color: var(--soft-black);
-}
-@media (hover: none), (pointer: coarse) {
-  .board-grip {
-    opacity: 0.92;
-  }
-  .board-grip::after {
-    width: 60px;
-    height: 36px;
-    transform: translate(-50%, -64%);
-  }
-}
 @media (prefers-reduced-motion: reduce) {
   .dashboard-grid.is-entering > .board-cell {
     animation: none;
-  }
-  .board-grip {
-    transition: none;
   }
 }
 

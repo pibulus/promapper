@@ -16,6 +16,7 @@
  * lands while its conversation is still the open one.
  */
 
+import type { ComponentChildren } from "preact";
 import { useEffect, useRef } from "preact/hooks";
 import { useSignal } from "@preact/signals";
 import {
@@ -32,10 +33,12 @@ const SAVE_DEBOUNCE_MS = 800;
 interface NotesModuleProps {
   /** When paired inside a FlipCard, FlipCard owns the rightmost [×] button. */
   inFlipCard?: boolean;
+  /** Inline S/M/L size cycler rendered when shown as a solo card. */
+  sizeControl?: ComponentChildren;
 }
 
 export default function NotesModule(
-  { inFlipCard = false }: NotesModuleProps = {},
+  { inFlipCard = false, sizeControl }: NotesModuleProps = {},
 ) {
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pending = useRef<{ value: string; forId?: string } | null>(null);
@@ -142,33 +145,32 @@ export default function NotesModule(
               <i class="fa fa-copy" aria-hidden="true"></i>
             </button>
             {!isViewingShared.value && (
-              <>
-                <button
-                  type="button"
-                  onClick={resampleNotes}
-                  class="cursor-pointer"
-                  data-tip="Resample notes as a new map"
-                  aria-label="Resample notes as new map"
-                  disabled={!hasContent.value}
-                >
-                  <i class="fa fa-wand-magic-sparkles" aria-hidden="true"></i>
-                </button>
-                {!inFlipCard && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      commit();
-                      hideModule("notes");
-                    }}
-                    class="card-header-btn--ghost"
-                    data-tip="Hide card"
-                    data-tip-align="right"
-                    aria-label="Hide Notes card"
-                  >
-                    <i class="fa fa-xmark" aria-hidden="true"></i>
-                  </button>
-                )}
-              </>
+              <button
+                type="button"
+                onClick={resampleNotes}
+                class="cursor-pointer"
+                data-tip="Resample notes as a new map"
+                aria-label="Resample notes as new map"
+                disabled={!hasContent.value}
+              >
+                <i class="fa fa-wand-magic-sparkles" aria-hidden="true"></i>
+              </button>
+            )}
+            {!inFlipCard && sizeControl}
+            {!isViewingShared.value && !inFlipCard && (
+              <button
+                type="button"
+                onClick={() => {
+                  commit();
+                  hideModule("notes");
+                }}
+                class="card-header-btn--ghost"
+                data-tip="Hide card"
+                data-tip-align="right"
+                aria-label="Hide Notes card"
+              >
+                <i class="fa fa-xmark" aria-hidden="true"></i>
+              </button>
             )}
           </div>
         </div>

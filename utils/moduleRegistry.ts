@@ -12,7 +12,7 @@
  * (@signals/boardOrderStore).
  */
 
-import type { ComponentType } from "preact";
+import type { ComponentChildren, ComponentType } from "preact";
 import type { BoardSize } from "@utils/boardLayout.ts";
 import NotesModule from "@islands/modules/NotesModule.tsx";
 import AskModule from "@islands/modules/AskModule.tsx";
@@ -24,6 +24,13 @@ import DiceModule from "@islands/modules/DiceModule.tsx";
 /** The 1:2:4 row system (utils/boardLayout.ts): small = 1 unit, medium = 2,
  * tall = 4. This is the module's DEFAULT — users cycle sizes per card. */
 export type ModuleSize = BoardSize;
+
+export interface ModuleProps {
+  /** True when rendered inside a shared FlipCard (FlipCard owns corner controls). */
+  inFlipCard?: boolean;
+  /** Optional inline S/M/L size cycler rendered left of close/flip in the header. */
+  sizeControl?: ComponentChildren;
+}
 
 export interface ModuleEntry {
   id: string;
@@ -37,7 +44,7 @@ export interface ModuleEntry {
    * render time (`fa-${icon}`) is invisible to it and ships as a blank box. */
   icon: string;
   size: ModuleSize;
-  component: ComponentType<{ inFlipCard?: boolean }>;
+  component: ComponentType<ModuleProps>;
 }
 
 export const moduleRegistry: ModuleEntry[] = [

@@ -52,6 +52,8 @@ interface FlipCardProps {
   frontBadge?: boolean;
   /** News dot on the BACK face's flip button ("the front moved on"). */
   backBadge?: boolean;
+  /** Optional inline size cycler rendered immediately left of Flip in the corner. */
+  sizeControl?: ComponentChildren;
 }
 
 export default function FlipCard(
@@ -67,6 +69,7 @@ export default function FlipCard(
     onFlip,
     frontBadge,
     backBadge,
+    sizeControl,
   }: FlipCardProps,
 ) {
   const flipped = useSignal(false);
@@ -95,7 +98,7 @@ export default function FlipCard(
     <div
       class={`w-full flip-card-perspective${pillLabel ? " has-flip-pill" : ""}${
         activeHide ? " has-flip-hide" : ""
-      }`}
+      }${sizeControl ? " has-flip-size" : ""}`}
     >
       <div class={`flip-card-inner${flipped.value ? " is-flipped" : ""}`}>
         {
@@ -128,6 +131,7 @@ export default function FlipCard(
           every non-flipping module card. */
       }
       <div class="flip-card-corner">
+        {sizeControl}
         <button
           type="button"
           onClick={toggle}

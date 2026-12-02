@@ -8,6 +8,7 @@
  * conversation_mapper had this module; this is its ProMapper home.
  */
 
+import type { ComponentChildren } from "preact";
 import { useSignal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
 import {
@@ -38,10 +39,12 @@ function formatDate(iso: string): string {
 interface TakesModuleProps {
   /** When paired inside a FlipCard, FlipCard owns the rightmost [×] button. */
   inFlipCard?: boolean;
+  /** Inline S/M/L size cycler rendered when shown as a solo card. */
+  sizeControl?: ComponentChildren;
 }
 
 export default function TakesModule(
-  { inFlipCard = false }: TakesModuleProps = {},
+  { inFlipCard = false, sizeControl }: TakesModuleProps = {},
 ) {
   const takes = useSignal<StoredRecording[]>([]);
   const playingTakeId = useSignal<string | null>(null);
@@ -181,6 +184,7 @@ export default function TakesModule(
             )}
           </div>
           <div class="card-header-actions">
+            {!inFlipCard && sizeControl}
             {!isViewingShared.value && !inFlipCard && (
               <button
                 type="button"

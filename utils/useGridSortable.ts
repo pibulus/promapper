@@ -6,10 +6,11 @@
  * animates real re-renders across a dense CSS grid (`grid-auto-flow: dense`).
  *
  * Key invariants:
- *   - mouse/pen: grab a card by its header or grip and drag immediately
- *   - touch:     drag by the top grip handle (`touch-action: none` + non-passive
- *                `touchmove` lock during active drag so iOS/iPadOS Safari never
- *                hijacks the gesture into a rubber-band scroll)
+ *   - mouse/pen: grab a card by its header and drag immediately
+ *   - touch:     hold a card header for 220ms (`touchmove` > 8px cancels so
+ *                vertical scrolling stays native) and drag with non-passive
+ *                `touchmove` lock so iOS/iPadOS Safari never hijacks the
+ *                gesture into a rubber-band scroll
  *   - scroll-space + proportional-width anchoring: lifted cards stay glued under
  *     the pointer through auto-scroll, manual wheel scroll, dense repacking, and
  *     full-width <-> column-width span transitions
@@ -53,9 +54,6 @@ interface GridSortableOptions {
   cellIds: () => string[];
   /** Called with the new card-id order once a drag/nudge commits. */
   onReorder: (ids: string[]) => void;
-  /** A still, quick release on the grip — "press to expand". Mutate state
-   * only; the hook folds the change into the drop glide. */
-  onTap?: (id: string) => void;
   cellSelector?: string;
   /** The grid that owns every card. */
   containerSelector?: string;
@@ -70,12 +68,8 @@ interface DragSession {
   id: string;
   pointerId: number;
   pointerType: string;
-  startX: number;
-  startY: number;
   clientX: number;
   clientY: number;
-  startedAt: number;
-  source: "grip" | "cell";
   cellEl: HTMLElement;
   container: HTMLElement;
   scroller: HTMLElement | null; // null = page scrolls via scrollingElement
@@ -148,7 +142,6 @@ export function useGridSortable(options: GridSortableOptions) {
   const {
     cellIds,
     onReorder,
-    onTap,
     cellSelector = "[data-cell-id]",
     containerSelector = ".dashboard-grid",
   } = options;
@@ -166,6 +159,17 @@ export function useGridSortable(options: GridSortableOptions) {
   // Per-element active FLIP cleanup so overlapping FLIPs or unmount never leak
   // timers, listeners, or permanent inline `transition` / `will-change` styles.
   const flipCleanups = useRef<Map<HTMLElement, () => void>>(new Map());
+  const touchPending = useRef<
+    { timer: ReturnType<typeof setTimeout>; teardown: () => void } | null
+  >(null);
+
+  function cancelTouchPending() {
+    const p = touchPending.current;
+    if (!p) return;
+    clearTimeout(p.timer);
+    p.teardown();
+    touchPending.current = null;
+  }
 
   const reducedMotion = () =>
     typeof matchMedia !== "undefined" &&
@@ -429,7 +433,6 @@ export function useGridSortable(options: GridSortableOptions) {
     id: string,
     event: PointerEvent,
     cellEl: HTMLElement,
-    source: "grip" | "cell",
   ) {
     if (session.current) return;
     const container = cellEl.closest<HTMLElement>(containerSelector);
@@ -457,12 +460,8 @@ export function useGridSortable(options: GridSortableOptions) {
       id,
       pointerId: event.pointerId,
       pointerType: event.pointerType,
-      startX: event.clientX,
-      startY: event.clientY,
       clientX: event.clientX,
       clientY: event.clientY,
-      startedAt: Date.now(),
-      source,
       cellEl,
       container,
       scroller,
@@ -667,11 +666,6 @@ export function useGridSortable(options: GridSortableOptions) {
     const finalOrder = previewOrder.value ?? s.initialOrder;
     const moved = !cancelled &&
       finalOrder.join("|") !== s.initialOrder.join("|");
-    // A still, quick release on the grip = "press to resize", not a drag.
-    const tapped = !cancelled && !moved && s.source === "grip" &&
-      Date.now() - s.startedAt < 400 &&
-      Math.abs(s.clientX - s.startX) < 6 &&
-      Math.abs(s.clientY - s.startY) < 6;
     const { id, cellEl, container } = s;
     session.current = null;
 
@@ -684,13 +678,10 @@ export function useGridSortable(options: GridSortableOptions) {
       draggingId.value = null;
       previewOrder.value = null;
       if (moved) onReorder(finalOrder);
-      if (tapped) onTap?.(id);
     });
     if (moved) {
       hapticSnap();
       soundSettle();
-    } else if (tapped) {
-      hapticTap();
     }
 
     settlingId.value = id;
@@ -717,6 +708,7 @@ export function useGridSortable(options: GridSortableOptions) {
   // Drags and FLIP cleanups never survive unmount.
   useEffect(() => {
     return () => {
+      cancelTouchPending();
       const s = session.current;
       if (s?.moveRAF != null) cancelAnimationFrame(s.moveRAF);
       if (s?.reacquireRAF != null) cancelAnimationFrame(s.reacquireRAF);
@@ -733,10 +725,10 @@ export function useGridSortable(options: GridSortableOptions) {
 
   // --- entry points -------------------------------------------------------
 
-  /** Mouse/pen drag from a card header (buttons and fields still click). */
+  /** Mouse/pen drag immediately from a card header; touch begins after a 220ms hold
+   * so vertical scrolling on card headers stays native and unhindered. */
   function onCellPointerDown(event: PointerEvent, id: string) {
-    if (event.pointerType === "touch") return; // touch drags by the grip
-    if (event.button !== 0 || session.current) return;
+    if (session.current) return;
     const target = event.target as HTMLElement;
     if (!target.closest(".dashboard-card-header")) return;
     if (
@@ -750,25 +742,76 @@ export function useGridSortable(options: GridSortableOptions) {
       cellSelector,
     );
     if (!cellEl) return;
+
+    cancelTouchPending();
+    if (event.pointerType === "touch") {
+      const pointerId = event.pointerId;
+      const startX = event.clientX;
+      const startY = event.clientY;
+      let lastX = startX;
+      let lastY = startY;
+
+      const onPendingMove = (moveEvent: PointerEvent) => {
+        if (moveEvent.pointerId !== pointerId) return;
+        const dx = moveEvent.clientX - startX;
+        const dy = moveEvent.clientY - startY;
+        if (dx * dx + dy * dy > 64) {
+          cancelTouchPending();
+          return;
+        }
+        lastX = moveEvent.clientX;
+        lastY = moveEvent.clientY;
+      };
+      const onPendingEnd = (endEvent: Event) => {
+        if (
+          "pointerId" in endEvent &&
+          (endEvent as PointerEvent).pointerId !== pointerId
+        ) {
+          return;
+        }
+        cancelTouchPending();
+      };
+
+      globalThis.addEventListener("pointermove", onPendingMove, {
+        passive: true,
+      });
+      globalThis.addEventListener("pointerup", onPendingEnd);
+      globalThis.addEventListener("pointercancel", onPendingEnd);
+      globalThis.addEventListener("blur", onPendingEnd);
+
+      const teardown = () => {
+        globalThis.removeEventListener("pointermove", onPendingMove);
+        globalThis.removeEventListener("pointerup", onPendingEnd);
+        globalThis.removeEventListener("pointercancel", onPendingEnd);
+        globalThis.removeEventListener("blur", onPendingEnd);
+      };
+
+      const timer = setTimeout(() => {
+        touchPending.current = null;
+        teardown();
+        if (session.current || !cellEl.isConnected) return;
+        beginDrag(
+          id,
+          {
+            pointerId,
+            pointerType: "touch",
+            clientX: lastX,
+            clientY: lastY,
+          } as PointerEvent,
+          cellEl,
+        );
+      }, 220);
+
+      touchPending.current = { timer, teardown };
+      return;
+    }
+
+    if (event.button !== 0) return;
     event.preventDefault();
-    beginDrag(id, event, cellEl, "cell");
+    beginDrag(id, event, cellEl);
   }
 
-  /** The grip is a dedicated handle: every pointer type drags immediately
-   * (and a still, quick release fires onTap — press to resize on tablet/desktop). */
-  function onGripPointerDown(event: PointerEvent, id: string) {
-    if (event.pointerType === "mouse" && event.button !== 0) return;
-    if (session.current) return;
-    const cellEl = (event.currentTarget as HTMLElement).closest<HTMLElement>(
-      cellSelector,
-    );
-    if (!cellEl) return;
-    event.preventDefault();
-    event.stopPropagation();
-    beginDrag(id, event, cellEl, "grip");
-  }
-
-  /** Arrow keys on the grip nudge the card one slot through the visual order. */
+  /** Arrow keys on the header size button nudge the card one slot through visual order. */
   function onGripKeyDown(event: KeyboardEvent, id: string) {
     const delta = event.key === "ArrowLeft" || event.key === "ArrowUp"
       ? -1
@@ -791,7 +834,7 @@ export function useGridSortable(options: GridSortableOptions) {
     if (container && before) {
       scheduleRAF(() => {
         flip(container, before, null, FLIP_EASE, FLIP_MS);
-        container.querySelector<HTMLElement>(`${cardQuery(id)} .board-grip`)
+        container.querySelector<HTMLElement>(`${cardQuery(id)} .card-size-btn`)
           ?.focus();
       });
     }
@@ -810,7 +853,6 @@ export function useGridSortable(options: GridSortableOptions) {
     settlingId,
     previewOrder,
     onCellPointerDown,
-    onGripPointerDown,
     onGripKeyDown,
     animateReflow,
   };

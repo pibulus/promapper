@@ -19,10 +19,14 @@ import { liveSession } from "@signals/liveSessionStore.ts";
 import { sendWhiteboardUpdate } from "@signals/partyService.ts";
 import { remoteWhiteboardUpdate } from "@signals/partyConnectionStore.ts";
 import { mergeWhiteboardScenes } from "@core/realtime/whiteboardScene.ts";
+import type { ComponentChildren } from "preact";
 import { useEffect, useRef } from "preact/hooks";
 import { useSignal } from "@preact/signals";
+import { hapticTap } from "@utils/haptics.ts";
+import { soundTick } from "@utils/sound.ts";
 import { showToast } from "@utils/toast.ts";
 import { ensureApiSession } from "@utils/apiAuth.ts";
+import CardSizeButton from "../components/CardSizeButton.tsx";
 import TranscriptCard from "../components/TranscriptCard.tsx";
 import TranscriptBack from "../components/TranscriptBack.tsx";
 import SummaryCard from "../components/SummaryCard.tsx";
@@ -94,20 +98,20 @@ function sizeOf(id: string): BoardSize | undefined {
   if (override) return override;
   // Core cards default to balanced medium height (2 row units) so the top row
   // and the Topic Map fit together comfortably without giant empty boxes;
-  // tapping the top grip still cycles medium → tall → small per card.
+  // clicking the inline header size button cycles medium → tall → small per card.
   if ((CORE_CELL_IDS as readonly string[]).includes(id)) return "medium";
   return moduleRegistry.find((m) => m.id === id)?.size ?? "medium";
 }
 
 /** True on single-column phone viewports where masonry row-spans collapse to
- * `grid-row: auto` — tapping the grip there must not silently mutate saved
+ * `grid-row: auto` — tapping resize there must not silently mutate saved
  * tablet/desktop card sizes in localStorage with zero visual change. */
 function isSingleColumnBoard(): boolean {
   return typeof matchMedia !== "undefined" &&
     matchMedia("(max-width: 767px)").matches;
 }
 
-/** Tap the grip: small → medium → tall → small. Sizes persist per card
+/** Cycle card size: small → medium → tall → small. Sizes persist per card
  * (the pair stores under its anchor member). */
 function cycleSize(cardId: string) {
   if (isSingleColumnBoard()) return;
@@ -549,9 +553,8 @@ export default function DashboardIsland() {
     };
   }, [hasConversation]);
 
-  // Drag-to-rearrange + tap-to-resize. Cards move in 2-D, the dense grid
-  // does the pillar math (1:2:3 row units), the arrangement persists per
-  // user (not per conversation).
+  // Drag-to-rearrange from card headers; inline S/M/L size cycler lives in each
+  // resizable header's utility cluster. The arrangement persists per user.
   const sortable = useGridSortable({
     cellIds: () => planBoard().cells.map((c) => c.id),
     onReorder: (cardOrder) => {
@@ -560,27 +563,29 @@ export default function DashboardIsland() {
       const nextVisible = cardOrder.flatMap((cid) => cid.split("+"));
       setBoardOrder(mergeVisibleOrder(full, nextVisible));
     },
-    onTap: (cardId) => {
-      isEntering.value = false;
-      cycleSize(cardId);
-    },
   });
 
-  // Keyboard mirror of the grip gestures: Enter/Space resizes (with the
-  // same reflow glide), arrows nudge through the order.
-  function onGripKey(event: KeyboardEvent, cardId: string) {
-    if (event.key === "Enter" || event.key === " ") {
-      event.preventDefault();
-      if (isSingleColumnBoard()) return;
-      isEntering.value = false;
-      const grid = (event.currentTarget as HTMLElement).closest<HTMLElement>(
-        ".dashboard-grid",
-      );
-      if (grid) sortable.animateReflow(grid, () => cycleSize(cardId));
-      else cycleSize(cardId);
-      return;
+  function handleCycleSize(cellId: string) {
+    if (isSingleColumnBoard()) return;
+    isEntering.value = false;
+    if (gridRef.current) {
+      sortable.animateReflow(gridRef.current, () => cycleSize(cellId));
+    } else {
+      cycleSize(cellId);
     }
-    sortable.onGripKeyDown(event, cardId);
+    hapticTap();
+    soundTick();
+  }
+
+  function renderSizeControl(cell: CellPlan): ComponentChildren {
+    if (!cell.size) return null;
+    return (
+      <CardSizeButton
+        size={cell.size}
+        onCycle={() => handleCycleSize(cell.id)}
+        onKeyDown={(e) => sortable.onGripKeyDown(e, cell.id)}
+      />
+    );
   }
 
   function animateBoardChange(mutate: () => void) {
@@ -694,7 +699,10 @@ export default function DashboardIsland() {
       } as Record<string, string>)[cellId] ?? "order-6"
     } md:order-none`;
 
-  const renderModuleCard = (members: string[]) => {
+  const renderModuleCard = (
+    members: string[],
+    sizeControl: ComponentChildren,
+  ) => {
     // Two members in one card = notes + takes sharing a cell: scraps on the
     // front, recordings on the back (same-data-adjacent, both quiet
     // surfaces). Either alone renders as its own card.
@@ -704,6 +712,7 @@ export default function DashboardIsland() {
           label="Takes"
           pillIcon={{ front: "fa-record-vinyl", back: "fa-rotate-left" }}
           tipLabel={{ front: "Recorded takes", back: "Back to Notes" }}
+          sizeControl={sizeControl}
           hideAction={!isViewingShared.value
             ? {
               onHide: () => hideModule("notes"),
@@ -724,10 +733,10 @@ export default function DashboardIsland() {
     const entry = moduleRegistry.find((m) => m.id === members[0]);
     if (!entry) return null;
     const Module = entry.component;
-    return <Module />;
+    return <Module sizeControl={sizeControl} />;
   };
 
-  function renderCore(id: string) {
+  function renderCore(id: string, sizeControl: ComponentChildren) {
     switch (id) {
       // Transcript — flips to Voices (who held the floor)
       case "transcript":
@@ -739,6 +748,7 @@ export default function DashboardIsland() {
               front: "Voices & talk share",
               back: "Back to Transcript",
             }}
+            sizeControl={sizeControl}
             front={
               <TranscriptCard
                 transcript={transcript}
@@ -763,6 +773,7 @@ export default function DashboardIsland() {
               front: "Project pulse & takes",
               back: "Back to Summary",
             }}
+            sizeControl={sizeControl}
             front={<SummaryCard summary={summary ?? null} />}
             back={
               <SummaryBack
@@ -787,6 +798,7 @@ export default function DashboardIsland() {
               front: "Progress & overview",
               back: "Back to Actions",
             }}
+            sizeControl={sizeControl}
             front={
               <ActionItemsCard
                 actionItems={actionItems}
@@ -1017,6 +1029,7 @@ export default function DashboardIsland() {
             }${
               !cell.core && cell.size === "small" ? " module-cell--small" : ""
             }`;
+          const sizeControl = renderSizeControl(cell);
           return (
             <div
               key={cell.core
@@ -1035,24 +1048,9 @@ export default function DashboardIsland() {
                 sortable.onCellPointerDown(e, cellId);
               }}
             >
-              <button
-                type="button"
-                class="board-grip"
-                aria-label={isCanvas
-                  ? "Move this card — drag it, or nudge with the arrow keys"
-                  : "Move this card — drag it, tap to resize, arrow keys nudge"}
-                data-tip={isCanvas
-                  ? "Drag to move"
-                  : "Drag to move · tap to resize"}
-                onPointerDown={(e) => {
-                  if (isEntering.value) isEntering.value = false;
-                  sortable.onGripPointerDown(e, cellId);
-                }}
-                onKeyDown={(e) => onGripKey(e, cellId)}
-              >
-                <i class="fa fa-grip" aria-hidden="true"></i>
-              </button>
-              {cell.core ? renderCore(cellId) : renderModuleCard(cell.members)}
+              {cell.core
+                ? renderCore(cellId, sizeControl)
+                : renderModuleCard(cell.members, sizeControl)}
             </div>
           );
         })}
