@@ -1,6 +1,5 @@
-/** Only the paper colour belongs to the shared Excalidraw scene. Element
- * styles live on the elements; the rest of appState belongs to each viewer.
- * In particular, collaborators is a Map and cannot survive JSON transport. */
+/** Only the paper colour belongs to the shared Sketch Pad scene. Element
+ * styles live on the elements; viewport pan and tools belong to each viewer. */
 export function sharedWhiteboardAppState(
   value: unknown,
 ): Record<string, string> {

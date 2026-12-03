@@ -124,7 +124,7 @@ export interface CardContentSnapshot {
   magpie?: readonly unknown[] | null;
 }
 
-/** True when a serialized Excalidraw scene contains at least one non-deleted element. */
+/** True when a serialized Sketch Pad scene contains at least one non-deleted element. */
 export function hasWhiteboardElements(scene?: string | null): boolean {
   if (!scene || !scene.trim()) return false;
   try {

@@ -359,7 +359,7 @@ export class ConversationRoom {
 
       const data = sanitizeConversationData(payload);
       if (!data) return this.json({ error: "Invalid conversation data" }, 400);
-      const initialWhiteboard = payload && typeof payload === "object" &&
+      const mergedWhiteboard = payload && typeof payload === "object" &&
           typeof (payload as Record<string, unknown>).whiteboardScene ===
             "string"
         ? mergeWhiteboardScenes(
@@ -367,6 +367,10 @@ export class ConversationRoom {
           (payload as Record<string, unknown>).whiteboardScene as string,
         )
         : null;
+      const initialWhiteboard =
+        mergedWhiteboard && !mergedWhiteboard.includes('"elements":[]')
+          ? mergedWhiteboard
+          : null;
 
       const expectedRev = req.headers.get("If-Match");
       const result = await this.ctx.storage.transaction(async (tx) => {

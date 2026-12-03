@@ -43,7 +43,7 @@ export interface ConversationData {
   summary?: string;
   /** Transient: non-empty when an AI step degraded — shown once, not persisted. */
   warnings?: string[];
-  /** The Excalidraw scene (serialised JSON). Survives browser restarts. */
+  /** The Sketch Pad scene (serialised JSON). Survives browser restarts. */
   whiteboardScene?: string;
   /** Human scratch space (Notes module). Rides saves, shares, and backups. */
   notes?: string;

@@ -121,15 +121,13 @@ function cycleSize(cardId: string) {
 }
 
 export default function DashboardIsland() {
-  // Throttle whiteboard broadcasts during active drawing: Excalidraw's
-  // onChange fires at pointer-move rate and scenes run up to 500KB, so an
-  // ungated send is megabytes/sec through the room. Leading send + trailing
-  // send so the final stroke state always lands.
-  // conversationData persistence is debounced at 2s to avoid hammering signals.
+  // Throttle live room broadcasts to 200ms (leading + trailing) so rapid
+  // strokes coalesce over WebSocket. Local conversationData writes happen
+  // synchronously per completed stroke/edit so fast conversation switches
+  // never drop the last stroke (localStorage persistence already debounces).
   const WB_THROTTLE_MS = 200;
   const lastWhiteboardPush = useRef(0);
   const wbTrailingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const debounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   function handleSceneChange(scene: string) {
     const now = Date.now();
@@ -145,31 +143,10 @@ export default function DashboardIsland() {
       }, WB_THROTTLE_MS - elapsed);
     }
 
-    // Debounce conversationData write after a completed stroke/edit so rapid
-    // eraser/note actions settle cleanly; expand & unmount flush synchronously.
-    pendingScene.current = {
-      scene,
-      forId: conversationData.value?.conversation.id,
-    };
-    if (debounceTimer.current) clearTimeout(debounceTimer.current);
-    debounceTimer.current = setTimeout(flushSceneWrite, 250);
-  }
-
-  // Write the debounced scene NOW. Expand/collapse remounts the whiteboard
-  // from conversationData — without this flush the last 2s of strokes would
-  // vanish across the toggle.
-  const pendingScene = useRef<{ scene: string; forId?: string } | null>(null);
-  function flushSceneWrite() {
-    if (debounceTimer.current) clearTimeout(debounceTimer.current);
-    const pending = pendingScene.current;
-    pendingScene.current = null;
-    if (!pending) return;
-    const current = conversationData.value;
-    if (!current || current.conversation.id !== pending.forId) return;
-    // Nothing to draw on in a snapshot — the sender's scene isn't shared
-    // either. Same rule as Notes and Magpie.
     if (isViewingShared.value) return;
-    conversationData.value = { ...current, whiteboardScene: pending.scene };
+    const current = conversationData.value;
+    if (!current) return;
+    conversationData.value = { ...current, whiteboardScene: scene };
   }
 
   const sketchPadRef = useRef<SketchPadHandle | null>(null);
@@ -188,18 +165,24 @@ export default function DashboardIsland() {
 
   function toggleCanvasExpand() {
     sketchPadRef.current?.flush();
-    flushSceneWrite();
     canvasExpanded.value = !canvasExpanded.value;
   }
 
   useEffect(() => {
     if (!canvasExpanded.value) return;
     const onEsc = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        sketchPadRef.current?.flush();
-        flushSceneWrite();
-        canvasExpanded.value = false;
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        (target &&
+          (target.tagName === "TEXTAREA" || target.tagName === "INPUT" ||
+            target.isContentEditable)) ||
+        document.querySelector(".sketch-pad__editor")
+      ) {
+        return;
       }
+      sketchPadRef.current?.flush();
+      canvasExpanded.value = false;
     };
     document.addEventListener("keydown", onEsc);
     return () => document.removeEventListener("keydown", onEsc);
@@ -209,12 +192,11 @@ export default function DashboardIsland() {
     if (liveSession.value) canvasMounted.value = true;
   }, [liveSession.value]);
 
-  // Tab close/background + unmount: flush pending whiteboard strokes and kill
-  // trailing broadcast/debounce timers so nothing leaks after DashboardIsland
-  // unmounts or switches conversations.
+  // Tab close/background + unmount: flush pending sketch strokes and kill
+  // trailing broadcast timers so nothing leaks after DashboardIsland unmounts.
   useEffect(() => {
     const flush = () => {
-      flushSceneWrite();
+      sketchPadRef.current?.flush();
       const data = conversationData.value;
       // Everyone in a live room keeps their copy — the flag is only ever set
       // for a read-only /shared/<id> snapshot now, which genuinely isn't yours.
@@ -230,7 +212,7 @@ export default function DashboardIsland() {
         clearTimeout(wbTrailingTimer.current);
         wbTrailingTimer.current = null;
       }
-      flushSceneWrite();
+      sketchPadRef.current?.flush();
       globalThis.removeEventListener("pagehide", flush);
       document.removeEventListener("visibilitychange", onVisibility);
     };
@@ -249,13 +231,10 @@ export default function DashboardIsland() {
       const scene = remoteWhiteboardUpdate.value;
       const current = conversationData.value;
       if (scene && current) {
-        const local = pendingScene.current?.scene ??
-          current.whiteboardScene ?? null;
+        const local = current.whiteboardScene ?? null;
         const merged = local
           ? mergeWhiteboardScenes(scene, local) ?? scene
           : scene;
-        pendingScene.current = null;
-        if (debounceTimer.current) clearTimeout(debounceTimer.current);
         conversationData.value = { ...current, whiteboardScene: merged };
       }
       if (!canvasShowing.value) canvasNews.value = true;

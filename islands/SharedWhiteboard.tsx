@@ -379,6 +379,12 @@ export default function SharedWhiteboard({
   const panRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const sizeRef = useRef<{ w: number; h: number }>({ w: 800, h: 480 });
   const spaceDownRef = useRef(false);
+  const touchPointsRef = useRef<Map<number, { x: number; y: number }>>(
+    new Map(),
+  );
+  const lastTapRef = useRef<
+    { noteId: string; time: number; strokeId?: string } | null
+  >(null);
   const rafRef = useRef<number | null>(null);
   const pendingEmitRef = useRef<string | null>(null);
   const emitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -593,7 +599,8 @@ export default function SharedWhiteboard({
       if (idx >= 0) {
         const prev = els[idx];
         if (!isSketchNote(prev)) return;
-        if (!trimmed && !prev.emoji) {
+        let changed = false;
+        if (!trimmed) {
           els[idx] = {
             id: prev.id,
             version: prev.version + 1,
@@ -601,14 +608,18 @@ export default function SharedWhiteboard({
           };
           elementsRef.current = els;
           pushUndo([{ id: prev.id, before: prev }]);
+          changed = true;
         } else if (trimmed !== prev.text) {
           els[idx] = { ...prev, text: trimmed, version: prev.version + 1 };
           elementsRef.current = els;
           pushUndo([{ id: prev.id, before: prev }]);
+          changed = true;
         }
-        syncCounts();
         drawCanvas();
-        emitChange(true);
+        if (changed) {
+          syncCounts();
+          emitChange(true);
+        }
       }
       return;
     }
@@ -866,12 +877,14 @@ export default function SharedWhiteboard({
   useEffect(() => {
     if (!IS_BROWSER) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (
-        e.code === "Space" && wrapRef.current?.contains(document.activeElement)
-      ) {
-        spaceDownRef.current = true;
+      if (e.key === "Escape" && callbacksRef.current.editingNote) {
+        e.preventDefault();
+        e.stopPropagation();
+        callbacksRef.current.editingNote = null;
+        setEditingNote(null);
+        drawCanvas();
+        return;
       }
-      if (callbacksRef.current.readOnly) return;
       const target = e.target as HTMLElement | null;
       if (
         target &&
@@ -881,6 +894,13 @@ export default function SharedWhiteboard({
         return;
       }
       if (!wrapRef.current?.contains(target ?? document.activeElement)) return;
+
+      if (e.code === "Space") {
+        e.preventDefault();
+        spaceDownRef.current = true;
+        return;
+      }
+      if (callbacksRef.current.readOnly) return;
 
       if (
         (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z" && !e.shiftKey
@@ -898,11 +918,16 @@ export default function SharedWhiteboard({
     const onKeyUp = (e: KeyboardEvent) => {
       if (e.code === "Space") spaceDownRef.current = false;
     };
+    const onBlur = () => {
+      spaceDownRef.current = false;
+    };
     globalThis.addEventListener("keydown", onKeyDown);
     globalThis.addEventListener("keyup", onKeyUp);
+    globalThis.addEventListener("blur", onBlur);
     return () => {
       globalThis.removeEventListener("keydown", onKeyDown);
       globalThis.removeEventListener("keyup", onKeyUp);
+      globalThis.removeEventListener("blur", onBlur);
     };
   }, []);
 
@@ -940,10 +965,33 @@ export default function SharedWhiteboard({
       commitNoteEdit(textareaRef.current?.value ?? editingNote.initialText);
       return;
     }
-    wrapRef.current?.focus();
+    wrapRef.current?.focus({ preventScroll: true });
     const canvas = canvasRef.current;
     if (!canvas) return;
-    canvas.setPointerCapture?.(e.pointerId);
+    try {
+      canvas.setPointerCapture?.(e.pointerId);
+    } catch {
+      // Non-active or synthetic pointer IDs cannot be captured
+    }
+
+    // Two-finger touch pans cleanly without dropping an accidental ink dot
+    if (e.pointerType === "touch") {
+      touchPointsRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (touchPointsRef.current.size >= 2) {
+        activeStrokeRef.current = null;
+        const pts = [...touchPointsRef.current.values()];
+        const cx = (pts[0].x + pts[1].x) / 2;
+        const cy = (pts[0].y + pts[1].y) / 2;
+        modeRef.current = {
+          kind: "pan",
+          pointerId: e.pointerId,
+          eraseBatch: [],
+          panStart: { cx, cy, px: panRef.current.x, py: panRef.current.y },
+        };
+        scheduleRedraw();
+        return;
+      }
+    }
 
     // Space + drag or middle-mouse pans in any mode (including readOnly snapshots!)
     if (e.button === 1 || spaceDownRef.current || readOnly) {
@@ -1018,6 +1066,22 @@ export default function SharedWhiteboard({
 
   function onPointerMove(e: PointerEvent) {
     const mode = modeRef.current;
+    if (e.pointerType === "touch" && touchPointsRef.current.has(e.pointerId)) {
+      touchPointsRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (
+        touchPointsRef.current.size >= 2 && mode.kind === "pan" && mode.panStart
+      ) {
+        const pts = [...touchPointsRef.current.values()];
+        const cx = (pts[0].x + pts[1].x) / 2;
+        const cy = (pts[0].y + pts[1].y) / 2;
+        panRef.current = {
+          x: mode.panStart.px + (cx - mode.panStart.cx),
+          y: mode.panStart.py + (cy - mode.panStart.cy),
+        };
+        scheduleRedraw();
+        return;
+      }
+    }
     if (mode.pointerId !== e.pointerId) return;
 
     if (mode.kind === "pan" && mode.panStart) {
@@ -1076,12 +1140,83 @@ export default function SharedWhiteboard({
 
   function onPointerUp(e: PointerEvent) {
     const mode = modeRef.current;
+    if (e.pointerType === "touch") {
+      touchPointsRef.current.delete(e.pointerId);
+      if (mode.kind === "pan") {
+        try {
+          canvasRef.current?.releasePointerCapture?.(e.pointerId);
+        } catch {
+          // Ignore already-released pointer
+        }
+        if (touchPointsRef.current.size === 0) {
+          modeRef.current = { kind: "idle", pointerId: -1, eraseBatch: [] };
+        }
+        return;
+      }
+    }
     if (mode.pointerId !== e.pointerId) return;
-    canvasRef.current?.releasePointerCapture?.(e.pointerId);
+    try {
+      canvasRef.current?.releasePointerCapture?.(e.pointerId);
+    } catch {
+      // Ignore already-released pointer
+    }
 
     if (mode.kind === "draw" && activeStrokeRef.current) {
       const done = activeStrokeRef.current;
       activeStrokeRef.current = null;
+      const isTinyTap = done.points.length <= 2 &&
+        (done.points.length < 2 ||
+          Math.hypot(
+              done.points[1][0] - done.points[0][0],
+              done.points[1][1] - done.points[0][1],
+            ) < 8);
+      if (e.pointerType !== "mouse" && isTinyTap) {
+        const hit = hitNoteAt(done.points[0][0], done.points[0][1]);
+        const prevTap = lastTapRef.current;
+        if (
+          hit && prevTap?.noteId === hit.id && Date.now() - prevTap.time < 420
+        ) {
+          lastTapRef.current = null;
+          if (prevTap.strokeId) {
+            const cleaned = elementsRef.current.filter((el) =>
+              el.id !== prevTap.strokeId
+            );
+            if (cleaned.length !== elementsRef.current.length) {
+              elementsRef.current = cleaned;
+              const stack = undoStackRef.current;
+              const top = stack[stack.length - 1];
+              if (
+                top && top.length === 1 && top[0].id === prevTap.strokeId &&
+                top[0].before === null
+              ) {
+                undoStackRef.current = stack.slice(0, -1);
+                setUndoDepth(undoStackRef.current.length);
+              }
+              syncCounts();
+              emitChange(true);
+            }
+          }
+          drawCanvas();
+          openNoteEditorAt(hit.x, hit.y, hit);
+          modeRef.current = { kind: "idle", pointerId: -1, eraseBatch: [] };
+          return;
+        }
+        const simplified: SketchStroke = {
+          ...done,
+          points: simplifyPoints(done.points),
+        };
+        elementsRef.current = [...elementsRef.current, simplified];
+        pushUndo([{ id: simplified.id, before: null }]);
+        syncCounts();
+        drawCanvas();
+        emitChange(true);
+        lastTapRef.current = hit
+          ? { noteId: hit.id, time: Date.now(), strokeId: simplified.id }
+          : null;
+        modeRef.current = { kind: "idle", pointerId: -1, eraseBatch: [] };
+        return;
+      }
+      lastTapRef.current = null;
       const simplified: SketchStroke = {
         ...done,
         points: simplifyPoints(done.points),
@@ -1099,16 +1234,24 @@ export default function SharedWhiteboard({
       const idx = elementsRef.current.findIndex((el) => el.id === mode.dragId);
       if (idx >= 0) {
         const cur = elementsRef.current[idx];
-        if (
-          isSketchNote(cur) &&
-          (cur.x !== mode.dragBefore.x || cur.y !== mode.dragBefore.y)
-        ) {
-          elementsRef.current[idx] = {
-            ...cur,
-            version: mode.dragBefore.version + 1,
-          };
-          pushUndo([{ id: mode.dragId, before: mode.dragBefore }]);
-          emitChange(true);
+        if (isSketchNote(cur)) {
+          if (cur.x !== mode.dragBefore.x || cur.y !== mode.dragBefore.y) {
+            lastTapRef.current = null;
+            elementsRef.current[idx] = {
+              ...cur,
+              version: mode.dragBefore.version + 1,
+            };
+            pushUndo([{ id: mode.dragId, before: mode.dragBefore }]);
+            emitChange(true);
+          } else if (e.pointerType !== "mouse") {
+            const prevTap = lastTapRef.current;
+            if (prevTap?.noteId === cur.id && Date.now() - prevTap.time < 420) {
+              lastTapRef.current = null;
+              openNoteEditorAt(cur.x, cur.y, cur);
+            } else {
+              lastTapRef.current = { noteId: cur.id, time: Date.now() };
+            }
+          }
         }
       }
     } else if (mode.kind === "new-note" && mode.dragStartWorld) {
@@ -1165,6 +1308,7 @@ export default function SharedWhiteboard({
       {editingNote && (
         <textarea
           ref={textareaRef}
+          autoFocus
           class="sketch-pad__editor"
           style={{
             left: `${editingNote.screenX}px`,
@@ -1178,10 +1322,13 @@ export default function SharedWhiteboard({
           onKeyDown={(e) => {
             if (e.key === "Escape") {
               e.preventDefault();
+              e.stopPropagation();
+              callbacksRef.current.editingNote = null;
               setEditingNote(null);
               drawCanvas();
             } else if (e.key === "Enter" && !e.shiftKey) {
               e.preventDefault();
+              e.stopPropagation();
               commitNoteEdit((e.target as HTMLTextAreaElement).value);
             }
           }}

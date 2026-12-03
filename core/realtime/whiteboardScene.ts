@@ -310,8 +310,8 @@ export function sanitizeWhiteboardScene(
   if (typeof raw !== "string" || !raw.trim() || raw.length > MAX_SCENE_BYTES) {
     return undefined;
   }
-  const elements = parseSketchElements(raw);
-  if (!elements.some((el) => !el.isDeleted)) return undefined;
+  const elements = parseSketchElements(raw).filter((el) => !el.isDeleted);
+  if (elements.length === 0) return undefined;
   let parsed: Record<string, unknown> | null = null;
   try {
     parsed = JSON.parse(raw) as Record<string, unknown>;
@@ -424,8 +424,20 @@ export function mergeWhiteboardScenes(
       byId.set(element.id, compact(element));
     }
   }
+  let merged = [...byId.values()];
+  // Keep tombstones intact under normal load so lagging peers cannot resurrect
+  // erased strokes; only prune lowest-version tombstones above 2500 elements
+  // so marathon live rooms never hit MAX_SCENE_ELEMENTS and stop syncing.
+  if (merged.length > 2500) {
+    const active = merged.filter((el) => el.isDeleted !== true);
+    const deleted = merged
+      .filter((el) => el.isDeleted === true)
+      .sort((a, b) => b.version - a.version);
+    const budget = Math.max(0, 2500 - active.length);
+    merged = [...active, ...deleted.slice(0, budget)];
+  }
   const scene = JSON.stringify({
-    elements: [...byId.values()],
+    elements: merged,
     appState: { ...before.appState, ...next.appState },
   });
   return scene.length <= MAX_SCENE_BYTES ? scene : null;

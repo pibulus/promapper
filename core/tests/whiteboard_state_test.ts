@@ -203,3 +203,52 @@ Deno.test("sanitizeShareConversation carries non-empty sketch and omits empty sk
       withSketch.whiteboardScene.includes("Sketch note"),
   );
 });
+
+Deno.test("sanitizeWhiteboardScene strips deleted tombstones from read-only snapshots", () => {
+  const raw = JSON.stringify({
+    elements: [
+      {
+        id: "s1",
+        version: 1,
+        type: "stroke",
+        tool: "pen",
+        color: "#1f1c18",
+        size: 2.5,
+        points: [[10, 10], [40, 20]],
+      },
+      { id: "d1", version: 2, isDeleted: true },
+      { id: "d2", version: 3, isDeleted: true },
+    ],
+    appState: { viewBackgroundColor: "#fffdf5" },
+  });
+  const sanitized = sanitizeWhiteboardScene(raw);
+  assert(typeof sanitized === "string");
+  const parsed = JSON.parse(sanitized);
+  assertEquals(parsed.elements.length, 1);
+  assertEquals(parsed.elements[0].id, "s1");
+});
+
+Deno.test("mergeWhiteboardScenes caps tombstones cleanly above 2500 elements", () => {
+  const active = {
+    id: "live1",
+    version: 1,
+    type: "stroke",
+    tool: "pen",
+    color: "#1f1c18",
+    size: 2.5,
+    points: [[0, 0], [10, 10]],
+  };
+  const tombstones = Array.from({ length: 2550 }, (_, i) => ({
+    id: `t_${i}`,
+    version: i + 1,
+    isDeleted: true,
+  }));
+  const merged = mergeWhiteboardScenes(
+    null,
+    JSON.stringify({ elements: [active, ...tombstones] }),
+  );
+  assert(typeof merged === "string");
+  const parsed = JSON.parse(merged);
+  assertEquals(parsed.elements.length, 2500);
+  assert(parsed.elements.some((el: { id: string }) => el.id === "live1"));
+});
