@@ -5,22 +5,27 @@
  * the flip side (utility, stats, settings — whatever fits that card). A small
  * corner button (and the back's own "flip back" button) toggle the rotation.
  *
- * Layout notes:
- * - The flip needs a 3D context (perspective) on an OUTER element and the two
- *   faces stacked with backface-visibility:hidden. .dashboard-card has
- *   overflow:hidden which would clip the rotation, so the perspective/faces live
- *   OUTSIDE it — each face is its own .dashboard-card.
- * - The grid stretches cards to equal row height; the wrapper fills that so the
- *   absolutely-positioned back face has a height to match the front.
+ * Layout & motion notes:
+ * - The 3D context (`perspective`) lives OUTSIDE `.dashboard-card` (which has
+ *   `overflow: hidden`), so each face is its own `.dashboard-card`.
+ * - `.is-flipping` tracks the active rotation window: while flipping, BOTH
+ *   faces stay `visibility: visible` so GPU `backface-visibility: hidden` owns
+ *   the exact mathematical 90° crossover (zero blank-card gap, clean mid-flip
+ *   reversals). At rest (`:not(.is-flipping)`), the inactive face switches to
+ *   `visibility: hidden` for WebKit drag/FLIP safety and GPU memory hygiene.
+ * - On mobile (`< 768px`), smoothly interpolates container height between
+ *   unequal front/back faces instead of snapping flow height at `t = 0ms`.
  *
  * Island (not a component) because it owns flip state + browser interaction.
  */
 
 import type { ComponentChildren } from "preact";
-import { useEffect } from "preact/hooks";
+import { useEffect, useRef } from "preact/hooks";
 import { useSignal } from "@preact/signals";
 import { hapticTap } from "@utils/haptics.ts";
 import { soundToggle } from "@utils/sound.ts";
+
+const FLIP_DURATION_MS = 560;
 
 interface FlipCardHideAction {
   onHide: () => void;
@@ -48,8 +53,7 @@ interface FlipCardProps {
   /** Notified after every flip — lets a parent lazy-mount a heavy back face
    * or clear its own "news" state. */
   onFlip?: (flipped: boolean) => void;
-  /** News dot on the FRONT face's flip button ("the back has something new").
-   */
+  /** News dot on the FRONT face's flip button ("the back has something new"). */
   frontBadge?: boolean;
   /** News dot on the BACK face's flip button ("the front moved on"). */
   backBadge?: boolean;
@@ -77,19 +81,107 @@ export default function FlipCard(
   }: FlipCardProps,
 ) {
   const flipped = useSignal(false);
+  const flipping = useSignal(false);
+  const perspectiveRef = useRef<HTMLDivElement>(null);
+  const innerRef = useRef<HTMLDivElement>(null);
+  const frontRef = useRef<HTMLDivElement>(null);
+  const backRef = useRef<HTMLDivElement>(null);
+  const flipTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  function endFlipPhase() {
+    if (flipTimerRef.current !== null) {
+      clearTimeout(flipTimerRef.current);
+      flipTimerRef.current = null;
+    }
+    const pEl = perspectiveRef.current;
+    if (pEl) {
+      pEl.style.height = "";
+      pEl.style.transition = "";
+    }
+    flipping.value = false;
+  }
+
+  function startFlipPhase(nextFlipped: boolean) {
+    const reduced = typeof matchMedia !== "undefined" &&
+      matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduced) {
+      endFlipPhase();
+      return;
+    }
+
+    if (flipTimerRef.current !== null) {
+      clearTimeout(flipTimerRef.current);
+      flipTimerRef.current = null;
+    }
+
+    // Mobile (< 768px): smoothly interpolate height between front & back so
+    // cards below never snap abruptly at t = 0ms.
+    const pEl = perspectiveRef.current;
+    const isMobile = typeof matchMedia !== "undefined" &&
+      matchMedia("(max-width: 767px)").matches;
+    if (pEl && isMobile) {
+      const fromH = Math.round(pEl.getBoundingClientRect().height);
+      const incomingEl = nextFlipped ? backRef.current : frontRef.current;
+      const cardChild = incomingEl?.firstElementChild as HTMLElement | null;
+      let toH = fromH;
+      if (incomingEl && cardChild) {
+        const prevFaceH = incomingEl.style.height;
+        const prevFacePos = incomingEl.style.position;
+        const prevCardH = cardChild.style.height;
+        incomingEl.style.position = "relative";
+        incomingEl.style.height = "auto";
+        cardChild.style.height = "auto";
+        toH = Math.max(
+          120,
+          Math.round(incomingEl.getBoundingClientRect().height),
+        );
+        incomingEl.style.position = prevFacePos;
+        incomingEl.style.height = prevFaceH;
+        cardChild.style.height = prevCardH;
+      }
+      if (fromH > 0 && Math.abs(toH - fromH) > 2) {
+        pEl.style.transition = "none";
+        pEl.style.height = `${fromH}px`;
+        void pEl.offsetHeight;
+        pEl.style.transition = "height 440ms cubic-bezier(0.22, 1, 0.36, 1)";
+        pEl.style.height = `${toH}px`;
+      }
+    }
+
+    // Re-trigger the CSS lift/corner-dip keyframe cleanly even on mid-flip double-click.
+    if (flipping.value && pEl) {
+      pEl.classList.remove("is-flipping");
+      void pEl.offsetWidth;
+      pEl.classList.add("is-flipping");
+    }
+    flipping.value = true;
+    flipTimerRef.current = setTimeout(endFlipPhase, FLIP_DURATION_MS + 100);
+  }
+
+  useEffect(() => {
+    return () => {
+      if (flipTimerRef.current !== null) {
+        clearTimeout(flipTimerRef.current);
+        flipTimerRef.current = null;
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (forceFrontNonce && flipped.value) {
+      startFlipPhase(false);
       flipped.value = false;
       onFlip?.(false);
     }
   }, [forceFrontNonce]);
 
   function toggle() {
-    flipped.value = !flipped.value;
+    const next = !flipped.value;
+    startFlipPhase(next);
+    flipped.value = next;
     hapticTap();
-    soundToggle(flipped.value);
-    onFlip?.(flipped.value);
+    soundToggle(next);
+    onFlip?.(next);
   }
 
   const currentPillText = pillLabel
@@ -107,17 +199,29 @@ export default function FlipCard(
 
   return (
     <div
+      ref={perspectiveRef}
       class={`w-full flip-card-perspective${pillLabel ? " has-flip-pill" : ""}${
         activeHide ? " has-flip-hide" : ""
-      }${sizeControl ? " has-flip-size" : ""}`}
+      }${sizeControl ? " has-flip-size" : ""}${
+        flipping.value ? " is-flipping" : ""
+      }`}
     >
-      <div class={`flip-card-inner${flipped.value ? " is-flipped" : ""}`}>
+      <div
+        ref={innerRef}
+        class={`flip-card-inner${flipped.value ? " is-flipped" : ""}`}
+        onTransitionEnd={(e) => {
+          if (e.target === innerRef.current && e.propertyName === "transform") {
+            endFlipPhase();
+          }
+        }}
+      >
         {
           /* FRONT — `inert` (not aria-hidden) on the hidden face: it removes the
             face from the a11y tree AND blocks focus, so a focused flip button
             can't be left inside an aria-hidden ancestor (invalid). */
         }
         <div
+          ref={frontRef}
           class="flip-card-face flip-card-front"
           // @ts-ignore inert is valid HTML; Preact's types lag.
           inert={flipped.value ? true : undefined}
@@ -127,6 +231,7 @@ export default function FlipCard(
 
         {/* BACK */}
         <div
+          ref={backRef}
           class="flip-card-face flip-card-back"
           // @ts-ignore inert is valid HTML; Preact's types lag.
           inert={flipped.value ? undefined : true}

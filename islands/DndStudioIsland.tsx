@@ -153,12 +153,15 @@ export default function DndStudioIsland({ lang = "en" }: DndStudioProps) {
     try {
       // Ensure tabletop modules (dice tray + soundscapes) are pre-mounted for the demo
       const currentModules = JSON.parse(
-        localStorage.getItem("promapper-modules") || "[]",
+        localStorage.getItem("promapper-modules-v2") || "[]",
       );
       const updatedModules = Array.from(
         new Set([...currentModules, "dice", "sound"]),
       );
-      localStorage.setItem("promapper-modules", JSON.stringify(updatedModules));
+      localStorage.setItem(
+        "promapper-modules-v2",
+        JSON.stringify(updatedModules),
+      );
     } catch {
       // best-effort
     }
@@ -184,7 +187,7 @@ export default function DndStudioIsland({ lang = "en" }: DndStudioProps) {
       <nav class="flex items-center justify-between border-b-2 border-[#1e1714]/15 pb-4">
         <a
           href={isSpanish ? "/es" : "/"}
-          class="min-h-[44px] px-3.5 py-2 inline-flex items-center gap-1.5 bg-[#fbf1e4] border-2 border-[#1e1714] rounded-xl text-xs font-black shadow-[2px_2px_0px_#1e1714] hover:shadow-[3px_3px_0px_#1e1714] hover:-translate-y-0.5 active:translate-y-0 transition-all"
+          class="min-h-[44px] px-3.5 py-2 inline-flex items-center gap-1.5 bg-[#fbf1e4] border-2 border-[#1e1714] rounded-xl text-xs font-black shadow-[2px_2px_0px_#1e1714] hover:shadow-[3px_3px_0px_#1e1714] hover:-translate-y-0.5 active:translate-y-0 transition-[transform,box-shadow,background-color,border-color,color]"
         >
           {isSpanish ? "← Volver a ProMapper" : "← Back to ProMapper"}
         </a>
@@ -192,7 +195,7 @@ export default function DndStudioIsland({ lang = "en" }: DndStudioProps) {
           <a
             href={isSpanish ? "/for/dnd" : "/es/rol"}
             hrefLang={isSpanish ? "en" : "es"}
-            class="min-h-[44px] px-3.5 py-2 inline-flex items-center gap-1 bg-[#fbf1e4] border-2 border-[#1e1714] rounded-xl text-xs font-bold shadow-[2px_2px_0px_#1e1714] hover:shadow-[3px_3px_0px_#1e1714] hover:-translate-y-0.5 active:translate-y-0 transition-all"
+            class="min-h-[44px] px-3.5 py-2 inline-flex items-center gap-1 bg-[#fbf1e4] border-2 border-[#1e1714] rounded-xl text-xs font-bold shadow-[2px_2px_0px_#1e1714] hover:shadow-[3px_3px_0px_#1e1714] hover:-translate-y-0.5 active:translate-y-0 transition-[transform,box-shadow,background-color,border-color,color]"
             aria-label={isSpanish ? "Switch to English" : "Cambiar a Español"}
           >
             {isSpanish ? "🇬🇧 English" : "🇲🇽 Español"}
@@ -228,7 +231,7 @@ export default function DndStudioIsland({ lang = "en" }: DndStudioProps) {
             type="button"
             onClick={handleLoadDemo}
             disabled={isSeeding.value}
-            class="w-full sm:w-auto px-6 py-3.5 bg-[var(--spot-riso-pink,#ff6ac2)] text-[#1e1714] border-3 border-[#1e1714] rounded-2xl font-black text-base shadow-[4px_4px_0px_#1e1714] hover:-translate-y-0.5 active:translate-y-0 hover:shadow-[5px_5px_0px_#1e1714] active:shadow-[2px_2px_0px_#1e1714] transition-all cursor-pointer flex items-center justify-center gap-2"
+            class="w-full sm:w-auto px-6 py-3.5 bg-[var(--spot-riso-pink,#ff6ac2)] text-[#1e1714] border-3 border-[#1e1714] rounded-2xl font-black text-base shadow-[4px_4px_0px_#1e1714] hover:-translate-y-0.5 active:translate-y-0 hover:shadow-[5px_5px_0px_#1e1714] active:shadow-[2px_2px_0px_#1e1714] transition-[transform,box-shadow,background-color,border-color,color] cursor-pointer flex items-center justify-center gap-2"
           >
             <span>{isSeeding.value ? "⏳" : "🐉"}</span>
             <span>
@@ -241,7 +244,7 @@ export default function DndStudioIsland({ lang = "en" }: DndStudioProps) {
           </button>
           <a
             href={isSpanish ? "/es" : "/"}
-            class="w-full sm:w-auto px-6 py-3.5 bg-[#fbf1e4] text-[#1e1714] border-3 border-[#1e1714] rounded-2xl font-black text-base shadow-[4px_4px_0px_#1e1714] hover:-translate-y-0.5 active:translate-y-0 hover:shadow-[5px_5px_0px_#1e1714] active:shadow-[2px_2px_0px_#1e1714] transition-all flex items-center justify-center gap-2"
+            class="w-full sm:w-auto px-6 py-3.5 bg-[#fbf1e4] text-[#1e1714] border-3 border-[#1e1714] rounded-2xl font-black text-base shadow-[4px_4px_0px_#1e1714] hover:-translate-y-0.5 active:translate-y-0 hover:shadow-[5px_5px_0px_#1e1714] active:shadow-[2px_2px_0px_#1e1714] transition-[transform,box-shadow,background-color,border-color,color] flex items-center justify-center gap-2"
           >
             <span>🎙️</span>
             <span>
@@ -260,7 +263,7 @@ export default function DndStudioIsland({ lang = "en" }: DndStudioProps) {
               type="button"
               onClick={handleQuickRoll}
               disabled={isQuickRolling.value}
-              class={`min-h-[44px] px-4 py-2 bg-[#fffef7] border-2 border-[#1e1714] rounded-xl text-xs font-black text-[#1e1714] shadow-[2px_2px_0px_#1e1714] hover:shadow-[3px_3px_0px_#1e1714] hover:-translate-y-0.5 active:translate-y-0 cursor-pointer transition-all flex items-center gap-1.5 ${
+              class={`min-h-[44px] px-4 py-2 bg-[#fffef7] border-2 border-[#1e1714] rounded-xl text-xs font-black text-[#1e1714] shadow-[2px_2px_0px_#1e1714] hover:shadow-[3px_3px_0px_#1e1714] hover:-translate-y-0.5 active:translate-y-0 cursor-pointer transition-[transform,box-shadow,background-color,border-color,color] flex items-center gap-1.5 ${
                 isQuickRolling.value ? "animate-spin" : ""
               }`}
             >
@@ -656,7 +659,7 @@ export default function DndStudioIsland({ lang = "en" }: DndStudioProps) {
         <button
           type="button"
           onClick={handleLoadDemo}
-          class="w-full sm:w-auto min-h-[44px] px-8 py-4 bg-[var(--spot-riso-pink,#ff6ac2)] text-[#1e1714] border-3 border-[#1e1714] rounded-2xl font-black text-base sm:text-lg shadow-[4px_4px_0px_#1e1714] hover:-translate-y-0.5 hover:shadow-[5px_5px_0px_#1e1714] active:translate-y-0 transition-all cursor-pointer"
+          class="w-full sm:w-auto min-h-[44px] px-8 py-4 bg-[var(--spot-riso-pink,#ff6ac2)] text-[#1e1714] border-3 border-[#1e1714] rounded-2xl font-black text-base sm:text-lg shadow-[4px_4px_0px_#1e1714] hover:-translate-y-0.5 hover:shadow-[5px_5px_0px_#1e1714] active:translate-y-0 transition-[transform,box-shadow,background-color,border-color,color] cursor-pointer"
         >
           {isSpanish
             ? "Abre el tablero de campaña con dados y sonido 🎲"

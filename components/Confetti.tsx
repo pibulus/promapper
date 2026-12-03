@@ -11,6 +11,7 @@
 
 import { useEffect, useRef } from "preact/hooks";
 import { IS_BROWSER } from "$fresh/runtime.ts";
+import BodyPortal from "./BodyPortal.tsx";
 
 /** The pre-theme palette. Used on named themes (no companion hues) and SSR. */
 const FALLBACK_COLORS = [
@@ -157,14 +158,16 @@ export default function Confetti(
   if (!IS_BROWSER) return null;
 
   return (
-    <canvas
-      ref={canvasRef}
-      style={{
-        position: "fixed",
-        inset: 0,
-        zIndex: 9999,
-        pointerEvents: "none",
-      }}
-    />
+    <BodyPortal>
+      <canvas
+        ref={canvasRef}
+        style={{
+          position: "fixed",
+          inset: 0,
+          zIndex: 9999,
+          pointerEvents: "none",
+        }}
+      />
+    </BodyPortal>
   );
 }

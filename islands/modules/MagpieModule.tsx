@@ -41,7 +41,10 @@ import BodyPortal from "../../components/BodyPortal.tsx";
 const UNDO_WINDOW_MS = 6000;
 
 export default function MagpieModule(
-  { sizeControl }: { sizeControl?: ComponentChildren } = {},
+  { sizeControl, onHide }: {
+    sizeControl?: ComponentChildren;
+    onHide?: () => void;
+  } = {},
 ) {
   const inputRef = useRef<HTMLInputElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -436,7 +439,7 @@ export default function MagpieModule(
             {!readOnly && (
               <button
                 type="button"
-                onClick={() => hideModule("magpie")}
+                onClick={() => (onHide ? onHide() : hideModule("magpie"))}
                 class="card-header-btn--ghost"
                 data-tip="Hide card"
                 data-tip-align="right"

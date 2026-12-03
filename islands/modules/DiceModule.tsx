@@ -15,7 +15,8 @@ import {
   soundHover,
   soundSettle,
   soundTick,
-} from "../../utils/sound.ts";
+} from "@utils/sound.ts";
+import { hapticBump, hapticSnap, hapticTap } from "@utils/haptics.ts";
 import {
   conversationData,
   isViewingShared,
@@ -54,7 +55,10 @@ const DIE_SIDES: Record<DieType, number> = {
 const DICE_LIST: DieType[] = ["d4", "d6", "d8", "d10", "d12", "d20", "d100"];
 
 export default function DiceModule(
-  { sizeControl }: { sizeControl?: ComponentChildren } = {},
+  { sizeControl, onHide }: {
+    sizeControl?: ComponentChildren;
+    onHide?: () => void;
+  } = {},
 ) {
   const selectedDie = useSignal<DieType>("d20");
   const count = useSignal<number>(1);
@@ -86,7 +90,8 @@ export default function DiceModule(
     isRolling.value = true;
     selectedDie.value = dieType;
 
-    // Rapid tactile sound burst
+    // Rapid tactile sound + haptic burst
+    hapticTap();
     soundTick();
     for (const t of rollTimersRef.current) clearTimeout(t);
     rollTimersRef.current = [
@@ -170,12 +175,15 @@ export default function DiceModule(
       isRolling.value = false;
 
       if (isNat20) {
+        hapticSnap();
         soundBloom();
         showToast("Natural 20! Critical Hit! ✨", "success");
       } else if (isNat1) {
+        hapticBump();
         soundSettle();
         showToast("Natural 1! Critical Fumble! 💥", "warning");
       } else {
+        hapticBump();
         soundSettle();
       }
     }, 140);
@@ -241,7 +249,7 @@ export default function DiceModule(
           {!isViewingShared.value && (
             <button
               type="button"
-              onClick={() => hideModule("dice")}
+              onClick={() => (onHide ? onHide() : hideModule("dice"))}
               class="card-header-btn--ghost"
               data-tip="Hide card"
               data-tip-align="right"

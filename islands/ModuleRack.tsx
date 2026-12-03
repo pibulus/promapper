@@ -14,7 +14,12 @@ import { moduleRegistry } from "@utils/moduleRegistry.ts";
 import { hideModule, showModule } from "@signals/moduleStore.ts";
 import { boardCustomized, resetBoard } from "@signals/boardOrderStore.ts";
 import { hapticTap } from "@utils/haptics.ts";
-import { soundHover, soundToggle } from "@utils/sound.ts";
+import {
+  soundHover,
+  soundSettle,
+  soundTick,
+  soundToggle,
+} from "@utils/sound.ts";
 import { showToast } from "@utils/toast.ts";
 
 export interface HiddenCoreCard {
@@ -96,7 +101,11 @@ export default function ModuleRack({
           type="button"
           class="board-shelf__customize"
           onMouseEnter={soundHover}
-          onClick={() => open.value = true}
+          onClick={() => {
+            open.value = true;
+            hapticTap();
+            soundTick();
+          }}
           aria-haspopup="dialog"
           data-tip="Customize board cards and arrangement"
           data-tip-align="right"
@@ -161,6 +170,7 @@ export default function ModuleRack({
             onClick={() => {
               runAnimated(() => resetBoard());
               hapticTap();
+              soundSettle();
               showToast("Board back to its designed arrangement", "success");
             }}
           >

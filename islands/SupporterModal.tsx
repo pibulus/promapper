@@ -427,7 +427,7 @@ export default function SupporterModal() {
           <button
             type="button"
             onClick={closeSupporterModal}
-            class="w-11 h-11 rounded-lg border-2 border-[var(--line-ink)] bg-[var(--surface-white-warm)] text-[var(--soft-black)] font-black text-sm hover:bg-[var(--accent-strong)] hover:text-[var(--surface-white-warm)] hover:-translate-y-0.5 active:translate-y-0 transition-all flex items-center justify-center shadow-[2px_2px_0px_var(--line-ink)] cursor-pointer"
+            class="w-11 h-11 rounded-lg border-2 border-[var(--line-ink)] bg-[var(--surface-white-warm)] text-[var(--soft-black)] font-black text-sm hover:bg-[var(--accent-strong)] hover:text-[var(--surface-white-warm)] hover:-translate-y-0.5 active:translate-y-0 transition-[transform,box-shadow,background-color,border-color,color] flex items-center justify-center shadow-[2px_2px_0px_var(--line-ink)] cursor-pointer"
             aria-label="Close"
           >
             ✕
@@ -506,7 +506,7 @@ export default function SupporterModal() {
                         setEmailStatus("idle");
                         setEmailError(null);
                       }}
-                      class="min-h-[44px] px-4 py-2 bg-[#ffbe0b] hover:bg-[#ffd04a] text-[#1e1714] border-2 border-[#1e1714] rounded-xl text-xs font-black shadow-[3px_3px_0px_#1e1714] hover:-translate-y-0.5 active:translate-y-0 transition-all cursor-pointer shrink-0"
+                      class="min-h-[44px] px-4 py-2 bg-[#ffbe0b] hover:bg-[#ffd04a] text-[#1e1714] border-2 border-[#1e1714] rounded-xl text-xs font-black shadow-[3px_3px_0px_#1e1714] hover:-translate-y-0.5 active:translate-y-0 transition-[transform,box-shadow,background-color,border-color,color] cursor-pointer shrink-0"
                     >
                       {emailStatus === "sent"
                         ? (spanish ? "Pasaporte enviado" : "Passport emailed")
@@ -583,7 +583,7 @@ export default function SupporterModal() {
                 <button
                   type="button"
                   onClick={() => setSelectedPlan("solo")}
-                  class={`min-h-[44px] p-2.5 sm:p-3.5 rounded-xl border-3 border-[var(--line-ink)] text-left transition-all cursor-pointer ${
+                  class={`min-h-[44px] p-2.5 sm:p-3.5 rounded-xl border-3 border-[var(--line-ink)] text-left transition-[transform,box-shadow,background-color,border-color,color] cursor-pointer ${
                     selectedPlan === "solo"
                       ? "bg-[var(--accent-rose-wash-soft)] shadow-[3px_3px_0px_var(--line-ink)] -translate-y-0.5"
                       : "bg-[var(--surface-white-warm)] opacity-80 hover:opacity-100"
@@ -607,7 +607,7 @@ export default function SupporterModal() {
                 <button
                   type="button"
                   onClick={() => setSelectedPlan("guild")}
-                  class={`min-h-[44px] p-2.5 sm:p-3.5 rounded-xl border-3 border-[var(--line-ink)] text-left transition-all cursor-pointer ${
+                  class={`min-h-[44px] p-2.5 sm:p-3.5 rounded-xl border-3 border-[var(--line-ink)] text-left transition-[transform,box-shadow,background-color,border-color,color] cursor-pointer ${
                     selectedPlan === "guild"
                       ? "bg-[var(--accent-rose-wash-soft)] shadow-[3px_3px_0px_var(--line-ink)] -translate-y-0.5"
                       : "bg-[var(--surface-white-warm)] opacity-80 hover:opacity-100"
@@ -675,7 +675,7 @@ export default function SupporterModal() {
                   type="button"
                   onClick={() => handleStartCheckout(selectedPlan)}
                   disabled={isStartingCheckout}
-                  class="w-full mt-3.5 py-3 px-5 bg-[var(--cta-plate)] hover:bg-[var(--cta-plate-hover)] text-[var(--soft-black)] font-black text-sm sm:text-base border-3 border-[var(--line-ink)] rounded-xl shadow-[4px_4px_0px_var(--line-ink)] hover:-translate-y-0.5 active:translate-y-0 transition-all cursor-pointer disabled:opacity-50"
+                  class="w-full mt-3.5 py-3 px-5 bg-[var(--cta-plate)] hover:bg-[var(--cta-plate-hover)] text-[var(--soft-black)] font-black text-sm sm:text-base border-3 border-[var(--line-ink)] rounded-xl shadow-[4px_4px_0px_var(--line-ink)] hover:-translate-y-0.5 active:translate-y-0 transition-[transform,box-shadow,background-color,border-color,color] cursor-pointer disabled:opacity-50"
                 >
                   {isStartingCheckout
                     ? i18n.ctaSquareBusy
@@ -723,7 +723,7 @@ export default function SupporterModal() {
                         void handlePreloadWhisper();
                       }
                     }}
-                    class={`min-h-[44px] px-3.5 py-2 rounded-xl border-2 border-[var(--line-ink)] text-xs font-mono font-black shadow-[2px_2px_0px_var(--line-ink)] transition-all cursor-pointer shrink-0 ${
+                    class={`min-h-[44px] px-3.5 py-2 rounded-xl border-2 border-[var(--line-ink)] text-xs font-mono font-black shadow-[2px_2px_0px_var(--line-ink)] transition-[transform,box-shadow,background-color,border-color,color] cursor-pointer shrink-0 ${
                       localWhisperEnabled
                         ? "bg-[var(--cta-plate)] text-[var(--soft-black)]"
                         : "bg-[var(--surface-white-warm)] text-[var(--color-text-secondary)]"
@@ -758,7 +758,7 @@ export default function SupporterModal() {
                     <button
                       type="button"
                       onClick={() => void handlePreloadWhisper()}
-                      class="px-2.5 py-1 rounded-lg bg-[var(--surface-white-warm)] border-2 border-[var(--line-ink)] text-[10px] font-mono font-black text-[var(--soft-black)] hover:bg-[var(--accent-rose-wash-soft)] transition-all cursor-pointer shrink-0"
+                      class="px-2.5 py-1 rounded-lg bg-[var(--surface-white-warm)] border-2 border-[var(--line-ink)] text-[10px] font-mono font-black text-[var(--soft-black)] hover:bg-[var(--accent-rose-wash-soft)] transition-[transform,box-shadow,background-color,border-color,color] cursor-pointer shrink-0"
                     >
                       {spanish ? "Guardar" : "Cache"}
                     </button>
@@ -784,7 +784,7 @@ export default function SupporterModal() {
                     type="button"
                     onClick={handleRedeemCode}
                     disabled={isRedeeming || !pastedCode.trim()}
-                    class="min-h-[44px] px-4 py-2 bg-[var(--soft-black)] text-[var(--surface-white-warm)] text-xs font-black rounded-lg border-2 border-[var(--line-ink)] hover:bg-[var(--accent-strong)] hover:-translate-y-0.5 active:translate-y-0 transition-all cursor-pointer disabled:opacity-50"
+                    class="min-h-[44px] px-4 py-2 bg-[var(--soft-black)] text-[var(--surface-white-warm)] text-xs font-black rounded-lg border-2 border-[var(--line-ink)] hover:bg-[var(--accent-strong)] hover:-translate-y-0.5 active:translate-y-0 transition-[transform,box-shadow,background-color,border-color,color] cursor-pointer disabled:opacity-50"
                   >
                     {isRedeeming ? "..." : i18n.redeemBtn}
                   </button>
@@ -828,7 +828,7 @@ export default function SupporterModal() {
                   type="button"
                   onClick={handleSaveByoKey}
                   disabled={isTestingByo}
-                  class="flex-1 min-h-[44px] py-2.5 px-4 bg-[var(--soft-black)] hover:bg-[var(--accent-strong)] text-[var(--surface-white-warm)] font-black text-xs rounded-xl border-2 border-[var(--line-ink)] shadow-[3px_3px_0px_var(--line-ink)] hover:-translate-y-0.5 active:translate-y-0 transition-all cursor-pointer disabled:opacity-50"
+                  class="flex-1 min-h-[44px] py-2.5 px-4 bg-[var(--soft-black)] hover:bg-[var(--accent-strong)] text-[var(--surface-white-warm)] font-black text-xs rounded-xl border-2 border-[var(--line-ink)] shadow-[3px_3px_0px_var(--line-ink)] hover:-translate-y-0.5 active:translate-y-0 transition-[transform,box-shadow,background-color,border-color,color] cursor-pointer disabled:opacity-50"
                 >
                   {isTestingByo ? i18n.byokVerifying : i18n.byokSave}
                 </button>
@@ -840,7 +840,7 @@ export default function SupporterModal() {
                       setByoInput("");
                       setByoTestStatus(i18n.byokRemoved);
                     }}
-                    class="min-h-[44px] py-2.5 px-4 bg-[var(--surface-white-warm)] hover:bg-[var(--surface-cream-hover)] text-[var(--color-text-secondary)] font-black text-xs rounded-xl border-2 border-[var(--line-ink)] shadow-[3px_3px_0px_var(--line-ink)] hover:-translate-y-0.5 active:translate-y-0 transition-all cursor-pointer"
+                    class="min-h-[44px] py-2.5 px-4 bg-[var(--surface-white-warm)] hover:bg-[var(--surface-cream-hover)] text-[var(--color-text-secondary)] font-black text-xs rounded-xl border-2 border-[var(--line-ink)] shadow-[3px_3px_0px_var(--line-ink)] hover:-translate-y-0.5 active:translate-y-0 transition-[transform,box-shadow,background-color,border-color,color] cursor-pointer"
                   >
                     {i18n.byokClear}
                   </button>

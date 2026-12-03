@@ -35,10 +35,12 @@ interface NotesModuleProps {
   inFlipCard?: boolean;
   /** Inline S/M/L size cycler rendered when shown as a solo card. */
   sizeControl?: ComponentChildren;
+  /** Animated hide callback provided by DashboardIsland. */
+  onHide?: () => void;
 }
 
 export default function NotesModule(
-  { inFlipCard = false, sizeControl }: NotesModuleProps = {},
+  { inFlipCard = false, sizeControl, onHide }: NotesModuleProps = {},
 ) {
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pending = useRef<{ value: string; forId?: string } | null>(null);
@@ -162,7 +164,8 @@ export default function NotesModule(
                 type="button"
                 onClick={() => {
                   commit();
-                  hideModule("notes");
+                  if (onHide) onHide();
+                  else hideModule("notes");
                 }}
                 class="card-header-btn--ghost"
                 data-tip="Hide card"

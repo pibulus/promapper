@@ -9,28 +9,41 @@
  *     scrolling cleanly; skips interactive controls inside the row
  *   - scroll-space rebasing (`homeDocTop`): lifted rows stay glued under the
  *     pointer across sibling swaps AND auto-scroll (never double-jumping)
+ *   - pre-paint `useLayoutEffect` FLIP + true mid-flight retargeting via
+ *     `sortableCore`: zero 1-frame teleport flickers and zero per-frame layout
+ *     thrashing (cached sibling midpoints + cached scroll bounds)
  *   - non-passive `touchmove` lock during active drag so iOS/iPadOS Safari never
  *     hijacks an active reorder into a page scroll
- *   - falls back to `document.scrollingElement` when the list expands naturally
- *     on mobile (`overflow-y: visible`), with FPS-independent smooth auto-scroll
- *   - batched FLIP with `prefers-reduced-motion` support and clean inline style
- *     teardown on `transitionend` / unmount
  */
 
-import { useEffect, useRef } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef } from "preact/hooks";
 import { batch, useSignal } from "@preact/signals";
 import { hapticSnap, hapticTap } from "./haptics.ts";
+import { soundLift, soundTick } from "./sound.ts";
+import {
+  captureElementRects,
+  computeAutoScrollSpeed,
+  FlipController,
+  getScrollTop,
+  measureScrollBounds,
+  nearestScroller,
+  prefersReducedMotion,
+  type RectSnapshot,
+  type ScrollBounds,
+  scrollByY,
+} from "./sortableCore.ts";
 
 const LONG_PRESS_MS = 220;
 const CANCEL_MOVE_PX = 10;
-const EDGE_ZONE_PX = 64;
-const EDGE_MIN_SPEED_PX = 3.5;
-const EDGE_MAX_SPEED_PX = 14;
-const FLIP_MS = 260;
-const DROP_MS = 300;
-const SETTLE_MS = 320;
-const FLIP_EASE = `transform ${FLIP_MS}ms cubic-bezier(0.16, 1, 0.3, 1)`;
-const DROP_EASE = `transform ${DROP_MS}ms cubic-bezier(0.34, 1.56, 0.64, 1)`;
+const AUTO_SCROLL_CFG = {
+  edgeZonePx: 64,
+  minSpeedPx: 3.5,
+  maxSpeedPx: 14,
+};
+const FLIP_MS = 250;
+const DROP_MS = 310;
+const FLIP_EASE = `transform ${FLIP_MS}ms cubic-bezier(0.2, 0.9, 0.3, 1)`;
+const DROP_EASE = `transform ${DROP_MS}ms cubic-bezier(0.22, 1.14, 0.36, 1)`;
 
 interface SortableOptions {
   /** Stable ids in current visual order (the reorderable subset). */
@@ -38,6 +51,11 @@ interface SortableOptions {
   /** Called with the new id order once a drag commits to a new position. */
   onReorder: (ids: string[]) => void;
   rowSelector?: string;
+}
+
+interface RowMidpoint {
+  id: string;
+  midY: number;
 }
 
 interface ListDragSession {
@@ -48,48 +66,16 @@ interface ListDragSession {
   homeDocTop: number;
   rowEl: HTMLElement;
   container: HTMLElement;
-  scroller: HTMLElement | null; // null = page scrolls via scrollingElement
+  scroller: HTMLElement | null;
+  scrollBounds: ScrollBounds;
   fromIndex: number;
   currentIndex: number;
+  otherMids: RowMidpoint[];
+  midsDirty: boolean;
   moveRAF: number | null;
-  reacquireRAF: number | null;
   autoScrollRAF: number | null;
   autoScrollLastTs: number;
   autoScrollSpeed: number;
-}
-
-function getScrollTop(scroller: HTMLElement | null): number {
-  if (scroller) return scroller.scrollTop;
-  return globalThis.scrollY ?? document.documentElement.scrollTop ?? 0;
-}
-
-function scrollByY(scroller: HTMLElement | null, delta: number): boolean {
-  const el = scroller ?? document.scrollingElement;
-  if (!el || delta === 0) return false;
-  const prev = el.scrollTop;
-  el.scrollTop = prev + delta;
-  return el.scrollTop !== prev;
-}
-
-function scrollBounds(
-  scroller: HTMLElement | null,
-): { top: number; bottom: number } {
-  if (scroller) {
-    const r = scroller.getBoundingClientRect();
-    return { top: r.top, bottom: r.bottom };
-  }
-  const header = document.querySelector<HTMLElement>(".app-header-glass");
-  const footer = document.querySelector<HTMLElement>(".app-footer");
-  const topInset = header
-    ? Math.max(0, Math.min(96, header.getBoundingClientRect().bottom))
-    : 56;
-  const bottomInset = footer
-    ? Math.max(0, Math.min(96, footer.getBoundingClientRect().height))
-    : 48;
-  return {
-    top: topInset,
-    bottom: Math.max(topInset + 80, globalThis.innerHeight - bottomInset),
-  };
 }
 
 export function usePointerSortable(options: SortableOptions) {
@@ -98,6 +84,7 @@ export function usePointerSortable(options: SortableOptions) {
   const draggingId = useSignal<string | null>(null);
   const settlingId = useSignal<string | null>(null);
   const previewOrder = useSignal<string[] | null>(null);
+  const flipTick = useSignal(0);
 
   const session = useRef<ListDragSession | null>(null);
   const pending = useRef<
@@ -112,14 +99,21 @@ export function usePointerSortable(options: SortableOptions) {
 
   const activeTeardown = useRef<(() => void) | null>(null);
   const pendingTeardown = useRef<(() => void) | null>(null);
-  const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingCommit = useRef<(() => void) | null>(null);
+  const settleFallback = useRef<ReturnType<typeof setTimeout> | null>(null);
   const settleRowEl = useRef<HTMLElement | null>(null);
   const pendingRAFs = useRef<Set<number>>(new Set());
-  const flipCleanups = useRef<Map<HTMLElement, () => void>>(new Map());
+  const flipCtrl = useRef<FlipController>(new FlipController());
 
-  const reducedMotion = () =>
-    typeof matchMedia !== "undefined" &&
-    matchMedia("(prefers-reduced-motion: reduce)").matches;
+  // Subscribe the host component to `flipTick` so `useLayoutEffect` runs
+  // synchronously after Preact patches the DOM — strictly BEFORE paint.
+  const tick = flipTick.value;
+  useLayoutEffect(() => {
+    const task = pendingCommit.current;
+    if (!task) return;
+    pendingCommit.current = null;
+    task();
+  }, [tick]);
 
   function scheduleRAF(fn: () => void): number {
     const id = requestAnimationFrame(() => {
@@ -131,11 +125,12 @@ export function usePointerSortable(options: SortableOptions) {
   }
 
   function cancelPendingSettle() {
-    if (settleTimer.current !== null) {
-      clearTimeout(settleTimer.current);
-      settleTimer.current = null;
+    if (settleFallback.current !== null) {
+      clearTimeout(settleFallback.current);
+      settleFallback.current = null;
     }
     if (settleRowEl.current) {
+      flipCtrl.current.clear(settleRowEl.current);
       settleRowEl.current.style.zIndex = "";
       settleRowEl.current.style.transition = "";
       settleRowEl.current.style.transform = "";
@@ -143,18 +138,6 @@ export function usePointerSortable(options: SortableOptions) {
       settleRowEl.current = null;
     }
     settlingId.value = null;
-  }
-
-  function clearFlipCleanup(el: HTMLElement) {
-    const fn = flipCleanups.current.get(el);
-    if (fn) fn();
-  }
-
-  function clearAllFlipCleanups() {
-    for (const fn of Array.from(flipCleanups.current.values())) {
-      fn();
-    }
-    flipCleanups.current.clear();
   }
 
   function rowQuery(id: string): string {
@@ -167,87 +150,39 @@ export function usePointerSortable(options: SortableOptions) {
     ).filter((el) => el.dataset.sortableId);
   }
 
-  function captureTops(container: HTMLElement): Map<string, number> {
-    const tops = new Map<string, number>();
-    for (const el of rows(container)) {
-      tops.set(el.dataset.sortableId!, el.getBoundingClientRect().top);
-    }
-    return tops;
+  function getRowId(el: HTMLElement): string | undefined {
+    return el.dataset.sortableId;
   }
 
-  /** Batched FLIP with clean `transitionend` inline-style teardown. */
-  function flip(
-    container: HTMLElement,
-    before: Map<string, number>,
-    liftedId: string | null,
-    ease = FLIP_EASE,
-    durationMs = FLIP_MS,
-  ) {
-    if (reducedMotion()) return;
-    const moves: Array<{ el: HTMLElement; dy: number }> = [];
-    for (const el of rows(container)) {
+  function buildMidsFromRects(
+    rects: Map<string, RectSnapshot>,
+    skipId: string,
+  ): RowMidpoint[] {
+    const mids: RowMidpoint[] = [];
+    for (const [id, r] of rects) {
+      if (id === skipId) continue;
+      mids.push({ id, midY: r.top + r.height / 2 });
+    }
+    mids.sort((a, b) => a.midY - b.midY);
+    return mids;
+  }
+
+  function refreshOtherMids(s: ListDragSession) {
+    const mids: RowMidpoint[] = [];
+    for (const el of rows(s.container)) {
       const id = el.dataset.sortableId!;
-      if (id === liftedId) continue;
-      const prevTop = before.get(id);
-      if (prevTop == null) continue;
-      const dy = prevTop - el.getBoundingClientRect().top;
-      if (Math.abs(dy) < 0.5) continue;
-      moves.push({ el, dy });
+      if (id === s.id) continue;
+      const r = el.getBoundingClientRect();
+      mids.push({ id, midY: r.top + r.height / 2 });
     }
-    if (moves.length === 0) return;
-
-    for (const { el, dy } of moves) {
-      clearFlipCleanup(el);
-      el.style.transition = "none";
-      el.style.willChange = "transform";
-      el.style.transform = `translate3d(0, ${dy}px, 0)`;
-    }
-
-    void container.offsetHeight;
-
-    for (const { el } of moves) {
-      el.style.transition = ease;
-      el.style.transform = "";
-      let done = false;
-      const cleanup = () => {
-        if (done) return;
-        done = true;
-        clearTimeout(fallback);
-        el.removeEventListener("transitionend", onEnd);
-        flipCleanups.current.delete(el);
-        if (session.current?.rowEl !== el) {
-          el.style.transition = "";
-          el.style.willChange = "";
-        }
-      };
-      const onEnd = (e: TransitionEvent) => {
-        if (e.target === el && e.propertyName === "transform") cleanup();
-      };
-      const fallback = setTimeout(cleanup, durationMs + 80);
-      el.addEventListener("transitionend", onEnd);
-      flipCleanups.current.set(el, cleanup);
-    }
-  }
-
-  function nearestScroller(el: HTMLElement): HTMLElement | null {
-    let node: HTMLElement | null = el.parentElement;
-    while (node) {
-      const oy = getComputedStyle(node).overflowY;
-      if (
-        (oy === "auto" || oy === "scroll") &&
-        node.scrollHeight > node.clientHeight + 1
-      ) {
-        return node;
-      }
-      node = node.parentElement;
-    }
-    return null;
+    s.otherMids = mids;
+    s.midsDirty = false;
   }
 
   function applyLift(s: ListDragSession) {
     const curHomeTop = s.homeDocTop - getScrollTop(s.scroller);
     const ty = (s.clientY - s.grabOffsetY) - curHomeTop;
-    const scale = reducedMotion() ? "" : " scale(1.02)";
+    const scale = prefersReducedMotion() ? "" : " scale(1.02)";
     s.rowEl.style.transition = "none";
     s.rowEl.style.transform = `translate3d(0, ${ty}px, 0)${scale}`;
   }
@@ -260,43 +195,58 @@ export function usePointerSortable(options: SortableOptions) {
   }
 
   function checkReorder(s: ListDragSession) {
-    const others = rows(s.container).filter((el) =>
-      el.dataset.sortableId !== s.id
-    );
-    let targetAmongOthers = others.length;
-    for (let i = 0; i < others.length; i++) {
-      const rect = others[i].getBoundingClientRect();
-      if (s.clientY < rect.top + rect.height / 2) {
+    if (s.midsDirty) refreshOtherMids(s);
+
+    let targetAmongOthers = s.otherMids.length;
+    for (let i = 0; i < s.otherMids.length; i++) {
+      if (s.clientY < s.otherMids[i].midY) {
         targetAmongOthers = i;
         break;
       }
     }
 
     if (targetAmongOthers !== s.currentIndex) {
-      const before = captureTops(s.container);
+      const before = captureElementRects(rows(s.container), getRowId);
       const current = previewOrder.value ?? orderedIds();
       const without = current.filter((id) => id !== s.id);
       without.splice(targetAmongOthers, 0, s.id);
-      previewOrder.value = without;
       s.currentIndex = targetAmongOthers;
+      s.midsDirty = true;
       hapticTap();
+      soundTick();
 
-      if (s.reacquireRAF !== null) cancelAnimationFrame(s.reacquireRAF);
-      s.reacquireRAF = scheduleRAF(() => {
+      pendingCommit.current = () => {
         const sess = session.current;
         if (!sess || sess.id !== s.id) return;
-        sess.reacquireRAF = null;
         const fresh = sess.container.querySelector<HTMLElement>(
           rowQuery(sess.id),
         );
         if (fresh && fresh !== sess.rowEl) {
           sess.rowEl = fresh;
-          sess.rowEl.style.zIndex = "30";
+          sess.rowEl.style.zIndex = "34";
           sess.rowEl.style.willChange = "transform";
         }
         rebase(sess);
-        flip(sess.container, before, sess.id);
+        flipCtrl.current.play({
+          container: sess.container,
+          elements: rows(sess.container),
+          getId: getRowId,
+          before,
+          skipId: sess.id,
+          ease: FLIP_EASE,
+          durationMs: FLIP_MS,
+          isActivelyDragged: (el) => session.current?.rowEl === el,
+          onRestingRects: (resting) => {
+            sess.otherMids = buildMidsFromRects(resting, sess.id);
+            sess.midsDirty = false;
+          },
+        });
         applyLift(sess);
+      };
+
+      batch(() => {
+        previewOrder.value = without;
+        flipTick.value++;
       });
     }
   }
@@ -315,7 +265,7 @@ export function usePointerSortable(options: SortableOptions) {
     if (fromIndex < 0) return;
 
     cancelPendingSettle();
-    clearFlipCleanup(rowEl);
+    flipCtrl.current.clear(rowEl);
 
     const scroller = nearestScroller(rowEl);
     const rect = rowEl.getBoundingClientRect();
@@ -328,10 +278,12 @@ export function usePointerSortable(options: SortableOptions) {
       rowEl,
       container,
       scroller,
+      scrollBounds: measureScrollBounds(scroller),
       fromIndex,
       currentIndex: fromIndex,
+      otherMids: [],
+      midsDirty: true,
       moveRAF: null,
-      reacquireRAF: null,
       autoScrollRAF: null,
       autoScrollLastTs: 0,
       autoScrollSpeed: 0,
@@ -339,7 +291,7 @@ export function usePointerSortable(options: SortableOptions) {
     session.current = s;
 
     document.documentElement.classList.add("is-board-dragging");
-    rowEl.style.zIndex = "30";
+    rowEl.style.zIndex = "34";
     rowEl.style.willChange = "transform";
     applyLift(s);
 
@@ -348,6 +300,7 @@ export function usePointerSortable(options: SortableOptions) {
       draggingId.value = id;
     });
     hapticTap();
+    soundLift();
 
     const scrollTarget: EventTarget = scroller ?? globalThis;
     const onTouchMoveLock = (e: TouchEvent) => {
@@ -356,6 +309,16 @@ export function usePointerSortable(options: SortableOptions) {
     const onScrollSync = () => {
       const sess = session.current;
       if (!sess) return;
+      sess.midsDirty = true;
+      applyLift(sess);
+      checkReorder(sess);
+    };
+    const onResizeSync = () => {
+      const sess = session.current;
+      if (!sess) return;
+      sess.scrollBounds = measureScrollBounds(sess.scroller);
+      sess.midsDirty = true;
+      rebase(sess);
       applyLift(sess);
     };
     const onVisibility = () => {
@@ -375,6 +338,7 @@ export function usePointerSortable(options: SortableOptions) {
     });
     globalThis.addEventListener("keydown", onDragKeyDown);
     globalThis.addEventListener("blur", onBlur);
+    globalThis.addEventListener("resize", onResizeSync, { passive: true });
     scrollTarget.addEventListener("scroll", onScrollSync, { passive: true });
     document.addEventListener("visibilitychange", onVisibility);
 
@@ -385,6 +349,7 @@ export function usePointerSortable(options: SortableOptions) {
       globalThis.removeEventListener("touchmove", onTouchMoveLock);
       globalThis.removeEventListener("keydown", onDragKeyDown);
       globalThis.removeEventListener("blur", onBlur);
+      globalThis.removeEventListener("resize", onResizeSync);
       scrollTarget.removeEventListener("scroll", onScrollSync);
       document.removeEventListener("visibilitychange", onVisibility);
       document.documentElement.classList.remove("is-board-dragging");
@@ -415,6 +380,8 @@ export function usePointerSortable(options: SortableOptions) {
         const sess = session.current;
         if (!sess) return;
         sess.moveRAF = null;
+        // Strict Read -> Write order: refresh cached row midpoints BEFORE write.
+        if (sess.midsDirty) refreshOtherMids(sess);
         applyLift(sess);
         checkReorder(sess);
         updateAutoScroll(sess.clientY);
@@ -425,24 +392,11 @@ export function usePointerSortable(options: SortableOptions) {
   function updateAutoScroll(clientY: number) {
     const s = session.current;
     if (!s) return;
-    const bounds = scrollBounds(s.scroller);
-    let speed = 0;
-
-    if (clientY < bounds.top + EDGE_ZONE_PX) {
-      const t = Math.max(
-        0,
-        Math.min(1, (bounds.top + EDGE_ZONE_PX - clientY) / EDGE_ZONE_PX),
-      );
-      speed = -(EDGE_MIN_SPEED_PX +
-        (EDGE_MAX_SPEED_PX - EDGE_MIN_SPEED_PX) * t * t);
-    } else if (clientY > bounds.bottom - EDGE_ZONE_PX) {
-      const t = Math.max(
-        0,
-        Math.min(1, (clientY - (bounds.bottom - EDGE_ZONE_PX)) / EDGE_ZONE_PX),
-      );
-      speed = EDGE_MIN_SPEED_PX +
-        (EDGE_MAX_SPEED_PX - EDGE_MIN_SPEED_PX) * t * t;
-    }
+    const speed = computeAutoScrollSpeed(
+      clientY,
+      s.scrollBounds,
+      AUTO_SCROLL_CFG,
+    );
 
     s.autoScrollSpeed = speed;
     if (speed !== 0 && s.autoScrollRAF === null) {
@@ -463,6 +417,7 @@ export function usePointerSortable(options: SortableOptions) {
           sess.autoScrollSpeed * dtFactor,
         );
         if (scrolled) {
+          sess.midsDirty = true;
           applyLift(sess);
           checkReorder(sess);
         }
@@ -479,7 +434,6 @@ export function usePointerSortable(options: SortableOptions) {
     activeTeardown.current?.();
     activeTeardown.current = null;
     if (s.moveRAF !== null) cancelAnimationFrame(s.moveRAF);
-    if (s.reacquireRAF !== null) cancelAnimationFrame(s.reacquireRAF);
     if (s.autoScrollRAF !== null) cancelAnimationFrame(s.autoScrollRAF);
 
     const cancelled = event.type === "pointercancel";
@@ -488,33 +442,62 @@ export function usePointerSortable(options: SortableOptions) {
     const { id, rowEl, container } = s;
     session.current = null;
 
-    const before = captureTops(container);
-    rowEl.style.transition = "none";
-    rowEl.style.transform = "";
+    const before = captureElementRects(rows(container), getRowId);
 
-    batch(() => {
-      draggingId.value = null;
-      previewOrder.value = null;
-      if (committed) onReorder(finalOrder);
-    });
-
-    if (committed) {
-      hapticSnap();
-      settlingId.value = id;
-    }
-    settleRowEl.current = rowEl;
-    scheduleRAF(() => {
-      flip(container, before, null, DROP_EASE, DROP_MS);
-    });
-    settleTimer.current = setTimeout(() => {
-      settleTimer.current = null;
+    const finishSettle = () => {
+      if (settleFallback.current !== null) {
+        clearTimeout(settleFallback.current);
+        settleFallback.current = null;
+      }
       if (settlingId.value === id) settlingId.value = null;
       rowEl.style.zIndex = "";
       rowEl.style.transition = "";
       rowEl.style.transform = "";
       rowEl.style.willChange = "";
+      const live = container.querySelector<HTMLElement>(rowQuery(id));
+      if (live && live !== rowEl) {
+        live.style.zIndex = "";
+        live.style.transition = "";
+        live.style.transform = "";
+        live.style.willChange = "";
+      }
       if (settleRowEl.current === rowEl) settleRowEl.current = null;
-    }, SETTLE_MS);
+    };
+
+    if (committed) {
+      hapticSnap();
+    }
+    settleRowEl.current = rowEl;
+
+    pendingCommit.current = () => {
+      flipCtrl.current.play({
+        container,
+        elements: rows(container),
+        getId: getRowId,
+        before,
+        skipId: null,
+        ease: FLIP_EASE,
+        durationMs: FLIP_MS,
+        focalId: id,
+        focalEase: DROP_EASE,
+        focalDurationMs: DROP_MS,
+        focalUseCenter: true,
+        isActivelyDragged: (el) => session.current?.rowEl === el,
+        onFocalSettled: finishSettle,
+      });
+    };
+
+    settleFallback.current = setTimeout(finishSettle, DROP_MS + 160);
+
+    batch(() => {
+      draggingId.value = null;
+      previewOrder.value = null;
+      if (committed) {
+        settlingId.value = id;
+        onReorder(finalOrder);
+      }
+      flipTick.value++;
+    });
   }
 
   // --- entry points -------------------------------------------------------
@@ -600,15 +583,15 @@ export function usePointerSortable(options: SortableOptions) {
     return () => {
       const s = session.current;
       if (s?.moveRAF != null) cancelAnimationFrame(s.moveRAF);
-      if (s?.reacquireRAF != null) cancelAnimationFrame(s.reacquireRAF);
       if (s?.autoScrollRAF != null) cancelAnimationFrame(s.autoScrollRAF);
       for (const rafId of pendingRAFs.current) cancelAnimationFrame(rafId);
       pendingRAFs.current.clear();
+      pendingCommit.current = null;
       activeTeardown.current?.();
       activeTeardown.current = null;
       clearPending();
       cancelPendingSettle();
-      clearAllFlipCleanups();
+      flipCtrl.current.clearAll();
       session.current = null;
     };
   }, []);

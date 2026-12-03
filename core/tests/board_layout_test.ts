@@ -1,7 +1,7 @@
 /**
  * Board layout math — order merging + the card planning walk
  * (utils/boardLayout.ts, the pure half of the modular dashboard).
- * Heights/pillars are the grid's job (1:2:4 row units) — planCells only
+ * Heights/pillars are the grid's job (1:2:3 row units) — planCells only
  * orders cards and collapses the notes+takes pair.
  */
 
@@ -337,6 +337,26 @@ Deno.test("resolveGridDropTarget: forward adjacent, backward adjacent, 2-card, a
   assertEquals(
     resolveGridDropTarget(three, "transcript", boxesExcludingFirst, 790, 250),
     null,
+  );
+  // 1px edge graze inside outer inset stays inert (prevents premature twitch)
+  assertEquals(
+    resolveGridDropTarget(three, "transcript", boxesExcludingFirst, 405, 250),
+    null,
+  );
+  // Open space past the rightmost card on a partial bottom row resolves cleanly
+  assertEquals(
+    resolveGridDropTarget(
+      ["transcript", "summary", "actions", "notes"],
+      "transcript",
+      [
+        { id: "summary", left: 0, right: 380, top: 100, bottom: 460 },
+        { id: "actions", left: 400, right: 780, top: 100, bottom: 460 },
+        { id: "notes", left: 0, right: 380, top: 480, bottom: 660 },
+      ],
+      620,
+      560,
+    ),
+    { targetIndex: 3, targetId: null },
   );
 });
 

@@ -103,7 +103,7 @@ export default function SharedConversationQuery({ url }: PageProps) {
               </div>
               <a
                 href="/"
-                class="ml-3 inline-flex min-h-11 items-center rounded-lg border-2 px-3 sm:px-4 py-2 text-sm font-bold shadow-[2px_2px_0px_var(--line-ink)] hover:-translate-y-0.5 active:translate-y-0 transition-all"
+                class="ml-3 inline-flex min-h-11 items-center rounded-lg border-2 px-3 sm:px-4 py-2 text-sm font-bold shadow-[2px_2px_0px_var(--line-ink)] hover:-translate-y-0.5 active:translate-y-0 transition-[transform,box-shadow,background-color,border-color,color]"
                 style={{
                   // Warm near-black on warm near-white, never absolute, and
                   // never Tailwind's cool gray-900 — the house law is

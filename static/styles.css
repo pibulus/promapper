@@ -443,19 +443,20 @@
    GLOBAL STYLES
    ================================================================ */
 
-* {
+/* Scoped color/border micro-transitions for interactive controls only —
+   never a universal `* { transition: transform ... }` rule, which silently
+   re-armed 150ms transform transitions on dragged/FLIP-animated cards,
+   list rows, 3D FlipCards, and D3 SVG nodes. */
+button,
+a,
+input,
+select,
+textarea,
+[role="button"],
+[role="switch"] {
   transition:
     background-color var(--transition-medium),
-    border-color var(--transition-medium),
-    transform var(--transition-fast);
-}
-
-/* D3 owns SVG transforms — the sim rewrites them every tick, and the
-   universal rule above made the browser cancel/restart a CSS transition
-   per node per tick while the map settles. Class-based transitions on
-   SVG elements still win over this reset (higher specificity). */
-svg * {
-  transition: none;
+    border-color var(--transition-medium);
 }
 
 html,
@@ -566,7 +567,11 @@ h6,
   border: var(--border-width) solid var(--color-border);
   background: var(--surface-white-warm);
   color: var(--color-text);
-  transition: var(--transition-medium);
+  transition:
+    background-color var(--transition-medium),
+    border-color var(--transition-medium),
+    color var(--transition-medium),
+    box-shadow var(--transition-medium);
   cursor: pointer;
 }
 
@@ -605,11 +610,6 @@ h6,
 }
 .action-header-btn:hover {
   background: var(--surface-cream-hover);
-}
-
-/* Dropdown option rows — item-level and modal assignee lists */
-.action-dropdown-option:hover {
-  background: var(--color-secondary);
 }
 
 /* Row action cluster (color / edit / delete) — aligned cleanly on the right
@@ -1634,7 +1634,11 @@ html.is-board-dragging [data-tip]::before {
   font-weight: 700;
   letter-spacing: 0.01em;
   cursor: pointer;
-  transition: all 150ms ease;
+  transition:
+    transform 150ms ease,
+    box-shadow 150ms ease,
+    background-color 150ms ease,
+    border-color 150ms ease;
   box-shadow: 2px 2px 0 0 var(--ink-carbon);
 }
 
@@ -1832,7 +1836,11 @@ html.is-board-dragging [data-tip]::before {
   font-weight: 700;
   cursor: pointer;
   white-space: nowrap;
-  transition: all 120ms ease;
+  transition:
+    transform 120ms ease,
+    box-shadow 120ms ease,
+    background-color 120ms ease,
+    border-color 120ms ease;
   box-shadow: 2px 2px 0 0 var(--ink-carbon);
 }
 
@@ -1876,8 +1884,7 @@ html.is-board-dragging [data-tip]::before {
   transition:
     transform 120ms ease,
     box-shadow 120ms ease,
-    background 200ms ease;
-  will-change: transform;
+    background-color 200ms ease;
   --mapper-scale: 1;
   --mapper-translate-x: 0px;
   --mapper-translate-y: 0px;
@@ -2078,62 +2085,6 @@ html.is-board-dragging [data-tip]::before {
   );
   z-index: 60;
   pointer-events: none;
-}
-
-/* Skeleton shimmer */
-
-.skeleton {
-  position: relative;
-  overflow: hidden;
-  background: var(--soft-cream);
-  border-radius: 12px;
-}
-
-/* The shimmer is a transform-only sweep (perf law: no background-position
-   loops) — a soft band riding across on the compositor. */
-.skeleton::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(
-    90deg,
-    transparent 30%,
-    var(--soft-cream-dark) 50%,
-    transparent 70%
-  );
-  transform: translateX(-100%);
-  animation: skeleton-loading 1.4s ease infinite;
-}
-
-.skeleton-pulse {
-  animation: subtle-scale 2s ease-in-out infinite;
-}
-
-.skeleton-line {
-  height: 14px;
-  width: 100%;
-  margin-bottom: 0.6rem;
-}
-
-.skeleton-line.skeleton-lg {
-  height: 22px;
-  border-radius: 10px;
-}
-
-@keyframes skeleton-loading {
-  100% {
-    transform: translateX(100%);
-  }
-}
-
-@keyframes subtle-scale {
-  0%,
-  100% {
-    transform: scale(1);
-  }
-  50% {
-    transform: scale(1.01);
-  }
 }
 
 @media (max-width: 640px) {
@@ -2500,10 +2451,12 @@ html.is-board-dragging [data-tip]::before {
   grid-auto-rows: var(--board-row);
 }
 
-.module-cell--small {
-  /* Size container so the tile's INTERIOR can adapt to its socket width
-     (see the @container rules below) — half-tiles stay legible wherever
-     the ladder puts them. */
+.module-cell > .board-cell__lift {
+  /* Size container on the inner lift wrapper (not outer .board-cell) so:
+     1) narrow 3-column desktop tiles adapt cleanly at EVERY height (small,
+        medium, tall), not only when size === "small";
+     2) outer .board-cell stays free of containment/stacking-context traps
+        so its dashed drop-slot socket sits beneath sliding siblings. */
   container-type: inline-size;
 }
 /* Tile interior adapts to the socket, not the viewport: controls shrink and
@@ -2512,48 +2465,44 @@ html.is-board-dragging [data-tip]::before {
 /* Scoped under the cell class: the base .radio-* rules live LATER in this
    file, so equal-specificity overrides here would lose the cascade. */
 @container (max-width: 240px) {
-  .module-cell--small .radio-body {
+  .module-cell .radio-body {
     gap: 0.45rem;
   }
-  .module-cell--small .radio-play {
+  .module-cell .radio-play {
     width: 2rem;
     height: 2rem;
     box-shadow: 1.5px 1.5px 0 var(--line-ink);
   }
-  .module-cell--small .radio-next {
+  .module-cell .radio-next {
     width: 1.5rem;
     height: 1.5rem;
   }
-  .module-cell--small .radio-station,
-  .module-cell--small .radio-now {
+  .module-cell .radio-station,
+  .module-cell .radio-now {
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .module-cell--small .dice-picker-grid {
+  .module-cell .dice-picker-grid {
     gap: 0.15rem;
   }
-  .module-cell--small .dice-btn {
+  .module-cell .dice-btn {
     font-size: 0.62rem;
     padding: 0.25rem 0.05rem;
   }
-  .module-cell--small .dice-mode-toggle button {
+  .module-cell .dice-mode-toggle button {
     padding: 0.15rem 0.15rem;
     font-size: 0.58rem;
   }
 }
 @container (max-width: 185px) {
-  .module-cell--small .radio-now {
+  .module-cell .radio-now {
     display: none;
   }
 }
 @media (min-width: 768px) {
-  .module-cell--small .radio-stations,
-  .module-cell--small .dice-body {
-    max-height: calc(var(--board-row) - 3.25rem);
-    overflow-y: auto;
-  }
-  .module-cell--small .dashboard-card-body {
+  .board-cell--small .notes-module-textarea,
+  .board-cell--small .ask-log {
     min-height: 0;
   }
 }
@@ -3793,6 +3742,26 @@ html.is-board-dragging [data-tip]::before {
   cursor: zoom-in;
 }
 
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes panel-rise {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
 .magpie-lightbox-backdrop {
   position: fixed;
   inset: 0;
@@ -3803,7 +3772,7 @@ html.is-board-dragging [data-tip]::before {
   align-items: center;
   justify-content: center;
   padding: 1.5rem;
-  animation: fadeIn 180ms ease-out forwards;
+  animation: fadeIn 180ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 .magpie-lightbox-content {
   position: relative;
@@ -3812,6 +3781,7 @@ html.is-board-dragging [data-tip]::before {
   display: flex;
   flex-direction: column;
   align-items: center;
+  animation: panel-rise 210ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 .magpie-lightbox-img {
   max-width: 100%;
@@ -3910,6 +3880,9 @@ html.is-board-dragging [data-tip]::before {
   box-shadow: var(--elev-1-shadow);
   height: 100%;
   overflow: hidden;
+  transition:
+    box-shadow 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 180ms ease;
 }
 
 /* ===================================================================
@@ -3926,12 +3899,66 @@ html.is-board-dragging [data-tip]::before {
   position: relative;
 }
 
+/* Full-width Map ↔ Canvas card (~1200px wide) needs deeper perspective so the
+   near edge doesn't loom 1.63× vertically into neighboring rows at 90°. */
+.board-cell--canvas .flip-card-perspective {
+  perspective: 2800px;
+}
+
+/* Lift the active flipping cell above neighbor cards (25) while staying below
+   tooltips (30) and dragged/settling cards (34), so the swinging 3D edge
+   never clips behind later DOM siblings on touch or mouse-out. */
+.board-cell:has(.flip-card-perspective.is-flipping) {
+  z-index: 28;
+}
+
+@keyframes flip-card-lift {
+  0% {
+    scale: 1;
+  }
+  42% {
+    scale: 0.968;
+  }
+  100% {
+    scale: 1;
+  }
+}
+
+@keyframes flip-corner-dip {
+  0% {
+    opacity: 1;
+  }
+  38% {
+    opacity: 0.35;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+.flip-card-perspective.is-flipping {
+  animation: flip-card-lift 560ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.flip-card-perspective.is-flipping .flip-card-inner {
+  will-change: transform;
+}
+
+.flip-card-perspective.is-flipping .dashboard-card {
+  box-shadow: 6px 8px 0 0
+    color-mix(in srgb, var(--line-ink) 78%, transparent);
+}
+
+.flip-card-perspective.is-flipping .flip-card-corner {
+  animation: flip-corner-dip 560ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 .flip-card-inner {
   position: relative;
   width: 100%;
   height: 100%;
   min-height: 100%;
-  transition: transform 520ms cubic-bezier(0.4, 0.15, 0.2, 1);
+  transition: transform 560ms cubic-bezier(0.24, 1.08, 0.36, 1);
   -webkit-transform-style: preserve-3d;
   transform-style: preserve-3d;
 }
@@ -3969,17 +3996,17 @@ html.is-board-dragging [data-tip]::before {
 /* Cross-engine 3D safety (WebKit/Safari iPad & iPhone):
    1. Both faces declare explicit rotateY() so WebKit puts BOTH into the 3D
       plane instead of painting the rotated back on top of an un-transformed front.
-   2. Visibility flips cleanly at the 260ms midpoint (edge-on 90deg), so at rest
-      the hidden face is visibility:hidden — immune to WebKit backface-culling
-      bugs when an ancestor .board-cell receives a drag/FLIP transform, and
-      sparing mobile GPU memory. */
+   2. While `.is-flipping`, BOTH faces stay `visibility: visible` so GPU
+      `backface-visibility: hidden` owns the exact mathematical 90° crossover
+      with zero blank-card gap (even on mid-flip reversals). At rest
+      (`:not(.is-flipping)`), the inactive face switches to `visibility: hidden`
+      for WebKit drag/FLIP safety and GPU memory hygiene. */
 .flip-card-face {
   position: relative;
   width: 100%;
   height: 100%;
   -webkit-backface-visibility: hidden;
   backface-visibility: hidden;
-  transition: visibility 0s linear 260ms;
 }
 
 .flip-card-front {
@@ -4012,17 +4039,30 @@ html.is-board-dragging [data-tip]::before {
   pointer-events: auto;
 }
 
+/* Active flip phase: both faces visible so backface-visibility performs the
+   exact 90° handoff with zero blank frames. */
+.flip-card-perspective.is-flipping .flip-card-front,
+.flip-card-perspective.is-flipping .flip-card-back {
+  visibility: visible;
+}
+
 /* Mobile (< 768px): cards size naturally to content (grid-row: auto). Let a
-   flipped back face own flow height so short cards (e.g. Sound, short Summary)
-   don't crush their back face (Dial, Pulse, Overview) into a tiny peephole. */
+   flipped back face own flow height at rest, while keeping BOTH faces
+   absolutely positioned during `.is-flipping` so FlipCard.tsx smoothly
+   interpolates container height instead of snapping at t = 0ms. */
 @media (max-width: 767px) {
-  .flip-card-inner.is-flipped .flip-card-front {
+  .flip-card-perspective:not(.is-flipping) .flip-card-inner.is-flipped .flip-card-front {
     position: absolute;
     inset: 0;
   }
-  .flip-card-inner.is-flipped .flip-card-back {
+  .flip-card-perspective:not(.is-flipping) .flip-card-inner.is-flipped .flip-card-back {
     position: relative;
     inset: auto;
+  }
+  .flip-card-perspective.is-flipping .flip-card-front,
+  .flip-card-perspective.is-flipping .flip-card-back {
+    position: absolute;
+    inset: 0;
   }
 }
 
@@ -4175,7 +4215,6 @@ html.is-board-dragging [data-tip]::before {
 
 .flip-card-btn:active {
   background: var(--elev-3-active-bg);
-  transform: scale(0.95);
   box-shadow: none;
 }
 
@@ -4234,6 +4273,10 @@ html.is-board-dragging [data-tip]::before {
   .flip-card-inner,
   .flip-card-face {
     transition: none;
+  }
+  .flip-card-perspective.is-flipping,
+  .flip-card-perspective.is-flipping .flip-card-corner {
+    animation: none;
   }
   .flip-card-btn:hover .flip-card-btn__icon {
     transform: none;
@@ -4615,6 +4658,7 @@ html.is-board-dragging [data-tip]::before {
   background: var(--scrim);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
+  animation: fadeIn 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .reader-panel {
@@ -4627,6 +4671,7 @@ html.is-board-dragging [data-tip]::before {
   background: var(--surface-white-warm, #fffef7);
   box-shadow: var(--shadow-slab);
   overflow: hidden;
+  animation: panel-rise 210ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .reader-panel__header {
@@ -4798,19 +4843,28 @@ html.is-board-dragging [data-tip]::before {
   transition: none;
 }
 
+/* Uses standalone CSS `scale` (not `transform: scale(...)`) so this subtle
+   landing pulse composes cleanly with `usePointerSortable`'s inline
+   `transform: translate3d(...)` FLIP glide instead of overriding it. */
 .action-item-card.is-settling {
   animation: action-item-settle 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 @keyframes action-item-settle {
   0% {
-    transform: scale(1.02);
+    scale: 1.02;
   }
   50% {
-    transform: scale(0.99);
+    scale: 0.99;
   }
   100% {
-    transform: scale(1);
+    scale: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .action-item-card.is-settling {
+    animation: none;
   }
 }
 
@@ -6142,6 +6196,7 @@ html.is-board-dragging [data-tip]::before {
   box-shadow: var(--elev-1-shadow-popover);
   overflow-y: auto;
   position: relative;
+  animation: panel-rise 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .modal-close-btn {
@@ -6160,7 +6215,11 @@ html.is-board-dragging [data-tip]::before {
   box-shadow: var(--elev-3-shadow);
   cursor: pointer;
   font-size: 0.85rem;
-  transition: all var(--transition-fast, 150ms ease);
+  transition:
+    background-color var(--transition-fast, 150ms ease),
+    color var(--transition-fast, 150ms ease),
+    border-color var(--transition-fast, 150ms ease),
+    transform var(--transition-fast, 150ms ease);
   z-index: 10;
 }
 
@@ -6231,7 +6290,10 @@ html.is-board-dragging [data-tip]::before {
   background: var(--soft-black);
   border: 2px solid var(--border-cream-strong);
   font-size: var(--small-size);
-  transition: var(--transition-fast);
+  transition:
+    background-color var(--transition-fast),
+    border-color var(--transition-fast),
+    transform var(--transition-fast);
 }
 .btn--dark-action:hover {
   background: var(--soft-brown);
@@ -6241,7 +6303,11 @@ html.is-board-dragging [data-tip]::before {
 .btn--modal-cancel {
   border: 2px solid var(--color-border);
   font-size: var(--small-size);
-  transition: var(--transition-fast);
+  transition:
+    background-color var(--transition-fast),
+    border-color var(--transition-fast),
+    color var(--transition-fast),
+    transform var(--transition-fast);
   color: var(--color-text);
 }
 
@@ -7526,6 +7592,7 @@ html.is-board-dragging [data-tip]::before {
   background: rgba(31, 28, 24, 0.62);
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
+  animation: fadeIn 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .topic-map-fullscreen__panel {
@@ -7540,6 +7607,7 @@ html.is-board-dragging [data-tip]::before {
   background: var(--paper-cream);
   padding: clamp(0.75rem, 1.8vw, 1.05rem);
   box-shadow: var(--elev-1-shadow-popover);
+  animation: panel-rise 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .topic-map-fullscreen__header {
@@ -8493,7 +8561,7 @@ a:focus-visible {
   border-radius: 0 0 var(--border-radius-sm) 0;
   font-weight: 600;
   z-index: 100;
-  transition: var(--transition-fast);
+  transition: top var(--transition-fast);
 }
 
 .skip-link:focus {
@@ -8506,8 +8574,10 @@ a:focus-visible {
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+    transition-delay: 0s !important;
   }
 }
 
@@ -12941,11 +13011,32 @@ label {
 @keyframes board-cell-arrive {
   from {
     opacity: 0;
-    transform: translate3d(0, 14px, 0) scale(0.98);
+    transform: translate3d(0, 12px, 0) scale(0.97);
   }
   to {
     opacity: 1;
     transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+@keyframes board-cell-size-pulse {
+  0% {
+    scale: 1;
+  }
+  38% {
+    scale: 0.986;
+  }
+  100% {
+    scale: 1;
+  }
+}
+@keyframes board-socket-in {
+  from {
+    opacity: 0;
+    scale: 0.985;
+  }
+  to {
+    opacity: 1;
+    scale: 1;
   }
 }
 .dashboard-grid.is-entering > .board-cell {
@@ -12959,36 +13050,88 @@ label {
 
 /* ===================================================================
    BOARD DRAG — pick up a card, the board re-packs around it
-   (useGridSortable + boardOrderStore; grid-auto-flow: dense is the
-   masonry engine, FLIP transforms are the settle animation)
+   Outer `.board-cell` stays anchored in the CSS grid slot (rendering the
+   warm dashed drop-slot socket while `.is-lifting`); inner `.board-cell__lift`
+   handles 120Hz pointer-follow `translate3d` + smooth independent `scale`
+   and velocity-damped `rotate(--drag-tilt)`.
    ================================================================ */
 .board-cell {
   position: relative;
 }
-/* Card headers are grab surfaces (mouse/pen immediate, touch 220ms hold). */
+.board-cell__lift {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+/* Card headers are grab surfaces (mouse/pen 5px threshold, touch 220ms hold).
+   Suppress text selection / iOS callout at rest so touch long-press never
+   highlights header copy before drag engages. */
 .board-cell .dashboard-card-header {
   cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 .board-cell.is-lifting,
 .board-cell.is-lifting .dashboard-card-header {
   cursor: grabbing;
 }
-/* Lifted = picked up: accent hard shadow + accent edge, the same language
-   as the action-row drag. The transform stays inline (JS owns the
-   pointer-follow), so no transform here. */
+/* Subtle touch hold charge feedback during the 220ms press before lift. */
+.board-cell.is-press-charging > .board-cell__lift {
+  scale: 0.985;
+  transition: scale 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+/* Warm dashed drop-slot socket sitting right inside the live target grid cell
+   while the card floats above it. */
+.board-cell.is-lifting::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: 14px;
+  border: 2px dashed color-mix(in srgb, var(--accent-ink) 48%, transparent);
+  background: color-mix(in srgb, var(--accent-ink) 6%, transparent);
+  pointer-events: none;
+  animation: board-socket-in 160ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+/* Lifted card floats above every sibling & tooltip (30), below fixed footer (35). */
+.board-cell.is-lifting > .board-cell__lift {
+  z-index: 34;
+  scale: 1.022;
+  rotate: var(--drag-tilt, 0deg);
+}
 .board-cell.is-lifting .dashboard-card {
-  box-shadow: 6px 6px 0 0
-    color-mix(in srgb, var(--accent-ink) 55%, var(--soft-black));
+  box-shadow: 8px 10px 0 0
+    color-mix(in srgb, var(--accent-ink) 52%, var(--soft-black));
   border-color: var(--accent-ink);
 }
-/* The landed cell stays on top while it glides into its settled slot. */
-.board-cell.is-settling {
-  z-index: 30;
+/* Landed cell stays elevated while gliding into its settled slot; scale,
+   rotate, shadow, and border ease back down in lockstep with drop flight. */
+.board-cell.is-settling > .board-cell__lift {
+  z-index: 34;
+  scale: 1;
+  rotate: 0deg;
+}
+/* One-shot arrival bloom for newly added modules/cards. */
+.board-cell__lift.is-arriving {
+  animation: board-cell-arrive 320ms cubic-bezier(0.22, 1.1, 0.36, 1) both;
+}
+/* Subtle physical settle feedback on S/M/L card resize. */
+.board-cell__lift.is-size-pulsing {
+  animation: board-cell-size-pulse 260ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .dashboard-grid.is-entering > .board-cell {
+  .dashboard-grid.is-entering > .board-cell,
+  .board-cell__lift.is-arriving,
+  .board-cell__lift.is-size-pulsing,
+  .board-cell.is-lifting::before {
     animation: none;
+  }
+  .board-cell.is-press-charging > .board-cell__lift,
+  .board-cell.is-lifting > .board-cell__lift {
+    scale: 1;
+    rotate: 0deg;
   }
 }
 
@@ -13477,8 +13620,7 @@ html:has(.porch) {
     var(--spot-electric-cyan),
     var(--spot-riso-pink)
   );
-  background-size: 300% 300%;
-  animation: tactile-border-glow 4s linear infinite;
+  animation: tactile-glow-breathe 2.6s ease-in-out infinite;
   z-index: 1;
 }
 
@@ -13647,17 +13789,7 @@ html:has(.porch) {
     transform: scale(1) rotate(0deg);
   }
   50% {
-    transform: scale(1.15) rotate(4deg);
-    filter: drop-shadow(0 0 14px rgba(255, 138, 76, 0.6));
-  }
-}
-
-@keyframes tactile-border-glow {
-  0% {
-    background-position: 0% 0%;
-  }
-  100% {
-    background-position: 300% 300%;
+    transform: scale(1.12) rotate(4deg);
   }
 }
 
@@ -13673,12 +13805,10 @@ html:has(.porch) {
 
 @keyframes tactile-track-slide {
   0% {
-    transform: translateX(-20%);
-    width: 30%;
+    transform: translateX(-25%) scaleX(0.75);
   }
   100% {
-    transform: translateX(240%);
-    width: 50%;
+    transform: translateX(165%) scaleX(1.1);
   }
 }
 
@@ -13689,6 +13819,28 @@ html:has(.porch) {
   100% {
     opacity: 1;
     transform: scale(1.2);
+  }
+}
+
+@keyframes tactile-glow-breathe {
+  0%,
+  100% {
+    opacity: 0.72;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tactile-loader-glow,
+  .tactile-loader-card,
+  .tactile-loader-led,
+  .tactile-loader-emoji,
+  .tactile-bounce-letter,
+  .tactile-loader-bar,
+  .mapper-sample-take-btn .sample-icon {
+    animation: none;
   }
 }
 

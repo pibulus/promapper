@@ -3,11 +3,11 @@
  * does the pointers, this does the thinking). No DOM, no Preact: everything
  * here is covered by core/tests/board_layout_test.ts.
  *
- * THE SIZE SYSTEM (1 : 2 : 4 — halving all the way):
+ * THE SIZE SYSTEM (1 : 2 : 3 — newspaper thirds):
  * every card is ONE pillar wide (3 pillars desktop / 2 tablet / 1 phone) and
- * spans fixed grid row-units: small = 1, medium = 2, tall = 4. Two smalls
- * make a medium, two mediums make a tall, a tall levels with medium+2 smalls
- * — the GRID does that math natively (grid-auto-rows + dense flow), gaps
+ * spans fixed grid row-units: small = 1, medium = 2, tall = 3. Two smalls
+ * make a medium, a tall levels with medium + small or three smalls — the
+ * GRID does that math natively (grid-auto-rows + dense flow), gaps
  * included, so this module never computes positions or pillars. The node
  * map (canvas) is the one exception: full row, fixed height, not resizable.
  *
@@ -299,9 +299,10 @@ export interface GridHitResult {
 /** Pure 2-D hit-test for `useGridSortable`: resolves the full-order target
  * index for a pointer at `(pointerX, pointerY)` over the non-dragged cells.
  *
- * Uses each hovered cell's index in `currentOrder` (not its index in `others`),
- * so both forward adjacent swaps (0 -> 1) and backward adjacent swaps (1 -> 0)
- * move the dragged card directly into the hovered card's slot. */
+ * Uses an inner hit zone (12% inset, capped at 24px) so grazing 1px of a
+ * neighbor's border never triggers accidental swaps, leaves tight card
+ * gutters inert, and resolves open space on partial rows to the row's
+ * trailing/leading slot instead of acting as a dead zone. */
 export function resolveGridDropTarget(
   currentOrder: readonly string[],
   draggedId: string,
@@ -314,18 +315,30 @@ export function resolveGridDropTarget(
   let aboveAll = true;
   let pastAll = true;
   let hoveredId: string | null = null;
+  let inOuterBox = false;
 
   for (let i = 0; i < otherBoxes.length; i++) {
     const box = otherBoxes[i];
     if (box.id === draggedId) continue;
     if (pointerY >= box.top) aboveAll = false;
     if (pointerY <= box.bottom) pastAll = false;
+
     if (
-      hoveredId === null &&
       pointerX >= box.left && pointerX <= box.right &&
       pointerY >= box.top && pointerY <= box.bottom
     ) {
-      hoveredId = box.id;
+      inOuterBox = true;
+      const w = box.right - box.left;
+      const h = box.bottom - box.top;
+      const padX = Math.min(24, w * 0.12);
+      const padY = Math.min(24, h * 0.12);
+      if (
+        hoveredId === null &&
+        pointerX >= box.left + padX && pointerX <= box.right - padX &&
+        pointerY >= box.top + padY && pointerY <= box.bottom - padY
+      ) {
+        hoveredId = box.id;
+      }
     }
   }
 
@@ -335,12 +348,49 @@ export function resolveGridDropTarget(
       return { targetIndex, targetId: hoveredId };
     }
   }
+  if (inOuterBox) return null;
+
   if (aboveAll) {
     return { targetIndex: 0, targetId: null };
   }
   if (pastAll) {
     return { targetIndex: currentOrder.length - 1, targetId: null };
   }
+
+  // Open space on a partial row: if pointer is clearly past the rightmost
+  // (or leftmost) card in the same vertical row band (beyond a normal 36px
+  // gutter), snap to the slot after/before that row's edge card instead of
+  // acting as a dead zone.
+  const GUTTER_DEADBAND_PX = 36;
+  let rowLeftmost: GridHitBox | null = null;
+  let rowRightmost: GridHitBox | null = null;
+  for (let i = 0; i < otherBoxes.length; i++) {
+    const box = otherBoxes[i];
+    if (box.id === draggedId) continue;
+    if (pointerY < box.top || pointerY > box.bottom) continue;
+    if (!rowLeftmost || box.left < rowLeftmost.left) rowLeftmost = box;
+    if (!rowRightmost || box.right > rowRightmost.right) rowRightmost = box;
+  }
+
+  if (rowRightmost && pointerX > rowRightmost.right + GUTTER_DEADBAND_PX) {
+    const idx = currentOrder.indexOf(rowRightmost.id);
+    if (idx >= 0) {
+      const from = currentOrder.indexOf(draggedId);
+      const targetIndex = from >= 0 && from < idx
+        ? idx
+        : Math.min(currentOrder.length - 1, idx + 1);
+      return { targetIndex, targetId: null };
+    }
+  }
+  if (rowLeftmost && pointerX < rowLeftmost.left - GUTTER_DEADBAND_PX) {
+    const idx = currentOrder.indexOf(rowLeftmost.id);
+    if (idx >= 0) {
+      const from = currentOrder.indexOf(draggedId);
+      const targetIndex = from >= 0 && from > idx ? idx : Math.max(0, idx - 1);
+      return { targetIndex, targetId: null };
+    }
+  }
+
   return null;
 }
 

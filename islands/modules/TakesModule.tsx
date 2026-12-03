@@ -41,10 +41,12 @@ interface TakesModuleProps {
   inFlipCard?: boolean;
   /** Inline S/M/L size cycler rendered when shown as a solo card. */
   sizeControl?: ComponentChildren;
+  /** Animated hide callback provided by DashboardIsland. */
+  onHide?: () => void;
 }
 
 export default function TakesModule(
-  { inFlipCard = false, sizeControl }: TakesModuleProps = {},
+  { inFlipCard = false, sizeControl, onHide }: TakesModuleProps = {},
 ) {
   const takes = useSignal<StoredRecording[]>([]);
   const playingTakeId = useSignal<string | null>(null);
@@ -188,7 +190,7 @@ export default function TakesModule(
             {!isViewingShared.value && !inFlipCard && (
               <button
                 type="button"
-                onClick={() => hideModule("takes")}
+                onClick={() => (onHide ? onHide() : hideModule("takes"))}
                 class="card-header-btn--ghost"
                 data-tip="Hide card"
                 data-tip-align="right"

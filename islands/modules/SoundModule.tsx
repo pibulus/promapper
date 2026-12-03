@@ -11,7 +11,7 @@
 import type { ComponentChildren } from "preact";
 import { useSignal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
-import { soundHover, soundTick } from "../../utils/sound.ts";
+import { soundHover, soundTick } from "@utils/sound.ts";
 import { showToast } from "@utils/toast.ts";
 import { isViewingShared } from "@signals/conversationStore.ts";
 import { hideModule } from "@signals/moduleStore.ts";
@@ -494,7 +494,10 @@ function loadSourceIndex(): number {
 }
 
 export default function SoundModule(
-  { sizeControl }: { sizeControl?: ComponentChildren } = {},
+  { sizeControl, onHide }: {
+    sizeControl?: ComponentChildren;
+    onHide?: () => void;
+  } = {},
 ) {
   const playing = useSignal(false);
   const sourceIdx = useSignal(loadSourceIndex());
@@ -760,7 +763,7 @@ export default function SoundModule(
       sizeControl={sizeControl}
       hideAction={!isViewingShared.value
         ? {
-          onHide: () => hideModule("sound"),
+          onHide: () => (onHide ? onHide() : hideModule("sound")),
           label: "Hide Sound card",
         }
         : undefined}

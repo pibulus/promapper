@@ -21,8 +21,8 @@ import SoundModule from "@islands/modules/SoundModule.tsx";
 import MagpieModule from "@islands/modules/MagpieModule.tsx";
 import DiceModule from "@islands/modules/DiceModule.tsx";
 
-/** The 1:2:4 row system (utils/boardLayout.ts): small = 1 unit, medium = 2,
- * tall = 4. This is the module's DEFAULT — users cycle sizes per card. */
+/** The 1:2:3 row system (utils/boardLayout.ts): small = 1 unit, medium = 2,
+ * tall = 3. This is the module's DEFAULT — users cycle sizes per card. */
 export type ModuleSize = BoardSize;
 
 export interface ModuleProps {
@@ -30,6 +30,9 @@ export interface ModuleProps {
   inFlipCard?: boolean;
   /** Optional inline S/M/L size cycler rendered left of close/flip in the header. */
   sizeControl?: ComponentChildren;
+  /** Optional animated hide handler provided by DashboardIsland so [×] FLIP-glides
+   * sibling cards + plays the same tactile cue as the Customize drawer. */
+  onHide?: () => void;
 }
 
 export interface ModuleEntry {

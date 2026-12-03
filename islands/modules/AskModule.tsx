@@ -25,7 +25,10 @@ interface Exchange {
 }
 
 export default function AskModule(
-  { sizeControl }: { sizeControl?: ComponentChildren } = {},
+  { sizeControl, onHide }: {
+    sizeControl?: ComponentChildren;
+    onHide?: () => void;
+  } = {},
 ) {
   const exchanges = useSignal<Exchange[]>([]);
   const asking = useSignal(false);
@@ -192,7 +195,7 @@ export default function AskModule(
             {!isViewingShared.value && (
               <button
                 type="button"
-                onClick={() => hideModule("ask")}
+                onClick={() => (onHide ? onHide() : hideModule("ask"))}
                 class="card-header-btn--ghost"
                 data-tip="Hide card"
                 data-tip-align="right"

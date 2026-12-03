@@ -34,6 +34,16 @@ const engine = typeof window === "undefined" ? null : new Weightless({
       ],
     },
     // --- light UI ticks (very quiet) ---
+    lift: { // picking up a card or row — soft warm paper lift
+      cooldownMs: 60,
+      detuneCents: 6,
+      variants: [[{
+        frequency: 415,
+        duration: 0.042,
+        gain: 0.015,
+        voice: "bloom",
+      }]],
+    },
     tick: {
       cooldownMs: 30,
       detuneCents: 8,
@@ -164,9 +174,13 @@ export function soundHover(): void {
   play("hover");
 }
 
-/** Quiet tick: button clicks, tab/filter switches. */
+/** Quiet tick: button clicks, tab/filter switches, drag slot ticks. */
 export function soundTick(): void {
   play("tick");
+}
+/** Picking up a draggable card or list item. */
+export function soundLift(): void {
+  play("lift");
 }
 /** Toggle a control on/off (checkbox, filter pill). */
 export function soundToggle(on: boolean): void {

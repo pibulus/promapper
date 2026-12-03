@@ -28,7 +28,7 @@ import type { ComponentChildren } from "preact";
 import { useEffect, useRef } from "preact/hooks";
 import { useSignal } from "@preact/signals";
 import { hapticTap } from "@utils/haptics.ts";
-import { soundTick } from "@utils/sound.ts";
+import { soundTick, soundToggle } from "@utils/sound.ts";
 import { showToast } from "@utils/toast.ts";
 import CardSizeButton from "../components/CardSizeButton.tsx";
 import TranscriptCard from "../components/TranscriptCard.tsx";
@@ -407,7 +407,7 @@ export default function DashboardIsland() {
     isEntering.value = true;
     const timer = setTimeout(() => {
       isEntering.value = false;
-    }, 680);
+    }, 720);
     return () => {
       clearTimeout(timer);
       isEntering.value = false;
@@ -456,6 +456,12 @@ export default function DashboardIsland() {
     } else {
       mutate();
     }
+  }
+
+  function handleHideModule(id: string) {
+    animateBoardChange(() => hideModule(id));
+    hapticTap();
+    soundToggle(false);
   }
 
   if (!conversationData.value) {
@@ -576,13 +582,13 @@ export default function DashboardIsland() {
           sizeControl={sizeControl}
           hideAction={!isViewingShared.value
             ? {
-              onHide: () => hideModule("notes"),
+              onHide: () => handleHideModule("notes"),
               label: "Hide Notes card",
             }
             : undefined}
           backHideAction={!isViewingShared.value
             ? {
-              onHide: () => hideModule("takes"),
+              onHide: () => handleHideModule("takes"),
               label: "Hide Takes card",
             }
             : undefined}
@@ -594,7 +600,12 @@ export default function DashboardIsland() {
     const entry = moduleRegistry.find((m) => m.id === members[0]);
     if (!entry) return null;
     const Module = entry.component;
-    return <Module sizeControl={sizeControl} />;
+    return (
+      <Module
+        sizeControl={sizeControl}
+        onHide={() => handleHideModule(entry.id)}
+      />
+    );
   };
 
   function renderCore(id: string, sizeControl: ComponentChildren) {
@@ -912,8 +923,6 @@ export default function DashboardIsland() {
             ? colSpan
             : `${colSpan} board-cell--${cell.size}${
               cell.core ? "" : " module-cell"
-            }${
-              !cell.core && cell.size === "small" ? " module-cell--small" : ""
             }`;
           const sizeControl = renderSizeControl(cell);
           return (
@@ -933,15 +942,20 @@ export default function DashboardIsland() {
                 sortable.onCellPointerDown(e, cellId);
               }}
             >
-              {cell.core
-                ? renderCore(cellId, sizeControl)
-                : renderModuleCard(cell.members, sizeControl)}
+              <div class="board-cell__lift">
+                {cell.core
+                  ? renderCore(cellId, sizeControl)
+                  : renderModuleCard(cell.members, sizeControl)}
+              </div>
             </div>
           );
         })}
 
         {/* Tactile Board Shelf — always spans full width at the foot of the board */}
-        <div class="order-last md:order-none min-w-0 board-shelf-cell">
+        <div
+          data-cell-id="__shelf__"
+          class="order-last md:order-none min-w-0 board-shelf-cell"
+        >
           <ModuleRack
             hiddenCoreCards={hiddenCoreCards}
             onRevealCoreCard={revealCoreCard}
