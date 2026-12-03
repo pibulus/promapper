@@ -10,7 +10,7 @@
   "deploy": {
     "org": "pibulus",
     "app": "promapper",
-    "//": "NO build step, by design and by schema. The Fresh/esbuild bundle of 31 islands (excalidraw + d3) OOMs the Deploy build container, so the app runs main.ts directly and Fresh does its JIT island bundling at runtime. Tailwind is the one thing that cannot work that way, so it is precompiled into static/styles.build.css (deno task build:css) and committed. TO SKIP THE BUILD, OMIT THE KEY. `\"build\": \"\"` fails a git build in 39ms with \"Error parsing script '': Empty command\" (the CLI path skips it, the git path executes it), and a dummy echo is just a slower way to be wrong. `runtime` is REQUIRED unless `framework` is set \u2014 a bare `entrypoint` is not the schema, and without `runtime` Deploy auto-detects Fresh and tries the bundle that OOMs. Setting runtime explicitly is what 'clears the framework preset'. Why this matters: the custom domain follows the Production timeline, which tracks the git branch \u2014 so ONLY git builds move promapper.app. A CLI `deno deploy --prod` updates promapper.pibulus.deno.net and nothing else. Verified 2026-07-31. The console UI is read-only for app config while this block exists.",
+    "//": "NO build step, by design and by schema (Tailwind is precompiled via deno task build:css into static/styles.build.css). `runtime` is REQUIRED unless `framework` is set — setting runtime explicitly keeps Deploy's dynamic JIT serving path clean. Verified 2026-07-31.",
     "exclude": [
       "node_modules",
       "**/node_modules",
@@ -85,9 +85,6 @@
     "partysocket": "npm:partysocket@^1.0.2",
     "@dicebear/core": "npm:@dicebear/core@9.4.3",
     "@dicebear/collection": "npm:@dicebear/collection@9.4.3",
-    "@excalidraw/excalidraw": "npm:@excalidraw/excalidraw@0.17.6",
-    "react": "npm:react@18.3.1",
-    "react-dom": "npm:react-dom@18.3.1",
     "preact": "https://esm.sh/preact@10.22.0",
     "preact/": "https://esm.sh/preact@10.22.0/",
     "@preact/signals": "https://esm.sh/*@preact/signals@1.2.2",

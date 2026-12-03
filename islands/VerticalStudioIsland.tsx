@@ -158,7 +158,7 @@ export default function VerticalStudioIsland(
         </pre>
       </section>
 
-      {/* Multiplayer Live Room + Excalidraw Sketchboard + Export to Anything Strip */}
+      {/* Multiplayer Live Room + Sketch Pad + Export to Anything Strip */}
       <section class="grid sm:grid-cols-3 gap-5">
         <div class="bg-[#fbf1e4] border-3 border-[#1e1714] rounded-2xl p-5 shadow-[4px_4px_0px_#1e1714] space-y-2">
           <span class="inline-block px-2.5 py-0.5 bg-[#1e1714] text-[#fffef7] text-[10px] font-mono font-bold uppercase rounded-full tracking-wider">
@@ -182,13 +182,13 @@ export default function VerticalStudioIsland(
           </span>
           <h3 class="text-base font-black text-[#1e1714]">
             🎨 {isSpanish
-              ? "Sala con voz y pizarrón Excalidraw"
-              : "Live Voice Room & Sketchboard"}
+              ? "Sala con voz y pizarrón compartido"
+              : "Live Voice Room & Sketch Pad"}
           </h3>
           <p class="text-xs text-[#1e1714]/80 leading-relaxed">
             {isSpanish
-              ? "Abre una sala en vivo para editar nodos y acuerdos en equipo, hablar por voz integrada y voltear el mapa al pizarrón Excalidraw compartido."
-              : "Open a live room link where collaborators edit nodes and action items together, talk over built-in WebRTC voice, and flip the map to a shared Excalidraw canvas."}
+              ? "Abre una sala en vivo para editar nodos y acuerdos en equipo, hablar por voz integrada y voltear el mapa al pizarrón compartido."
+              : "Open a live room link where collaborators edit nodes and action items together, talk over built-in WebRTC voice, and flip the map to a shared sketch canvas."}
           </p>
         </div>
 

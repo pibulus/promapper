@@ -200,6 +200,9 @@ function applySharedData(shared: unknown) {
     actionItems: Array.isArray(s.actionItems) ? s.actionItems : [],
     statusUpdates: Array.isArray(s.statusUpdates) ? s.statusUpdates : [],
     summary: s.summary,
+    ...(typeof s.whiteboardScene === "string"
+      ? { whiteboardScene: s.whiteboardScene }
+      : {}),
     // deno-lint-ignore no-explicit-any
   } as any;
 }

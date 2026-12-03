@@ -383,7 +383,7 @@ export default function DndStudioIsland({ lang = "en" }: DndStudioProps) {
         </pre>
       </section>
 
-      {/* Multiplayer Party Room + Excalidraw Flip-Side + Export to Anything Strip */}
+      {/* Multiplayer Party Room + Sketch Pad Flip-Side + Export to Anything Strip */}
       <section class="grid sm:grid-cols-3 gap-5">
         <div class="bg-[#fbf1e4] border-3 border-[#1e1714] rounded-2xl p-5 shadow-[4px_4px_0px_#1e1714] space-y-2">
           <span class="inline-block px-2.5 py-0.5 bg-[#1e1714] text-[#fffef7] text-[10px] font-mono font-bold uppercase rounded-full tracking-wider">
@@ -407,13 +407,13 @@ export default function DndStudioIsland({ lang = "en" }: DndStudioProps) {
           </span>
           <h3 class="text-base font-black text-[#1e1714]">
             🎨 {isSpanish
-              ? "Sala en vivo con voz y pizarrón Excalidraw"
-              : "Live Voice Room & Sketchboard"}
+              ? "Sala en vivo con voz y pizarrón compartido"
+              : "Live Voice Room & Sketch Pad"}
           </h3>
           <p class="text-xs text-[#1e1714]/80 leading-relaxed">
             {isSpanish
-              ? "Comparte el enlace de la sala para que todo el grupo edite nodos, marque misiones y voltee el mapa al pizarrón Excalidraw compartido para dibujar calabozos en tiempo real."
-              : "Share one room link so the whole party edits lore nodes, checks off quests, and flips the Topic Map card over to a shared Excalidraw canvas to sketch dungeon maps in real time."}
+              ? "Comparte el enlace de la sala para que todo el grupo edite nodos, marque misiones y voltee el mapa al pizarrón compartido para dibujar calabozos en tiempo real."
+              : "Share one room link so the whole party edits lore nodes, checks off quests, and flips the Topic Map card over to a shared sketch canvas to draw dungeon maps in real time."}
           </p>
         </div>
 

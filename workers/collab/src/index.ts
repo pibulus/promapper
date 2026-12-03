@@ -237,7 +237,7 @@ export class ConversationRoom {
             LIVE_MESSAGE_TYPES.WHITEBOARD_UPDATE,
             { scene: merged },
             ws,
-            true,
+            false,
           );
         }
         return;
@@ -359,6 +359,14 @@ export class ConversationRoom {
 
       const data = sanitizeConversationData(payload);
       if (!data) return this.json({ error: "Invalid conversation data" }, 400);
+      const initialWhiteboard = payload && typeof payload === "object" &&
+          typeof (payload as Record<string, unknown>).whiteboardScene ===
+            "string"
+        ? mergeWhiteboardScenes(
+          null,
+          (payload as Record<string, unknown>).whiteboardScene as string,
+        )
+        : null;
 
       const expectedRev = req.headers.get("If-Match");
       const result = await this.ctx.storage.transaction(async (tx) => {
@@ -372,6 +380,9 @@ export class ConversationRoom {
         next.rev = rev + 1;
         await tx.put("data", data);
         await tx.put("metadata", next);
+        if (initialWhiteboard && !(await tx.get("whiteboard"))) {
+          await tx.put("whiteboard", initialWhiteboard);
+        }
         return { accepted: true as const, metadata: next };
       });
       if (!result.accepted) {

@@ -15,7 +15,9 @@ import {
   sanitizeEdge,
   sanitizeNode,
   sanitizeStatusUpdate,
+  SHARE_ROOM_LIMITS,
 } from "../realtime/shareProtocol.ts";
+import { sanitizeWhiteboardScene } from "../realtime/whiteboardScene.ts";
 
 // Storage key for shared conversations
 const SHARES_KEY = "project_mapper_shares";
@@ -78,6 +80,10 @@ function createShareableData(
   data: ConversationData,
   extras?: ShareExtras,
 ): ConversationData & ShareExtras {
+  const whiteboardScene = sanitizeWhiteboardScene(
+    data.whiteboardScene,
+    SHARE_ROOM_LIMITS.MAX_WHITEBOARD_LENGTH,
+  );
   return {
     conversation: {
       id: data.conversation.id,
@@ -92,6 +98,7 @@ function createShareableData(
     actionItems: data.actionItems ?? [],
     statusUpdates: data.statusUpdates ?? [],
     summary: data.summary,
+    ...(whiteboardScene ? { whiteboardScene } : {}),
     ...(extras?.live ? { live: extras.live } : {}),
     ...(extras?.filter ? { filter: extras.filter } : {}),
   };
@@ -148,6 +155,10 @@ function normalizeSharedData(data: any): ConversationData | null {
   const conversationId = String(
     data.conversation?.id ?? `shared_${Date.now()}`,
   );
+  const whiteboardScene = sanitizeWhiteboardScene(
+    data.whiteboardScene,
+    SHARE_ROOM_LIMITS.MAX_WHITEBOARD_LENGTH,
+  );
 
   return {
     conversation: {
@@ -167,6 +178,7 @@ function normalizeSharedData(data: any): ConversationData | null {
     statusUpdates: arr(data.statusUpdates, 300)
       .map(sanitizeStatusUpdate).filter(Boolean),
     summary: data.summary == null ? data.summary : str(data.summary, 10000),
+    ...(whiteboardScene ? { whiteboardScene } : {}),
   } as ConversationData;
 }
 

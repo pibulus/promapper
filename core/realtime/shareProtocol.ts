@@ -1,6 +1,7 @@
 import type { ConversationData } from "../types/conversation-data.ts";
 import { isRecord } from "../ai/helpers.ts";
 import { withEdgeKind } from "../types/edge.ts";
+import { sanitizeWhiteboardScene } from "./whiteboardScene.ts";
 
 export const SHARE_ROOM_PREFIX = "cm_";
 
@@ -20,6 +21,7 @@ export const SHARE_ROOM_LIMITS = {
   MAX_ACTION_DESCRIPTION_LENGTH: 500,
   MAX_ASSIGNEE_LENGTH: 120,
   MAX_STATUS_UPDATES: 300,
+  MAX_WHITEBOARD_LENGTH: 120_000,
   DEFAULT_TTL_MS: 30 * 24 * 60 * 60 * 1000,
 };
 
@@ -340,10 +342,15 @@ export function sanitizeShareConversation(
 
   const live = sanitizeShareLive(input.live);
   const filter = sanitizeShareFilter(input.filter);
+  const whiteboardScene = sanitizeWhiteboardScene(
+    input.whiteboardScene,
+    SHARE_ROOM_LIMITS.MAX_WHITEBOARD_LENGTH,
+  );
 
   return {
     ...(live ? { live } : {}),
     ...(filter ? { filter } : {}),
+    ...(whiteboardScene ? { whiteboardScene } : {}),
     conversation: {
       id: conversationId,
       title: normalizeOptionalString(

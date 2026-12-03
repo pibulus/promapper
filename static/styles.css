@@ -1184,13 +1184,14 @@ h6,
 .dashboard-card:has([data-tip]:focus-visible),
 .dashboard-card:has([data-tip]:active) {
   position: relative;
-  z-index: var(--z-tooltip);
+  /* Lift above sibling cards (--z-dropdown: 25) while staying below fixed .app-footer (35) and .app-header (50). */
+  z-index: calc(var(--z-drawer) - 10);
 }
 @media (hover: hover) {
   .board-cell:has([data-tip]:hover),
   .dashboard-card:has([data-tip]:hover) {
     position: relative;
-    z-index: var(--z-tooltip);
+    z-index: calc(var(--z-drawer) - 10);
   }
 }
 /* Active board/list drag: suppress accidental text selection and tooltips so
@@ -2901,13 +2902,27 @@ html.is-board-dragging [data-tip]::before {
 .canvas-flip-body .shared-whiteboard,
 .canvas-module-body .shared-whiteboard {
   height: 100%;
-  /* !important still needed to beat Excalidraw's own injected inline
-     background — but locked to warm drafting cream, never pure white. */
-  background-color: var(--paper-cream) !important;
+  background-color: var(--paper-cream);
+  background-image: radial-gradient(
+    circle,
+    rgba(31, 28, 24, 0.12) 1px,
+    transparent 1px
+  );
+  background-size: 24px 24px;
+  background-position: 12px 12px;
   border: var(--elev-2-border);
   border-radius: 8px;
   box-shadow: var(--elev-2-shadow);
   overflow: hidden;
+}
+@media (max-width: 640px) {
+  .flip-card-back .canvas-flip-body {
+    min-height: 300px;
+  }
+  .flip-card-back .canvas-flip-body .shared-whiteboard {
+    height: min(56svh, 420px);
+    min-height: 300px;
+  }
 }
 .canvas-live-note {
   display: flex;
@@ -6342,31 +6357,39 @@ html.is-board-dragging [data-tip]::before {
 }
 
 /* Bottom dock tooltips open UPWARD inside the canvas, never clipped below the border. */
-.topic-map-ctrls [data-tip]::before {
+.topic-map-ctrls [data-tip]::before,
+.sketch-dock [data-tip]::before {
   top: auto;
   bottom: calc(100% + 10px);
   transform: translate(-50%, 4px);
 }
 .topic-map-ctrls [data-tip]:focus-visible::before,
-.topic-map-ctrls [data-tip]:active::before {
+.topic-map-ctrls [data-tip]:active::before,
+.sketch-dock [data-tip]:focus-visible::before,
+.sketch-dock [data-tip]:active::before {
   transform: translate(-50%, 0);
 }
 @media (hover: hover) {
-  .topic-map-ctrls [data-tip]:hover::before {
+  .topic-map-ctrls [data-tip]:hover::before,
+  .sketch-dock [data-tip]:hover::before {
     transform: translate(-50%, 0);
   }
 }
-.topic-map-ctrls [data-tip][data-tip-align="right"]::before {
+.topic-map-ctrls [data-tip][data-tip-align="right"]::before,
+.sketch-dock [data-tip][data-tip-align="right"]::before {
   left: auto;
   right: 0;
   transform: translate(0, 4px);
 }
 .topic-map-ctrls [data-tip][data-tip-align="right"]:focus-visible::before,
-.topic-map-ctrls [data-tip][data-tip-align="right"]:active::before {
+.topic-map-ctrls [data-tip][data-tip-align="right"]:active::before,
+.sketch-dock [data-tip][data-tip-align="right"]:focus-visible::before,
+.sketch-dock [data-tip][data-tip-align="right"]:active::before {
   transform: translate(0, 0);
 }
 @media (hover: hover) {
-  .topic-map-ctrls [data-tip][data-tip-align="right"]:hover::before {
+  .topic-map-ctrls [data-tip][data-tip-align="right"]:hover::before,
+  .sketch-dock [data-tip][data-tip-align="right"]:hover::before {
     transform: translate(0, 0);
   }
 }
@@ -9830,11 +9853,8 @@ a:focus-visible {
    LIVE LAYOUT — two-pane grid for meeting rooms
    ================================================================ */
 
-/* Main grid: sidebar (voice) | main (dashboard + whiteboard).
+/* Main grid: sidebar (voice) | main (dashboard + sketch pad).
    On narrow screens, stacks vertically. */
-/* ===================================================================
-   SHARED WHITEBOARD — Excalidraw card inside the dashboard
-   ================================================================ */
 
 /* Root panel. */
 .voice-panel {
@@ -9988,162 +10008,251 @@ a:focus-visible {
 }
 
 /* ===================================================================
-   SHARED WHITEBOARD — Excalidraw embedding
+   SHARED SKETCH PAD — native lean warm-paper drawing surface
    ================================================================ */
 
-/* Toolbar row above the whiteboard canvas. */
-.whiteboard-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0.6rem 1rem;
-  border: 2.5px solid var(--color-border);
-  border-bottom: none;
-  border-radius: 12px 12px 0 0;
-  background: linear-gradient(
-    180deg,
-    var(--soft-cream) 0%,
-    color-mix(in srgb, var(--soft-cream) 92%, var(--color-border) 8%) 100%
-  );
-  box-shadow: inset 0 1px 0 rgba(255, 253, 245, 0.6);
-}
-.whiteboard-toolbar-label {
-  font-size: var(--small-size);
-  font-weight: 700;
-  color: var(--color-text);
-  letter-spacing: -0.01em;
-}
-.whiteboard-draw-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3rem;
-  padding: 0.4rem 1.1rem;
-  font-size: var(--tiny-size);
-  font-weight: 700;
-  color: var(--accent-ink);
-  background: color-mix(in srgb, var(--color-accent) 8%, transparent);
-  border: 2px solid color-mix(in srgb, var(--color-accent) 25%, transparent);
-  border-radius: 999px;
-  cursor: pointer;
+.shared-whiteboard,
+.sketch-pad {
   position: relative;
-  transition: all 150ms ease;
-  box-shadow: 0 1px 3px rgba(30, 23, 20, 0.04);
-}
-/* Invisible tap-box extension (same pattern as .header-icon-btn::after) —
-   vertical only, the neighbor button sits 0.4rem away horizontally. */
-.whiteboard-draw-btn::after {
-  content: "";
-  position: absolute;
-  inset: -8px 0;
-}
-.whiteboard-draw-btn:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--color-accent) 15%, transparent);
-  border-color: var(--accent-ink);
-  box-shadow: 0 2px 8px rgba(30, 23, 20, 0.08);
-}
-.whiteboard-draw-btn:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-
-.shared-whiteboard {
   width: 100%;
-  height: 640px;
-  border: 2.5px solid var(--color-border);
-  border-radius: 0 0 12px 12px;
-  overflow: hidden;
+  height: 100%;
+  min-height: 240px;
+  background-color: var(--paper-cream);
+  outline: none;
 }
 
-/* On phones 640px is most of the screen — clamp to just over half the
-   VISIBLE viewport (svh dodges the iOS URL-bar resize; vh line is the
-   fallback for browsers without svh). */
-@media (max-width: 640px) {
-  .shared-whiteboard {
-    height: min(65vh, 520px);
-    height: min(65svh, 520px);
-  }
+.sketch-pad:focus-visible {
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--role-enamel) 45%, transparent);
 }
 
-.shared-whiteboard-placeholder {
+.sketch-pad__canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: crosshair;
+}
+
+.sketch-pad[data-tool="note"] .sketch-pad__canvas {
+  cursor: text;
+}
+
+.sketch-pad.is-readonly .sketch-pad__canvas {
+  cursor: grab;
+}
+
+.sketch-pad__empty {
+  position: absolute;
+  inset: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  height: 100%;
-  min-height: 200px;
-  color: var(--color-text-secondary);
+  pointer-events: none;
+  padding: 0 1.5rem 2.5rem;
+  text-align: center;
+  color: var(--ink-muted);
+  font-family: var(--font-display);
   font-size: var(--small-size);
+  font-weight: 500;
 }
 
-/* Excalidraw wears the house palette. 0.17.x themes itself via CSS custom
-   properties on .excalidraw, so this is an override, not a fork: cream paper,
-   warm-black ink, the active theme's accent instead of stock violet, and
-   warm near-white islands (never lavender-grey, never absolute white). */
-.shared-whiteboard .excalidraw {
-  --color-primary: var(--color-accent);
-  --color-primary-darker: var(--accent-strong);
-  --color-primary-darkest: var(--accent-strong);
-  --color-primary-light: color-mix(
-    in srgb,
-    var(--color-accent) 18%,
-    var(--surface-white-warm)
-  );
-  --color-surface-primary-container: color-mix(
-    in srgb,
-    var(--color-accent) 16%,
-    var(--surface-white-warm)
-  );
-  --color-on-primary-container: var(--soft-black);
-  --color-brand-hover: var(--accent-strong);
-  --color-brand-active: var(--accent-strong);
-  --island-bg-color: var(--surface-white-warm);
-  --default-bg-color: var(--soft-cream);
-  --color-surface-low: color-mix(
-    in srgb,
-    var(--soft-black) 5%,
-    var(--surface-white-warm)
-  );
-  --color-surface-mid: color-mix(
-    in srgb,
-    var(--soft-black) 8%,
-    var(--surface-white-warm)
-  );
-  --color-surface-high: color-mix(
-    in srgb,
-    var(--soft-black) 12%,
-    var(--surface-white-warm)
-  );
-  --color-on-surface: var(--soft-black);
+.sketch-pad__editor {
+  position: absolute;
+  z-index: 3;
+  width: 186px;
+  min-height: 58px;
+  padding: 0.5rem 0.65rem;
+  border-radius: 10px;
+  border: 1.5px solid var(--line-ink);
+  background: var(--paper-cream);
+  color: var(--ink-carbon);
+  box-shadow: var(--elev-1-shadow-cta);
+  font-family: var(--font-display);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.3;
+  resize: none;
 }
 
-/* The card header already provides Canvas chrome; the library browser and the
-   keyboard-shortcut helper are whole sub-apps that don't fit a scratch
-   surface on a card. 80/20 the toolbar too: hand, select, rectangle, ellipse,
-   arrow, draw, text, eraser — the lock toggle, diamond, bare line, image
-   insert, the frame/laser drawer, and the tutorial hint are power-user noise
-   on a card-sized board. (All !important because Excalidraw injects its
-   stylesheet AFTER ours at runtime, so load order favors its rules.) */
-.shared-whiteboard .default-sidebar-trigger,
-.shared-whiteboard [data-testid="sidebar-trigger"],
-.shared-whiteboard .help-icon,
-.shared-whiteboard .HintViewer,
-.shared-whiteboard .App-toolbar__extra-tools-trigger,
-.shared-whiteboard label[title^="Keep selected tool"],
-.shared-whiteboard label[title^="Diamond"],
-.shared-whiteboard label[title^="Line"],
-.shared-whiteboard label[title^="Insert image"],
-.shared-whiteboard .Island:has(label[title="Laser pointer"]),
-.shared-whiteboard fieldset[data-pm-hidden] {
-  display: none !important;
+.sketch-pad__editor::placeholder {
+  color: var(--ink-muted);
 }
 
-/* House chrome on Excalidraw's floating panels: the module grammar (warm
-   near-white, chunky sepia border, hard slab shadow) so the board's UI reads
-   as OURS, not a guest library. Same !important story as above. */
-.shared-whiteboard .excalidraw .Island {
-  background: var(--surface-white-warm) !important;
-  border: 2px solid var(--line-ink) !important;
-  border-radius: 14px !important;
-  box-shadow: 3px 3px 0 var(--line-ink) !important;
+.sketch-pad__editor:focus {
+  outline: none;
+}
+
+.sketch-pad__readonly {
+  position: absolute;
+  right: 0.75rem;
+  bottom: 0.75rem;
+  padding: 0.24rem 0.65rem;
+  border-radius: 9999px;
+  border: 1px solid var(--line-ink-soft);
+  background: var(--paper-cream);
+  color: var(--ink-secondary);
+  font-family: var(--font-display);
+  font-size: 0.72rem;
+  font-weight: 700;
+  pointer-events: none;
+}
+
+/* Flat bottom stationery dock — matches .topic-viz-segmented (no heavy drop shadows) */
+.sketch-dock {
+  position: absolute;
+  left: 50%;
+  bottom: 0.65rem;
+  transform: translateX(-50%);
+  z-index: 2;
+  max-width: calc(100% - 1rem);
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  padding: 0.24rem 0.4rem;
+  border: 1.5px solid var(--line-ink);
+  border-radius: 9999px;
+  background: var(--paper-cream);
+  box-shadow: none;
+}
+
+@media (max-width: 480px) {
+  .sketch-dock {
+    border-radius: 16px;
+    padding: 0.28rem 0.42rem;
+    gap: 0.18rem;
+  }
+}
+
+.sketch-dock__group {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.16rem;
+}
+
+.sketch-dock__sep {
+  width: 1px;
+  height: 1.15rem;
+  background: var(--line-ink-soft);
+  margin: 0 0.12rem;
+}
+
+.sketch-tool-btn,
+.sketch-util-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.85rem;
+  height: 1.85rem;
+  position: relative;
+  border: var(--elev-3-border);
+  border-radius: 9999px;
+  background: var(--elev-3-bg);
+  color: var(--elev-3-ink);
+  box-shadow: none;
+  font-size: 0.78rem;
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease, border-color 120ms ease,
+    transform 80ms ease;
+}
+
+@media (hover: hover) {
+  .sketch-tool-btn:hover:not(:disabled):not(.is-active),
+  .sketch-util-btn:hover:not(:disabled) {
+    background: var(--elev-3-hover-bg);
+    color: var(--elev-3-ink-hover);
+  }
+  .sketch-util-btn--quiet:hover:not(:disabled) {
+    background: var(--accent-rose-wash);
+    color: var(--ink-carbon);
+  }
+}
+
+.sketch-tool-btn.is-active {
+  background: var(--role-enamel);
+  color: var(--role-enamel-ink);
+  border: 1.5px solid var(--line-ink);
+  box-shadow: none;
+}
+
+.sketch-tool-btn:disabled,
+.sketch-util-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.sketch-tool-btn:focus-visible,
+.sketch-util-btn:focus-visible,
+.sketch-swatch:focus-visible,
+.sketch-nib-btn:focus-visible {
+  outline: 2px solid var(--line-ink);
+  outline-offset: 2px;
+}
+
+.sketch-swatch {
+  width: 1.15rem;
+  height: 1.15rem;
+  padding: 0;
+  margin: 0 0.12rem;
+  border-radius: 9999px;
+  border: 1.5px solid rgba(31, 28, 24, 0.25);
+  box-shadow: none;
+  cursor: pointer;
+  position: relative;
+  transition: transform 120ms ease, border-color 120ms ease;
+}
+
+.sketch-swatch.is-selected {
+  border: 2px solid var(--line-ink);
+  transform: scale(1.16);
+}
+
+.sketch-nib-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.65rem;
+  height: 1.65rem;
+  margin-left: 0.08rem;
+  border-radius: 9999px;
+  border: 1px solid var(--line-ink-soft);
+  background: var(--paper-recessed);
+  cursor: pointer;
+  position: relative;
+  transition: background 120ms ease, border-color 120ms ease;
+}
+
+@media (hover: hover) {
+  .sketch-nib-btn:hover {
+    border-color: var(--line-ink);
+  }
+}
+
+.sketch-nib-btn__dot {
+  width: 4px;
+  height: 4px;
+  border-radius: 9999px;
+  background: var(--ink-carbon);
+  transition: width 120ms ease, height 120ms ease;
+}
+
+.sketch-nib-btn.is-bold .sketch-nib-btn__dot {
+  width: 8px;
+  height: 8px;
+}
+
+@media (pointer: coarse) {
+  .sketch-tool-btn::after,
+  .sketch-util-btn::after,
+  .sketch-nib-btn::after {
+    content: "";
+    position: absolute;
+    inset: 50%;
+    width: 40px;
+    height: 40px;
+    transform: translate(-50%, -50%);
+  }
 }
 
 /* ===================================================================
@@ -11850,8 +11959,8 @@ label {
 .topic-viz-menu-item:active,
 .voice-drawer-close:active,
 .history-drawer-close:active,
-.whiteboard-draw-btn:not(:disabled):active,
-.whiteboard-toolbar button:active {
+.sketch-tool-btn:active,
+.sketch-util-btn:active {
   transform: translateY(1px) scale(0.97);
 }
 

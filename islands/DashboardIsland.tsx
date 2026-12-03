@@ -30,7 +30,6 @@ import { useSignal } from "@preact/signals";
 import { hapticTap } from "@utils/haptics.ts";
 import { soundTick } from "@utils/sound.ts";
 import { showToast } from "@utils/toast.ts";
-import { ensureApiSession } from "@utils/apiAuth.ts";
 import CardSizeButton from "../components/CardSizeButton.tsx";
 import TranscriptCard from "../components/TranscriptCard.tsx";
 import TranscriptBack from "../components/TranscriptBack.tsx";
@@ -50,7 +49,7 @@ import {
 import { serializeBackup } from "../core/storage/backup.ts";
 import { getAllSnapshots } from "../core/storage/exportSnapshots.ts";
 import TopicVisualizationsCard from "./TopicVisualizationsCard.tsx";
-import SharedWhiteboard from "./SharedWhiteboard.tsx";
+import SharedWhiteboard, { type SketchPadHandle } from "./SharedWhiteboard.tsx";
 import BodyPortal from "../components/BodyPortal.tsx";
 import FlipCard from "./FlipCard.tsx";
 import ReaderModal from "./ReaderModal.tsx";
@@ -82,11 +81,6 @@ import {
   resolveVisibleBoardIds,
 } from "@utils/boardLayout.ts";
 import { useGridSortable } from "@utils/useGridSortable.ts";
-
-/** Minimum seconds between auto-draws so it doesn't fire too often. */
-const AUTO_DRAW_COOLDOWN_MS = 30_000;
-/** Fire an auto-draw every Nth transcript chunk. */
-const AUTO_DRAW_EVERY = 3;
 
 const CORE_CARD_META = [
   { id: "transcript", name: "Transcript", icon: "fa-align-left" },
@@ -151,15 +145,14 @@ export default function DashboardIsland() {
       }, WB_THROTTLE_MS - elapsed);
     }
 
-    // Debounce conversationData write — only persist after user stops drawing.
-    // Capture the conversation the stroke belongs to: switching mid-debounce
-    // must DROP the sketch, not stamp it onto the new conversation.
+    // Debounce conversationData write after a completed stroke/edit so rapid
+    // eraser/note actions settle cleanly; expand & unmount flush synchronously.
     pendingScene.current = {
       scene,
       forId: conversationData.value?.conversation.id,
     };
     if (debounceTimer.current) clearTimeout(debounceTimer.current);
-    debounceTimer.current = setTimeout(flushSceneWrite, 2000);
+    debounceTimer.current = setTimeout(flushSceneWrite, 250);
   }
 
   // Write the debounced scene NOW. Expand/collapse remounts the whiteboard
@@ -179,19 +172,11 @@ export default function DashboardIsland() {
     conversationData.value = { ...current, whiteboardScene: pending.scene };
   }
 
-  // ---------------------------------------------------------------
-  // The board draws itself from the conversation.
-  // Manual: click the pencil.  Auto: every few transcript chunks.
-  // ---------------------------------------------------------------
-  const isDrawing = useSignal(false);
-  const transcriptChunkCount = useRef(0);
-  const lastAutoDraw = useRef(0);
-  const lastDrawnLength = useRef(0);
-  const whiteboardRef = useRef<HTMLDivElement>(null);
+  const sketchPadRef = useRef<SketchPadHandle | null>(null);
+  const canvasCount = useSignal<number>(0);
 
-  // Map ↔ Canvas flip state. The canvas (Excalidraw + a React root) is heavy,
-  // so solo boards mount on first flip; live sessions mount immediately —
-  // remote strokes and AI draws need a live API even while the map shows.
+  // Map ↔ Canvas flip state. Solo boards mount on first flip; live sessions
+  // mount immediately so remote strokes sync even while the map shows.
   const canvasShowing = useSignal(false);
   const canvasMounted = useSignal(false);
   // News dots: something landed on the face you're not looking at.
@@ -202,6 +187,7 @@ export default function DashboardIsland() {
   const canvasExpanded = useSignal(false);
 
   function toggleCanvasExpand() {
+    sketchPadRef.current?.flush();
     flushSceneWrite();
     canvasExpanded.value = !canvasExpanded.value;
   }
@@ -209,7 +195,11 @@ export default function DashboardIsland() {
   useEffect(() => {
     if (!canvasExpanded.value) return;
     const onEsc = (e: KeyboardEvent) => {
-      if (e.key === "Escape") canvasExpanded.value = false;
+      if (e.key === "Escape") {
+        sketchPadRef.current?.flush();
+        flushSceneWrite();
+        canvasExpanded.value = false;
+      }
     };
     document.addEventListener("keydown", onEsc);
     return () => document.removeEventListener("keydown", onEsc);
@@ -406,35 +396,9 @@ export default function DashboardIsland() {
     }
   }
 
-  function getExcalidrawAPI() {
-    // The API rides the .shared-whiteboard container INSIDE the flip wrapper
-    // (SharedWhiteboard attaches it to its own div, not to our ref). When the
-    // board is expanded it lives in a body portal, outside whiteboardRef —
-    // the document fallback finds it there (only one board exists at a time).
-    const el = (whiteboardRef.current?.querySelector(".shared-whiteboard") ??
-      document.querySelector(".shared-whiteboard")) as
-        | (HTMLElement & {
-          excalidrawAPI?: {
-            getSceneElements?: () => unknown[];
-            updateScene(
-              opts: { elements: unknown[]; commitToHistory?: boolean },
-            ): void;
-            exportToBlob(opts: {
-              mimeType?: string;
-              quality?: number;
-            }): Promise<Blob>;
-          };
-        })
-        | null;
-    return el?.excalidrawAPI;
-  }
-
   async function downloadBoard() {
-    const api = getExcalidrawAPI();
-    const blob = await api?.exportToBlob({
-      mimeType: "image/png",
-      quality: 1,
-    });
+    sketchPadRef.current?.flush();
+    const blob = await sketchPadRef.current?.exportPng();
     if (!blob) {
       showToast("Couldn't export the board", "warning");
       return;
@@ -442,97 +406,10 @@ export default function DashboardIsland() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `whiteboard-${new Date().toISOString().slice(0, 10)}.png`;
+    a.download = `sketch-pad-${new Date().toISOString().slice(0, 10)}.png`;
     a.click();
     URL.revokeObjectURL(url);
   }
-
-  async function drawFromConversation(silent = false) {
-    if (isDrawing.value) return;
-    const api = getExcalidrawAPI();
-    const sceneElements = api?.getSceneElements;
-    if (!sceneElements) {
-      if (!silent) showToast("The board isn't ready yet", "warning");
-      return;
-    }
-
-    const transcript = conversationData.value?.transcript?.text?.trim();
-    if (!transcript) {
-      if (!silent) {
-        showToast("Nothing to draw from yet. Say something first.", "warning");
-      }
-      return;
-    }
-
-    isDrawing.value = true;
-
-    try {
-      await ensureApiSession();
-      const elements = sceneElements();
-      const topics = conversationData.value?.nodes
-        ?.map((n: { label?: string; emoji?: string; color?: string }) => ({
-          label: n.label || "",
-          emoji: n.emoji,
-          color: n.color,
-        }))
-        .filter((t) => t.label) ?? [];
-      const res = await fetch("/api/live/whiteboard-agent", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ elements, transcript, topics }),
-      });
-      if (!res.ok) {
-        if (!silent) {
-          showToast("Couldn't draw right now — try again", "warning");
-        }
-        return;
-      }
-      const payload = await res.json().catch(() => null);
-      const updated = payload && typeof payload === "object"
-        ? (payload as { elements?: unknown }).elements
-        : null;
-      if (updated && Array.isArray(updated)) {
-        api?.updateScene({ elements: updated, commitToHistory: false });
-        sendWhiteboardUpdate(
-          JSON.stringify({ elements: updated, appState: {} }),
-        );
-        // The AI drew on the hidden face — light the flip button.
-        if (!canvasShowing.value) canvasNews.value = true;
-        if (!silent) showToast("Added to the board", "success");
-      }
-    } catch {
-      if (!silent) {
-        showToast("Couldn't draw right now — try again", "warning");
-      }
-    } finally {
-      isDrawing.value = false;
-    }
-  }
-
-  // Registered in an effect (not the render body) so it's not a render-phase
-  // side effect, and cleaned up on unmount so a stale closure never lingers on
-  // globalThis after the dashboard goes away.
-  useEffect(() => {
-    const g = globalThis as typeof globalThis & {
-      __onTranscriptChunk?: () => void;
-    };
-    g.__onTranscriptChunk = () => {
-      if (!liveSession.value) return;
-      transcriptChunkCount.current++;
-      const now = Date.now();
-      if (transcriptChunkCount.current % AUTO_DRAW_EVERY !== 0) return;
-      if (now - lastAutoDraw.current < AUTO_DRAW_COOLDOWN_MS) return;
-      // Skip if barely anything new was said — saves a call for "yeah"/"okay".
-      const currentLen = conversationData.value?.transcript?.text?.length ?? 0;
-      if (currentLen - lastDrawnLength.current < 200) return;
-      lastDrawnLength.current = currentLen;
-      lastAutoDraw.current = now;
-      drawFromConversation(true);
-    };
-    return () => {
-      delete g.__onTranscriptChunk;
-    };
-  }, []);
 
   const gridRef = useRef<HTMLDivElement>(null);
   // Zero-FOUC CSS entrance on none → some board load. Automatically clears
@@ -878,8 +755,27 @@ export default function DashboardIsland() {
                         <i class="fa fa-pen"></i>
                       </span>
                       <h3 class="card-header-heading">Canvas</h3>
+                      {canvasCount.value > 0 && (
+                        <span class="card-header-count">
+                          {canvasCount.value}
+                        </span>
+                      )}
                     </div>
                     <div class="card-header-actions">
+                      <button
+                        type="button"
+                        onClick={() => sketchPadRef.current?.dropTopics()}
+                        disabled={isViewingShared.value ||
+                          (conversationData.value?.nodes?.length ?? 0) === 0}
+                        data-tip="Drop topics onto pad"
+                        aria-label="Drop topics onto pad"
+                      >
+                        <i
+                          class="fa fa-diagram-project"
+                          aria-hidden="true"
+                        >
+                        </i>
+                      </button>
                       <button
                         type="button"
                         onClick={() => downloadBoard()}
@@ -887,23 +783,6 @@ export default function DashboardIsland() {
                         aria-label="Save canvas as PNG"
                       >
                         <i class="fa fa-camera" aria-hidden="true"></i>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => drawFromConversation(false)}
-                        disabled={isDrawing.value}
-                        data-tip="Draw from the conversation"
-                        aria-label="Draw topics onto the board"
-                      >
-                        <i
-                          class={`fa ${
-                            isDrawing.value
-                              ? "fa-hourglass-half"
-                              : "fa-wand-magic-sparkles"
-                          }`}
-                          aria-hidden="true"
-                        >
-                        </i>
                       </button>
                       <button
                         type="button"
@@ -922,7 +801,7 @@ export default function DashboardIsland() {
                   </div>
                   <div class="dashboard-card-body canvas-flip-body">
                     {
-                      /* Unmounts while expanded — the board lives in the
+                      /* Unmounts while expanded — the pad lives in the
                         portal overlay; the scene survives the move via the
                         flushed conversationData write. */
                     }
@@ -930,7 +809,11 @@ export default function DashboardIsland() {
                       <SharedWhiteboard
                         roomId={liveSession.value?.roomId ?? "local"}
                         initialScene={conversationData.value?.whiteboardScene}
+                        readOnly={isViewingShared.value}
+                        topics={conversationData.value?.nodes}
                         onSceneChange={handleSceneChange}
+                        onCountChange={(n) => (canvasCount.value = n)}
+                        padRef={sketchPadRef}
                       />
                     )}
                   </div>
@@ -947,43 +830,52 @@ export default function DashboardIsland() {
                   class="topic-map-fullscreen"
                   role="dialog"
                   aria-modal="true"
+                  aria-label="Canvas fullscreen"
                 >
                   <div class="topic-map-fullscreen__panel">
                     <div class="topic-map-fullscreen__header">
                       <div>
                         <h3>Canvas</h3>
-                        <p>Draw big. Esc or ✕ brings the card back.</p>
+                        <p>
+                          Sketch ink, highlights, and topic cards. Esc or{" "}
+                          <i class="fa fa-xmark" aria-hidden="true"></i>{" "}
+                          brings the card back.
+                        </p>
                       </div>
-                      <div class="flex gap-2">
+                      <div class="topic-map-fullscreen__actions">
                         <button
                           type="button"
-                          onClick={() => downloadBoard()}
-                          aria-label="Download the board as an image"
-                        >
-                          <i class="fa fa-download" aria-hidden="true"></i>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => drawFromConversation(false)}
-                          disabled={isDrawing.value}
-                          aria-label="Draw topics onto the board"
+                          class="topic-fs-btn"
+                          onClick={() => sketchPadRef.current?.dropTopics()}
+                          disabled={isViewingShared.value ||
+                            (conversationData.value?.nodes?.length ?? 0) === 0}
+                          data-tip="Drop topics onto pad"
+                          aria-label="Drop topics onto pad"
                         >
                           <i
-                            class={`fa ${
-                              isDrawing.value
-                                ? "fa-hourglass-half"
-                                : "fa-wand-magic-sparkles"
-                            }`}
+                            class="fa fa-diagram-project"
                             aria-hidden="true"
                           >
                           </i>
                         </button>
                         <button
                           type="button"
+                          class="topic-fs-btn"
+                          onClick={() => downloadBoard()}
+                          data-tip="Save canvas as PNG"
+                          aria-label="Download the board as an image"
+                        >
+                          <i class="fa fa-camera" aria-hidden="true"></i>
+                        </button>
+                        <button
+                          type="button"
+                          class="topic-fs-btn"
                           onClick={toggleCanvasExpand}
+                          data-tip="Close fullscreen"
+                          data-tip-align="right"
                           aria-label="Close the expanded board"
                         >
-                          ×
+                          <i class="fa fa-xmark" aria-hidden="true"></i>
                         </button>
                       </div>
                     </div>
@@ -991,7 +883,11 @@ export default function DashboardIsland() {
                       <SharedWhiteboard
                         roomId={liveSession.value?.roomId ?? "local"}
                         initialScene={conversationData.value?.whiteboardScene}
+                        readOnly={isViewingShared.value}
+                        topics={conversationData.value?.nodes}
                         onSceneChange={handleSceneChange}
+                        onCountChange={(n) => (canvasCount.value = n)}
+                        padRef={sketchPadRef}
                       />
                     </div>
                   </div>
@@ -1053,7 +949,6 @@ export default function DashboardIsland() {
               style={isEntering.value && !sortable.draggingId.value
                 ? { "--enter-i": String(Math.min(index, 8)) }
                 : undefined}
-              ref={isCanvas ? whiteboardRef : undefined}
               onPointerDown={(e) => {
                 if (isEntering.value) isEntering.value = false;
                 sortable.onCellPointerDown(e, cellId);

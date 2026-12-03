@@ -31,7 +31,9 @@ import {
   type PartyConnectOptions,
   sendChat,
   sendConversationUpdate,
+  sendWhiteboardUpdate,
 } from "@signals/partyService.ts";
+import { hasWhiteboardElements } from "@utils/boardLayout.ts";
 import {
   getLocalIdentity,
   type RemoteUser,
@@ -183,8 +185,16 @@ export function startLiveSync(
         flushLocal();
       }
       // The room remembers the whiteboard — late joiners and reloading hosts
-      // get the current drawing instead of a blank board.
-      if (whiteboard) remoteWhiteboardUpdate.value = whiteboard;
+      // get the current drawing instead of a blank board; if the room starts
+      // blank while the host already sketched solo, push it up once.
+      if (whiteboard) {
+        remoteWhiteboardUpdate.value = whiteboard;
+      } else {
+        const localScene = conversationData.value?.whiteboardScene;
+        if (hasWhiteboardElements(localScene) && localScene) {
+          sendWhiteboardUpdate(localScene);
+        }
+      }
       extra.onInit?.(data, meta, whiteboard);
     },
     onConversationUpdate: (data, rev) => {

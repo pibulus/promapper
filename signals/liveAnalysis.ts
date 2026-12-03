@@ -93,12 +93,6 @@ export function appendLocalLiveTranscriptChunk(
     },
   };
 
-  (
-    globalThis as typeof globalThis & {
-      __onTranscriptChunk?: () => void;
-    }
-  ).__onTranscriptChunk?.();
-
   noteLiveChunk(trimmed, speakers);
 }
 
