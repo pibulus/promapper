@@ -4040,10 +4040,12 @@ html.is-board-dragging [data-tip]::before {
 }
 
 /* Active flip phase: both faces visible so backface-visibility performs the
-   exact 90° handoff with zero blank frames. */
+   exact 90° handoff with zero blank frames, while suppressing ghost clicks
+   on rotating faces mid-turn. */
 .flip-card-perspective.is-flipping .flip-card-front,
 .flip-card-perspective.is-flipping .flip-card-back {
   visibility: visible;
+  pointer-events: none;
 }
 
 /* Mobile (< 768px): cards size naturally to content (grid-row: auto). Let a

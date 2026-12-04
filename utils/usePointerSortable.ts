@@ -129,13 +129,14 @@ export function usePointerSortable(options: SortableOptions) {
       clearTimeout(settleFallback.current);
       settleFallback.current = null;
     }
-    if (settleRowEl.current) {
-      flipCtrl.current.clear(settleRowEl.current);
-      settleRowEl.current.style.zIndex = "";
-      settleRowEl.current.style.transition = "";
-      settleRowEl.current.style.transform = "";
-      settleRowEl.current.style.willChange = "";
-      settleRowEl.current = null;
+    const el = settleRowEl.current;
+    settleRowEl.current = null;
+    if (el) {
+      flipCtrl.current.clear(el);
+      el.style.zIndex = "";
+      el.style.transition = "";
+      el.style.transform = "";
+      el.style.willChange = "";
     }
     settlingId.value = null;
   }
@@ -293,6 +294,11 @@ export function usePointerSortable(options: SortableOptions) {
     document.documentElement.classList.add("is-board-dragging");
     rowEl.style.zIndex = "34";
     rowEl.style.willChange = "transform";
+    try {
+      rowEl.setPointerCapture(pointerId);
+    } catch {
+      // Synthetic/touch-timer starts may not hold an active capturable pointer.
+    }
     applyLift(s);
 
     batch(() => {
@@ -353,6 +359,13 @@ export function usePointerSortable(options: SortableOptions) {
       scrollTarget.removeEventListener("scroll", onScrollSync);
       document.removeEventListener("visibilitychange", onVisibility);
       document.documentElement.classList.remove("is-board-dragging");
+      try {
+        if (rowEl.hasPointerCapture(pointerId)) {
+          rowEl.releasePointerCapture(pointerId);
+        }
+      } catch {
+        // Ignore if element detached or capture already released.
+      }
     };
   }
 

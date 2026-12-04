@@ -215,13 +215,14 @@ export function useGridSortable(options: GridSortableOptions) {
       clearTimeout(settleFallback.current);
       settleFallback.current = null;
     }
-    if (settleLiftEl.current) {
-      flipCtrl.current.clear(settleLiftEl.current);
-      settleLiftEl.current.style.transition = "";
-      settleLiftEl.current.style.transform = "";
-      settleLiftEl.current.style.willChange = "";
-      settleLiftEl.current.style.removeProperty("--drag-tilt");
-      settleLiftEl.current = null;
+    const el = settleLiftEl.current;
+    settleLiftEl.current = null;
+    if (el) {
+      flipCtrl.current.clear(el);
+      el.style.transition = "";
+      el.style.transform = "";
+      el.style.willChange = "";
+      el.style.removeProperty("--drag-tilt");
     }
     settlingId.value = null;
   }
