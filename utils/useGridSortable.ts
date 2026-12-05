@@ -26,7 +26,7 @@ import {
   sortIdsByCssOrder,
 } from "./boardLayout.ts";
 import { hapticSnap, hapticTap } from "./haptics.ts";
-import { soundLift, soundSettle, soundTick } from "./sound.ts";
+import { soundLift, soundSettle, soundSlide } from "./sound.ts";
 import {
   captureElementRects,
   computeAutoScrollSpeed,
@@ -401,7 +401,7 @@ export function useGridSortable(options: GridSortableOptions) {
     s.lastSwapY = s.clientY;
     s.boxesDirty = true;
     hapticTap();
-    soundTick();
+    soundSlide();
 
     pendingCommit.current = () => {
       const sess = session.current;
@@ -956,7 +956,7 @@ export function useGridSortable(options: GridSortableOptions) {
       ? captureElementRects(reflowItems(container), getCellId)
       : null;
     hapticTap();
-    soundTick();
+    soundSlide();
 
     if (container && before) {
       pendingCommit.current = () => {

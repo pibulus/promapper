@@ -23,7 +23,7 @@ import type { ComponentChildren } from "preact";
 import { useEffect, useRef } from "preact/hooks";
 import { useSignal } from "@preact/signals";
 import { hapticTap } from "@utils/haptics.ts";
-import { soundToggle } from "@utils/sound.ts";
+import { soundFlip } from "@utils/sound.ts";
 
 const FLIP_DURATION_MS = 560;
 
@@ -180,7 +180,7 @@ export default function FlipCard(
     startFlipPhase(next);
     flipped.value = next;
     hapticTap();
-    soundToggle(next);
+    soundFlip(next);
     onFlip?.(next);
   }
 

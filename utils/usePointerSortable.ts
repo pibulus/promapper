@@ -19,7 +19,7 @@
 import { useEffect, useLayoutEffect, useRef } from "preact/hooks";
 import { batch, useSignal } from "@preact/signals";
 import { hapticSnap, hapticTap } from "./haptics.ts";
-import { soundLift, soundTick } from "./sound.ts";
+import { soundLift, soundSlide } from "./sound.ts";
 import {
   captureElementRects,
   computeAutoScrollSpeed,
@@ -214,7 +214,7 @@ export function usePointerSortable(options: SortableOptions) {
       s.currentIndex = targetAmongOthers;
       s.midsDirty = true;
       hapticTap();
-      soundTick();
+      soundSlide();
 
       pendingCommit.current = () => {
         const sess = session.current;
