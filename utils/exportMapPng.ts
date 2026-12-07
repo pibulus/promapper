@@ -86,6 +86,7 @@ function drawRoundedRect(
 export async function exportTopicMapAsPng(
   container: HTMLElement,
   title: string,
+  overlayCanvas?: HTMLCanvasElement | null,
 ): Promise<void> {
   const svg = container.querySelector<SVGSVGElement>("svg");
   if (!svg) throw new Error("No topic map SVG found");
@@ -149,6 +150,11 @@ export async function exportTopicMapAsPng(
 
     // 3. Composite the serialized SVG cleanly
     ctx.drawImage(img, 0, 0, width, height);
+
+    // 3b. Composite Detective Board annotation overlay when visible
+    if (overlayCanvas && overlayCanvas.width > 0 && overlayCanvas.height > 0) {
+      ctx.drawImage(overlayCanvas, 0, 0, width, height);
+    }
 
     // 4. Stamp crisp title card in top-left
     const safeTitle = (title || "Topic Map").trim();

@@ -22,12 +22,12 @@ const themeSystem = createThemeSystem({
 });
 
 const THEME_LABELS: Record<string, { en: string; es: string }> = {
-  DAYBREAK: { en: "Daybreak", es: "Amanecer" },
-  BUBBLEGUM: { en: "Bubblegum", es: "Chicle" },
-  SKY: { en: "Sky", es: "Cielo" },
-  GRAPE: { en: "Grape", es: "Uva" },
-  LIME: { en: "Lime", es: "Lima" },
-  GOLD: { en: "Gold", es: "Sol" },
+  DAYBREAK: { en: "Neon Dusk", es: "Atardecer" },
+  BUBBLEGUM: { en: "Fluoro Pop", es: "Flúor" },
+  LIME: { en: "Succulent", es: "Suculenta" },
+  GOLD: { en: "Tangerine", es: "Mandarina" },
+  SKY: { en: "Electric Pool", es: "Piscina" },
+  GRAPE: { en: "Velvet Glow", es: "Terciopelo" },
 };
 
 /** Circular hue distance in degrees. */
@@ -42,8 +42,8 @@ const MIN_ACCENT_TRAVEL = 40;
 export default function ThemeSwitcher() {
   const isOpen = useSignal(false);
   const activeName = useSignal<string>("DAYBREAK");
-  const activeVibe = useSignal<string>("fresh & steady");
-  const activeAccent = useSignal<string>("#2f6bff");
+  const activeVibe = useSignal<string>("neon dusk & amber");
+  const activeAccent = useSignal<string>("#ff3d9a");
   const wrapRef = useRef<HTMLDivElement>(null);
 
   function syncActiveState(theme: Theme) {
@@ -146,8 +146,9 @@ export default function ThemeSwitcher() {
           <div class="theme-swatch-grid">
             {themes.map((t) => {
               const selected = activeName.value === t.name;
-              const ground = (t.cssVars?.["--color-base-solid"] as string) ||
-                "#ffb98a";
+              const glow2 = (t.cssVars?.["--glow-secondary"] as string) ||
+                (t.cssVars?.["--color-base-solid"] as string) ||
+                "#ffc966";
               const label = THEME_LABELS[t.name]
                 ? (es ? THEME_LABELS[t.name].es : THEME_LABELS[t.name].en)
                 : t.name;
@@ -163,7 +164,7 @@ export default function ThemeSwitcher() {
                     class="theme-swatch__chip"
                     style={{
                       background:
-                        `linear-gradient(135deg, ${ground} 50%, ${t.accent} 50%)`,
+                        `linear-gradient(135deg, ${t.accent} 0%, ${glow2} 100%)`,
                     }}
                     aria-hidden="true"
                   />

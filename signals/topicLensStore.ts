@@ -23,6 +23,12 @@ export const transcriptFlipFrontNonce = signal<number>(0);
 /** Active visualization lens in the Topic Map card ("map" | "threads"). */
 export const activeMapViz = signal<string>("map");
 
+/** When true, Topic Map nodes lock in place and Detective Board drawing activates on top. */
+export const mapAnnotateLocked = signal<boolean>(false);
+
+/** Controls passive visibility of detective annotations when map is unlocked. */
+export const mapAnnotationsVisible = signal<boolean>(true);
+
 /** One-shot request to focus/select a topic on the interactive Map canvas. */
 export const focusMapTopicRequest = signal<
   { topicId: string; nonce: number } | null
@@ -50,6 +56,8 @@ effect(() => {
     activeSpeakerFilter.value = null;
     jumpToTranscriptTurn.value = null;
     pendingAskPrompt.value = null;
+    mapAnnotateLocked.value = false;
+    mapAnnotationsVisible.value = true;
   }
 });
 

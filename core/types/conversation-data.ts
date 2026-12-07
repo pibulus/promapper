@@ -8,6 +8,24 @@
 import type { ActionItem, ActionItemStatusUpdate } from "./action-item.ts";
 import type { EdgeKind } from "./edge.ts";
 
+export interface DetectiveSnapshot {
+  id: string;
+  name: string;
+  createdAt: string;
+  /** Serialized SketchPad elements drawn directly over the Topic Map. */
+  scene: string;
+  /** Optional captured node positions so switching snapshots restores layout too. */
+  nodePositions?: Record<string, { x: number; y: number }>;
+}
+
+export interface NoteTab {
+  id: string;
+  title: string;
+  content: string;
+  tint?: string;
+  updatedAt: string;
+}
+
 export interface ConversationData {
   conversation: {
     id: string;
@@ -45,8 +63,16 @@ export interface ConversationData {
   warnings?: string[];
   /** The Sketch Pad scene (serialised JSON). Survives browser restarts. */
   whiteboardScene?: string;
+  /** Live Detective Board overlay markup drawn directly on top of Topic Map. */
+  mapAnnotations?: string;
+  /** Saved Detective Board investigation snapshots (markup + layout). */
+  detectiveSnapshots?: DetectiveSnapshot[];
+  /** Currently active Detective Board snapshot id (null = Live layer). */
+  activeDetectiveSnapshotId?: string | null;
   /** Human scratch space (Notes module). Rides saves, shares, and backups. */
   notes?: string;
+  /** Multi-note tabs inside the Notes module (tab 0 mirrors `notes` for parity). */
+  noteTabs?: NoteTab[];
   /** The Magpie shelf — collected POINTERS (links, image URLs, text
    * scraps), never file payloads. Same citizenship as notes: rides saves,
    * backups, and undo via the stored object.

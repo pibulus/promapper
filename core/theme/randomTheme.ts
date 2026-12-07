@@ -27,6 +27,10 @@
 
 import type { Theme } from "@core/theme/types.ts";
 import { hexToOklch, maxChroma, oklchToHex } from "@core/theme/oklch.ts";
+import {
+  deriveThemeSketchPalette,
+  deriveThemeSpeakerPalette,
+} from "@core/theme/speakerColors.ts";
 
 /** CURATED PAIRS v2 — OKLCH hue arcs (arcs may pass 360: mod applied at
  * generation). Per-pair accent registers keep every family in its own
@@ -555,6 +559,10 @@ export function solvePlateHover(plateHex: string): string {
  */
 export function solveNamedThemeTokens(
   accentHex: string,
+  secondaryHex?: string,
+  tertiaryHex?: string,
+  glowPrimary?: string,
+  glowSecondary?: string,
 ): Record<string, string> {
   const [L, C, H] = hexToOklch(accentHex);
   const strong = deriveStrong(H, C);
@@ -565,6 +573,20 @@ export function solveNamedThemeTokens(
     ? rawPlate
     : solvePlate(H, Math.max(L, 0.65));
   const plateHover = solvePlateHover(plate);
+  const companion2 = secondaryHex ??
+    neonAt(peakLightness(wrap(H + 140)), wrap(H + 140));
+  const companion3 = tertiaryHex ??
+    neonAt(peakLightness(wrap(H + 235)), wrap(H + 235));
+  const speakerTokens = deriveThemeSpeakerPalette(
+    accentHex,
+    companion2,
+    companion3,
+  );
+  const sketchTokens = deriveThemeSketchPalette(
+    accentHex,
+    companion2,
+    companion3,
+  );
   return {
     "--accent-strong": strong,
     "--accent-ink": strong,
@@ -573,6 +595,12 @@ export function solveNamedThemeTokens(
     "--header-band-ink": bandInk,
     "--cta-plate": plate,
     "--cta-plate-hover": plateHover,
+    "--accent-2": companion2,
+    "--accent-3": companion3,
+    "--glow-primary": glowPrimary ?? accentHex,
+    "--glow-secondary": glowSecondary ?? companion2,
+    ...speakerTokens.cssVars,
+    ...sketchTokens,
   };
 }
 
@@ -791,6 +819,9 @@ export function composeTheme(input: ComposeInput): ShuffleParts {
     wrap(bgHue),
   );
 
+  const speakerTokens = deriveThemeSpeakerPalette(accent, secondary, tertiary);
+  const sketchTokens = deriveThemeSketchPalette(accent, secondary, tertiary);
+
   const theme: Theme = {
     name: "SHUFFLE",
     vibe: VIBES[Math.floor(rand() * VIBES.length) % VIBES.length],
@@ -824,6 +855,10 @@ export function composeTheme(input: ComposeInput): ShuffleParts {
       // never a second header band (headers stay MONO).
       "--accent-2": secondary,
       "--accent-3": tertiary,
+      "--glow-primary": accent,
+      "--glow-secondary": secondary,
+      ...speakerTokens.cssVars,
+      ...sketchTokens,
     },
   };
 

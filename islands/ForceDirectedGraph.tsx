@@ -41,17 +41,23 @@ import {
   askAboutTopic,
   focusMapTopicRequest,
   jumpToTranscript,
+  mapAnnotateLocked,
+  mapAnnotationsVisible,
   setActiveTopic,
 } from "@signals/topicLensStore.ts";
 import { MAX_LABEL_LENGTH } from "@core/orchestration/conversation-ops.ts";
 import { EDGE_KINDS, type EdgeKind, edgePhrase } from "@core/types/edge.ts";
+import type { DetectiveSnapshot } from "@core/types/conversation-data.ts";
+import { parseSketchElements } from "@core/realtime/whiteboardScene.ts";
 import { speakerColor } from "@core/theme/speakerColors.ts";
 import { matchTopicEvidence } from "@utils/topicMatch.ts";
 import { exportTopicMapAsPng } from "@utils/exportMapPng.ts";
 import { showToast, showUndoToast } from "@utils/toast.ts";
+import { soundBloom, soundTick, soundToggle } from "@utils/sound.ts";
 import BodyPortal from "../components/BodyPortal.tsx";
 import ContextMenu from "../components/ContextMenu.tsx";
 import Modal from "../components/Modal.tsx";
+import SharedWhiteboard, { type SketchPadHandle } from "./SharedWhiteboard.tsx";
 
 interface ForceDirectedGraphProps {
   loading?: boolean;
@@ -208,11 +214,15 @@ export default function ForceDirectedGraph(
 ) {
   const svgContainerRef = useRef<HTMLDivElement>(null);
   const fullscreenContainerRef = useRef<HTMLDivElement | null>(null);
+  const overlayPadRef = useRef<SketchPadHandle | null>(null);
   const positionDebounceTimerRef = useRef<number | undefined>(undefined);
   const emojimapHandleRef = useRef<EmojimapHandle | null>(null);
   const lastLayoutModeRef = useRef<LayoutMode>("organic");
 
   const isFullscreen = useSignal(false);
+  const overlayMarkCount = useSignal(0);
+  const renamingSnapId = useSignal<string | null>(null);
+  const renamingSnapValue = useSignal("");
   const selectedNodeId = useSignal<string | null>(null);
   const selectedEdgeId = useSignal<string | null>(null);
   const focusedNodeId = useSignal<string | null>(null);
@@ -476,12 +486,185 @@ export default function ForceDirectedGraph(
     if (!container) return;
 
     try {
+      overlayPadRef.current?.flush();
       const title = conversationData.value?.conversation.title || "Topic Map";
-      await exportTopicMapAsPng(container, title);
+      const overlayCanvas = mapAnnotationsVisible.value
+        ? overlayPadRef.current?.getCanvas() ?? null
+        : null;
+      await exportTopicMapAsPng(container, title, overlayCanvas);
     } catch (error) {
       console.error("Error exporting as PNG:", error);
       showToast("Failed to save PNG. Try again in a moment.", "error");
     }
+  }
+
+  // ===================================================================
+  // DETECTIVE BOARD OVERLAY & SNAPSHOTS
+  // ===================================================================
+
+  const detectiveSnapshots = useComputed<DetectiveSnapshot[]>(
+    () => conversationData.value?.detectiveSnapshots ?? [],
+  );
+  const activeSnapId = useComputed<string | null>(
+    () => conversationData.value?.activeDetectiveSnapshotId ?? null,
+  );
+  const activeOverlayScene = useComputed<string | undefined>(() => {
+    const data = conversationData.value;
+    if (!data) return undefined;
+    if (data.activeDetectiveSnapshotId) {
+      const snap = (data.detectiveSnapshots ?? []).find(
+        (s) => s.id === data.activeDetectiveSnapshotId,
+      );
+      if (snap) return snap.scene;
+    }
+    return data.mapAnnotations;
+  });
+
+  // Keep overlayMarkCount synced with the active scene (even before locking)
+  useEffect(() => {
+    const activeEls = parseSketchElements(activeOverlayScene.value).filter(
+      (e) => !e.isDeleted,
+    );
+    overlayMarkCount.value = activeEls.length;
+  }, [activeOverlayScene.value]);
+
+  // Entering Annotate lock clears open inspector drawers for a clean drawing stage
+  useEffect(() => {
+    if (mapAnnotateLocked.value) {
+      selectedNodeId.value = null;
+      selectedEdgeId.value = null;
+      linkingFromId.value = null;
+      pickingLinkTarget.value = false;
+      pickingMerge.value = false;
+      mapAnnotationsVisible.value = true;
+    } else {
+      overlayPadRef.current?.flush();
+    }
+  }, [mapAnnotateLocked.value]);
+
+  function handleOverlaySceneChange(scene: string) {
+    if (isViewingShared.value) return;
+    const current = conversationData.value;
+    if (!current) return;
+    const snapId = current.activeDetectiveSnapshotId;
+    if (snapId) {
+      const snaps = (current.detectiveSnapshots ?? []).map((s) =>
+        s.id === snapId ? { ...s, scene } : s
+      );
+      conversationData.value = { ...current, detectiveSnapshots: snaps };
+    } else {
+      conversationData.value = { ...current, mapAnnotations: scene };
+    }
+  }
+
+  function captureNodePositions(): Record<string, { x: number; y: number }> {
+    const positions: Record<string, { x: number; y: number }> = {};
+    for (const node of conversationData.value?.nodes ?? []) {
+      if (
+        node.position && Number.isFinite(node.position.x) &&
+        Number.isFinite(node.position.y)
+      ) {
+        positions[node.id] = { x: node.position.x, y: node.position.y };
+      }
+    }
+    return positions;
+  }
+
+  function saveDetectiveSnapshot() {
+    if (isViewingShared.value) return;
+    overlayPadRef.current?.flush();
+    const current = conversationData.value;
+    if (!current) return;
+    const scene = overlayPadRef.current?.getScene() ??
+      activeOverlayScene.value ??
+      JSON.stringify({
+        elements: [],
+        appState: { viewBackgroundColor: "#fffdf5" },
+      });
+    const existing = current.detectiveSnapshots ?? [];
+    const nextNum = existing.length + 1;
+    const snap: DetectiveSnapshot = {
+      id: `snap_${crypto.randomUUID().slice(0, 8)}`,
+      name: `Case ${nextNum}`,
+      createdAt: new Date().toISOString(),
+      scene,
+      nodePositions: captureNodePositions(),
+    };
+    conversationData.value = {
+      ...current,
+      detectiveSnapshots: [...existing, snap],
+      activeDetectiveSnapshotId: snap.id,
+    };
+    soundBloom();
+    showToast(`Saved snapshot "${snap.name}"`, "success");
+  }
+
+  function selectDetectiveSnapshot(snapId: string | null) {
+    overlayPadRef.current?.flush();
+    const current = conversationData.value;
+    if (!current) return;
+    const nextSnap = snapId
+      ? (current.detectiveSnapshots ?? []).find((s) => s.id === snapId) ?? null
+      : null;
+
+    // Restore captured node positions if the snapshot recorded them
+    if (
+      nextSnap?.nodePositions && Object.keys(nextSnap.nodePositions).length > 0
+    ) {
+      persistTopicPositions(nextSnap.nodePositions);
+    }
+
+    const latest = conversationData.value ?? current;
+    conversationData.value = {
+      ...latest,
+      activeDetectiveSnapshotId: nextSnap ? nextSnap.id : null,
+    };
+    const nextScene = nextSnap ? nextSnap.scene : latest.mapAnnotations;
+    overlayPadRef.current?.loadScene(nextScene);
+    mapAnnotationsVisible.value = true;
+    soundTick();
+  }
+
+  function commitRenameSnapshot(snapId: string) {
+    const trimmed = renamingSnapValue.value.trim().slice(0, 32);
+    renamingSnapId.value = null;
+    if (!trimmed || isViewingShared.value) return;
+    const current = conversationData.value;
+    if (!current) return;
+    const snaps = (current.detectiveSnapshots ?? []).map((s) =>
+      s.id === snapId ? { ...s, name: trimmed } : s
+    );
+    conversationData.value = { ...current, detectiveSnapshots: snaps };
+  }
+
+  function deleteDetectiveSnapshot(snapId: string) {
+    if (isViewingShared.value) return;
+    const current = conversationData.value;
+    if (!current) return;
+    const prevSnaps = current.detectiveSnapshots ?? [];
+    const removed = prevSnaps.find((s) => s.id === snapId);
+    if (!removed) return;
+    const nextSnaps = prevSnaps.filter((s) => s.id !== snapId);
+    const nextActive = current.activeDetectiveSnapshotId === snapId
+      ? null
+      : current.activeDetectiveSnapshotId ?? null;
+    conversationData.value = {
+      ...current,
+      detectiveSnapshots: nextSnaps,
+      activeDetectiveSnapshotId: nextActive,
+    };
+    if (current.activeDetectiveSnapshotId === snapId) {
+      overlayPadRef.current?.loadScene(current.mapAnnotations);
+    }
+    soundTick();
+    showUndoToast(`Deleted "${removed.name}"`, () => {
+      const latest = conversationData.value;
+      if (!latest) return;
+      conversationData.value = {
+        ...latest,
+        detectiveSnapshots: [...(latest.detectiveSnapshots ?? []), removed],
+      };
+    });
   }
 
   function addManualNode() {
@@ -710,6 +893,15 @@ export default function ForceDirectedGraph(
       if (focusedNodeId.value) {
         event.stopPropagation();
         focusedNodeId.value = null;
+        return;
+      }
+      if (
+        mapAnnotateLocked.value &&
+        !document.querySelector(".sketch-pad__editor")
+      ) {
+        event.stopPropagation();
+        mapAnnotateLocked.value = false;
+        soundToggle(false);
         return;
       }
       if (isFullscreen.value) {
@@ -1333,6 +1525,11 @@ export default function ForceDirectedGraph(
                     type="button"
                     key={`${m.turnIndex}`}
                     class="topic-node-mention-btn"
+                    style={m.speaker
+                      ? {
+                        "--mention-accent": speakerColor(m.speaker, speakers),
+                      }
+                      : undefined}
                     onClick={() => {
                       if (isFullscreen.value) isFullscreen.value = false;
                       jumpToTranscript(m.turnIndex, selectedNode.label);
@@ -1663,25 +1860,214 @@ export default function ForceDirectedGraph(
     );
   }
 
+  function renderDetectiveBar() {
+    const snaps = detectiveSnapshots.value;
+    const isLocked = mapAnnotateLocked.value;
+    const hasMarks = overlayMarkCount.value > 0;
+    if (!isLocked && snaps.length === 0 && !hasMarks) return null;
+
+    return (
+      <div
+        class={`detective-bar${isLocked ? " is-locked" : ""}`}
+        role="region"
+        aria-label="Detective board snapshots"
+        onPointerDown={(e) => e.stopPropagation()}
+      >
+        {isLocked && (
+          <span class="detective-bar__status">
+            <span class="detective-bar__dot" aria-hidden="true" />
+            <span>Map locked</span>
+          </span>
+        )}
+
+        <div
+          class="detective-bar__snaps"
+          role="tablist"
+          aria-label="Investigation layers"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeSnapId.value === null}
+            class={`detective-snap-pill${
+              activeSnapId.value === null ? " is-active" : ""
+            }`}
+            onClick={() => selectDetectiveSnapshot(null)}
+          >
+            Live
+          </button>
+
+          {snaps.map((snap) => {
+            const isSelected = activeSnapId.value === snap.id;
+            const isRenaming = renamingSnapId.value === snap.id;
+            return (
+              <div
+                key={snap.id}
+                class={`detective-snap-chip${isSelected ? " is-active" : ""}`}
+              >
+                {isRenaming
+                  ? (
+                    <input
+                      type="text"
+                      class="detective-snap-input"
+                      value={renamingSnapValue.value}
+                      maxLength={32}
+                      autoFocus
+                      aria-label="Rename snapshot"
+                      onInput={(e) =>
+                        renamingSnapValue.value =
+                          (e.target as HTMLInputElement).value}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") commitRenameSnapshot(snap.id);
+                        if (e.key === "Escape") renamingSnapId.value = null;
+                      }}
+                      onBlur={() => commitRenameSnapshot(snap.id)}
+                    />
+                  )
+                  : (
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={isSelected}
+                      class="detective-snap-chip__btn"
+                      onClick={() => selectDetectiveSnapshot(snap.id)}
+                      onDblClick={() => {
+                        if (readOnly) return;
+                        renamingSnapId.value = snap.id;
+                        renamingSnapValue.value = snap.name;
+                      }}
+                      title="Click to load · Double-click to rename"
+                    >
+                      {snap.name}
+                    </button>
+                  )}
+                {!readOnly && !isRenaming && (
+                  <button
+                    type="button"
+                    class="detective-snap-chip__del"
+                    aria-label={`Delete snapshot ${snap.name}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      deleteDetectiveSnapshot(snap.id);
+                    }}
+                  >
+                    <i class="fa fa-xmark" aria-hidden="true"></i>
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+
+        <div class="detective-bar__actions">
+          {!readOnly && isLocked && (
+            <button
+              type="button"
+              class="detective-save-btn"
+              onClick={saveDetectiveSnapshot}
+              data-tip="Save current markup as a snapshot"
+            >
+              <i class="fa fa-plus" aria-hidden="true"></i>
+              <span>Snapshot</span>
+            </button>
+          )}
+          {!isLocked && (hasMarks || snaps.length > 0) && (
+            <button
+              type="button"
+              class={`detective-vis-btn${
+                mapAnnotationsVisible.value ? " is-on" : ""
+              }`}
+              onClick={() => {
+                mapAnnotationsVisible.value = !mapAnnotationsVisible.value;
+                soundTick();
+              }}
+              aria-pressed={mapAnnotationsVisible.value}
+              data-tip={mapAnnotationsVisible.value
+                ? "Hide investigation marks"
+                : "Show investigation marks"}
+            >
+              <span>
+                {mapAnnotationsVisible.value ? "Marks on" : "Marks hidden"}
+              </span>
+            </button>
+          )}
+          {isLocked && (
+            <button
+              type="button"
+              class="detective-unlock-btn"
+              onClick={() => {
+                mapAnnotateLocked.value = false;
+                soundToggle(false);
+              }}
+            >
+              Unlock
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  function renderDetectiveOverlay(inFullscreen: boolean) {
+    const shouldRender = mapAnnotateLocked.value ||
+      (mapAnnotationsVisible.value &&
+        (overlayMarkCount.value > 0 || activeSnapId.value !== null));
+    if (!shouldRender) return null;
+    // Only mount one live overlay instance at a time (fullscreen vs inline)
+    if (isFullscreen.value !== inFullscreen) return null;
+    return (
+      <div
+        class={`detective-overlay${
+          mapAnnotateLocked.value ? " is-interactive" : " is-passive"
+        }`}
+      >
+        <SharedWhiteboard
+          key={`${conversationData.value?.conversation.id ?? "local"}-${
+            activeSnapId.value ?? "live"
+          }-${inFullscreen ? "fs" : "in"}`}
+          roomId="detective-overlay"
+          initialScene={activeOverlayScene.value}
+          readOnly={readOnly}
+          overlayMode
+          interactive={mapAnnotateLocked.value && !readOnly}
+          topics={conversationData.value?.nodes}
+          onSceneChange={handleOverlaySceneChange}
+          onCountChange={(n) => (overlayMarkCount.value = n)}
+          padRef={overlayPadRef}
+        />
+      </div>
+    );
+  }
+
   return (
     <div class="topic-map-root relative flex h-full w-full flex-col">
-      <div class="topic-map-stage relative flex-1 min-h-0 w-full">
+      <div
+        class={`topic-map-stage relative flex-1 min-h-0 w-full${
+          mapAnnotateLocked.value ? " is-detective-locked" : ""
+        }`}
+      >
         <div
           ref={svgContainerRef}
-          class="topic-map-canvas topic-map-canvas--bleed w-full overflow-hidden"
+          class={`topic-map-canvas topic-map-canvas--bleed w-full overflow-hidden${
+            mapAnnotateLocked.value ? " is-map-locked" : ""
+          }`}
           style="height: 100%; min-height: 440px;"
         />
-        {renderLinkingBanner()}
-        {renderSearchBox()}
-        {renderControls()}
-        <div class="topic-map-inspector-desktop">
-          {renderNodeDetail()}
-          {renderEdgeDetail()}
-        </div>
+        {renderDetectiveOverlay(false)}
+        {renderDetectiveBar()}
+        {!mapAnnotateLocked.value && renderLinkingBanner()}
+        {!mapAnnotateLocked.value && renderSearchBox()}
+        {!mapAnnotateLocked.value && renderControls()}
+        {!mapAnnotateLocked.value && (
+          <div class="topic-map-inspector-desktop">
+            {renderNodeDetail()}
+            {renderEdgeDetail()}
+          </div>
+        )}
       </div>
 
       {/* Mobile non-blocking drawer below the canvas so tapping a node never blacks out the map */}
-      {(selectedNode || selectedEdge) && (
+      {!mapAnnotateLocked.value && (selectedNode || selectedEdge) && (
         <div class="topic-map-inspector-mobile">
           {renderNodeDetail()}
           {renderEdgeDetail()}
@@ -1731,6 +2117,22 @@ export default function ForceDirectedGraph(
                 <div class="topic-map-fullscreen__actions">
                   <button
                     type="button"
+                    class={`topic-annotate-toggle${
+                      mapAnnotateLocked.value ? " is-locked" : ""
+                    }`}
+                    aria-pressed={mapAnnotateLocked.value}
+                    onClick={() => {
+                      const next = !mapAnnotateLocked.value;
+                      mapAnnotateLocked.value = next;
+                      soundToggle(next);
+                    }}
+                  >
+                    <span>
+                      {mapAnnotateLocked.value ? "Unlock map" : "Annotate"}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
                     class="topic-fs-btn topic-fs-btn--pill"
                     onClick={exportAsPng}
                     aria-label="Save map as PNG"
@@ -1748,16 +2150,24 @@ export default function ForceDirectedGraph(
                   </button>
                 </div>
               </div>
-              <div class="topic-map-fullscreen__stage">
+              <div
+                class={`topic-map-fullscreen__stage${
+                  mapAnnotateLocked.value ? " is-detective-locked" : ""
+                }`}
+              >
                 <div
                   ref={fullscreenContainerRef}
-                  class="topic-map-canvas topic-map-fullscreen__canvas"
+                  class={`topic-map-canvas topic-map-fullscreen__canvas${
+                    mapAnnotateLocked.value ? " is-map-locked" : ""
+                  }`}
                 />
-                {renderLinkingBanner()}
-                {renderSearchBox()}
-                {renderControls()}
-                {renderNodeDetail()}
-                {renderEdgeDetail()}
+                {renderDetectiveOverlay(true)}
+                {renderDetectiveBar()}
+                {!mapAnnotateLocked.value && renderLinkingBanner()}
+                {!mapAnnotateLocked.value && renderSearchBox()}
+                {!mapAnnotateLocked.value && renderControls()}
+                {!mapAnnotateLocked.value && renderNodeDetail()}
+                {!mapAnnotateLocked.value && renderEdgeDetail()}
               </div>
             </div>
           </div>

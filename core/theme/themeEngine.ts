@@ -19,7 +19,7 @@ export type { Theme, ThemeSystemConfig };
  * var maps) carry this schema version. Bump whenever tokens or generator taste
  * change materially — stale saved payloads are discarded on first paint instead
  * of replaying frozen old vars forever. Mirror the literal in _app.tsx. */
-export const SHUFFLE_SCHEMA_VERSION = 16;
+export const SHUFFLE_SCHEMA_VERSION = 17;
 
 /** All theme-managed extra CSS vars that any named theme, SHUFFLE roll, or
  * legacy FOUC cache might paint on :root — cleared when a new theme omits them
@@ -38,6 +38,32 @@ const MANAGED_CSS_VAR_KEYS = [
   "--cta-plate-hover",
   "--accent-2",
   "--accent-3",
+  "--glow-primary",
+  "--glow-secondary",
+  "--speaker-0",
+  "--speaker-1",
+  "--speaker-2",
+  "--speaker-3",
+  "--speaker-4",
+  "--speaker-5",
+  "--speaker-6",
+  "--speaker-7",
+  "--speaker-text-0",
+  "--speaker-text-1",
+  "--speaker-text-2",
+  "--speaker-text-3",
+  "--speaker-text-4",
+  "--speaker-text-5",
+  "--speaker-text-6",
+  "--speaker-text-7",
+  "--sketch-ink-0",
+  "--sketch-ink-1",
+  "--sketch-ink-2",
+  "--sketch-ink-3",
+  "--sketch-hl-0",
+  "--sketch-hl-1",
+  "--sketch-hl-2",
+  "--sketch-hl-3",
 ];
 
 // ===================================================================
@@ -165,6 +191,18 @@ export class ThemeSystem {
 
     // Persist selection
     this.saveTheme(theme);
+
+    // Notify islands (e.g. SharedWhiteboard 4-color in-theme palette) to refresh.
+    if (
+      typeof globalThis.dispatchEvent === "function" &&
+      typeof CustomEvent !== "undefined"
+    ) {
+      globalThis.dispatchEvent(
+        new CustomEvent("promapper:theme-change", {
+          detail: { name: theme.name },
+        }),
+      );
+    }
   }
 
   /**

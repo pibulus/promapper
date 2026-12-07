@@ -74,9 +74,19 @@ export function applyRemoteConversation(data: ConversationData): void {
       ? {
         ...data,
         ...(mine.notes !== undefined ? { notes: mine.notes } : {}),
+        ...(mine.noteTabs !== undefined ? { noteTabs: mine.noteTabs } : {}),
         ...(mine.magpie !== undefined ? { magpie: mine.magpie } : {}),
         ...(mine.whiteboardScene !== undefined
           ? { whiteboardScene: mine.whiteboardScene }
+          : {}),
+        ...(mine.mapAnnotations !== undefined
+          ? { mapAnnotations: mine.mapAnnotations }
+          : {}),
+        ...(mine.detectiveSnapshots !== undefined
+          ? { detectiveSnapshots: mine.detectiveSnapshots }
+          : {}),
+        ...(mine.activeDetectiveSnapshotId !== undefined
+          ? { activeDetectiveSnapshotId: mine.activeDetectiveSnapshotId }
           : {}),
         ...(mine.deletedTopicLabels?.length
           ? { deletedTopicLabels: mine.deletedTopicLabels }

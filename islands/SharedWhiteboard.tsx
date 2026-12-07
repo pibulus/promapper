@@ -34,12 +34,19 @@ export interface SketchPadHandle {
   dropTopics: () => number;
   flush: () => void;
   clear: () => void;
+  getScene: () => string;
+  loadScene: (scene: string | undefined) => void;
+  getCanvas: () => HTMLCanvasElement | null;
 }
 
 interface SharedWhiteboardProps {
   roomId: string;
   initialScene?: string;
   readOnly?: boolean;
+  /** Transparent overlay mode for drawing directly on top of the locked Topic Map. */
+  overlayMode?: boolean;
+  /** In overlayMode, false renders marks passively with pointer-events disabled. */
+  interactive?: boolean;
   topics?: SketchTopicInput[];
   onSceneChange?: (scene: string) => void;
   onCountChange?: (count: number) => void;
@@ -63,23 +70,31 @@ interface EditingNoteState {
 
 const WARM_PAPER = "#fffdf5";
 const WARM_INK = "#1f1c18";
-const PEN_COLORS = ["#1f1c18", "#d6456b", "#2b61e6", "#23865f", "#c26a19"];
-const MARKER_COLORS = ["#fde047", "#fda4af", "#93c5fd", "#86efac", "#fdba74"];
-const COLOR_LABELS: Record<string, string> = {
-  "#1f1c18": "Carbon ink",
-  "#d6456b": "Riso rose",
-  "#2b61e6": "Cobalt ink",
-  "#23865f": "Forest ink",
-  "#c26a19": "Amber ink",
-  "#fde047": "Sun marker",
-  "#fda4af": "Petal marker",
-  "#93c5fd": "Sky marker",
-  "#86efac": "Mint marker",
-  "#fdba74": "Peach marker",
-};
-const PEN_THIN = 2.5;
-const PEN_BOLD = 5.5;
-const MARKER_SIZE = 18;
+const DEFAULT_PEN_COLORS = ["#1f1c18", "#ff3d9a", "#ff6a1a", "#2f6bff"];
+const DEFAULT_MARKER_COLORS = ["#ffe600", "#ff99cc", "#ffbe7a", "#8ce6ff"];
+const PEN_LABELS = ["Charcoal ink", "Hero ink", "Companion ink", "Spark ink"];
+const MARKER_LABELS = [
+  "Fluoro sun",
+  "Hero highlight",
+  "Companion highlight",
+  "Spark highlight",
+];
+
+function readThemePalette(
+  prefix: "--sketch-ink-" | "--sketch-hl-",
+  fallbacks: readonly string[],
+): string[] {
+  if (!IS_BROWSER || typeof document === "undefined") return [...fallbacks];
+  const cs = getComputedStyle(document.documentElement);
+  return fallbacks.map((fb, idx) => {
+    const val = cs.getPropertyValue(`${prefix}${idx}`).trim();
+    return /^#[0-9a-f]{3,8}$/i.test(val) ? val : fb;
+  });
+}
+
+const PEN_THIN = 4.6;
+const PEN_BOLD = 8.8;
+const MARKER_SIZE = 22;
 const NOTE_WIDTH = 186;
 const NOTE_PAD_X = 12;
 const NOTE_PAD_Y = 10;
@@ -361,6 +376,8 @@ function strokeHitByPoint(stroke: SketchStroke, p: SketchPoint): boolean {
 export default function SharedWhiteboard({
   initialScene,
   readOnly = false,
+  overlayMode = false,
+  interactive = true,
   topics = [],
   onSceneChange,
   onCountChange,
@@ -400,9 +417,32 @@ export default function SharedWhiteboard({
   }>({ kind: "idle", pointerId: -1, eraseBatch: [] });
 
   const [tool, setTool] = useState<SketchTool>("pen");
-  const [penColor, setPenColor] = useState<string>(PEN_COLORS[0]);
-  const [markerColor, setMarkerColor] = useState<string>(MARKER_COLORS[0]);
+  const [penPalette, setPenPalette] = useState<string[]>(() =>
+    readThemePalette("--sketch-ink-", DEFAULT_PEN_COLORS)
+  );
+  const [markerPalette, setMarkerPalette] = useState<string[]>(() =>
+    readThemePalette("--sketch-hl-", DEFAULT_MARKER_COLORS)
+  );
+  const [penSlot, setPenSlot] = useState<number>(1);
+  const [markerSlot, setMarkerSlot] = useState<number>(0);
+  const penColor = penPalette[penSlot] ?? penPalette[0] ?? WARM_INK;
+  const markerColor = markerPalette[markerSlot] ?? markerPalette[0] ??
+    "#ffe600";
   const [penSize, setPenSize] = useState<number>(PEN_THIN);
+
+  // Keep the 4 vibrant canvas swatches dynamically synced with the active theme.
+  useEffect(() => {
+    if (!IS_BROWSER) return;
+    const syncPalette = () => {
+      setPenPalette(readThemePalette("--sketch-ink-", DEFAULT_PEN_COLORS));
+      setMarkerPalette(readThemePalette("--sketch-hl-", DEFAULT_MARKER_COLORS));
+    };
+    syncPalette();
+    globalThis.addEventListener("promapper:theme-change", syncPalette);
+    return () => {
+      globalThis.removeEventListener("promapper:theme-change", syncPalette);
+    };
+  }, []);
   const [activeCount, setActiveCount] = useState<number>(() =>
     activeElementsCount(elementsRef.current)
   );
@@ -629,6 +669,9 @@ export default function SharedWhiteboard({
       return;
     }
     const id = `n_${crypto.randomUUID().slice(0, 8)}`;
+    const noteTint = callbacksRef.current.penColor === WARM_INK
+      ? callbacksRef.current.markerColor
+      : callbacksRef.current.penColor;
     const note: SketchNote = {
       id,
       version: 1,
@@ -636,6 +679,7 @@ export default function SharedWhiteboard({
       x: editing.worldX,
       y: editing.worldY,
       text: trimmed,
+      color: noteTint,
     };
     els.push(note);
     elementsRef.current = els;
@@ -801,7 +845,7 @@ export default function SharedWhiteboard({
     });
   }
 
-  // Expose imperative handle cleanly to DashboardIsland (PNG, Drop topics, Flush, Clear)
+  // Expose imperative handle cleanly to DashboardIsland & ForceDirectedGraph
   useEffect(() => {
     if (!padRef) return;
     const handle: SketchPadHandle = {
@@ -809,6 +853,16 @@ export default function SharedWhiteboard({
       dropTopics: handleDropTopics,
       flush: flushEmit,
       clear: handleClear,
+      getScene: () => serializeScene(elementsRef.current),
+      loadScene: (scene: string | undefined) => {
+        lastSerializedRef.current = scene ?? "";
+        elementsRef.current = parseSketchElements(scene);
+        undoStackRef.current = [];
+        setUndoDepth(0);
+        syncCounts();
+        drawCanvas();
+      },
+      getCanvas: () => canvasRef.current,
     };
     padRef.current = handle;
     return () => {
@@ -859,7 +913,7 @@ export default function SharedWhiteboard({
 
   // Subscribe to remote room updates cleanly without emitting echoes
   useEffect(() => {
-    if (!IS_BROWSER) return;
+    if (!IS_BROWSER || overlayMode) return;
     const unsubscribe = remoteWhiteboardUpdate.subscribe((scene) => {
       if (!scene) return;
       const localScene = serializeScene(elementsRef.current);
@@ -1273,26 +1327,30 @@ export default function SharedWhiteboard({
     openNoteEditorAt(wx, wy, hit);
   }
 
-  const swatches = tool === "marker" ? MARKER_COLORS : PEN_COLORS;
-  const activeColor = tool === "marker" ? markerColor : penColor;
-  const showEmptyCue = activeCount === 0 && !editingNote;
+  const swatches = tool === "marker" ? markerPalette : penPalette;
+  const swatchLabels = tool === "marker" ? MARKER_LABELS : PEN_LABELS;
+  const activeSlot = tool === "marker" ? markerSlot : penSlot;
+  const showEmptyCue = !overlayMode && activeCount === 0 && !editingNote;
+  const isPassiveOverlay = overlayMode && !interactive;
 
   return (
     <div
-      class={`shared-whiteboard sketch-pad${readOnly ? " is-readonly" : ""}`}
+      class={`shared-whiteboard sketch-pad${readOnly ? " is-readonly" : ""}${
+        overlayMode ? " sketch-pad--overlay" : ""
+      }${isPassiveOverlay ? " is-passive" : ""}`}
       ref={wrapRef}
-      tabIndex={0}
-      aria-label="Sketch canvas"
+      tabIndex={isPassiveOverlay ? -1 : 0}
+      aria-label={overlayMode ? "Detective map annotations" : "Sketch canvas"}
       data-tool={tool}
     >
       <canvas
         ref={canvasRef}
         class="sketch-pad__canvas"
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerUp}
-        onPointerCancel={onPointerUp}
-        onDblClick={onDoubleClick}
+        onPointerDown={isPassiveOverlay ? undefined : onPointerDown}
+        onPointerMove={isPassiveOverlay ? undefined : onPointerMove}
+        onPointerUp={isPassiveOverlay ? undefined : onPointerUp}
+        onPointerCancel={isPassiveOverlay ? undefined : onPointerUp}
+        onDblClick={isPassiveOverlay ? undefined : onDoubleClick}
       />
 
       {showEmptyCue && (
@@ -1337,7 +1395,7 @@ export default function SharedWhiteboard({
         />
       )}
 
-      {readOnly
+      {isPassiveOverlay ? null : readOnly
         ? (
           <div class="sketch-pad__readonly">
             <span>View only</span>
@@ -1460,20 +1518,20 @@ export default function SharedWhiteboard({
                   role="group"
                   aria-label="Ink colour"
                 >
-                  {swatches.map((hex) => {
-                    const selected = activeColor === hex;
+                  {swatches.map((hex, idx) => {
+                    const selected = activeSlot === idx;
                     return (
                       <button
-                        key={hex}
+                        key={`${tool}-${idx}`}
                         type="button"
                         class={`sketch-swatch${selected ? " is-selected" : ""}`}
                         style={{ backgroundColor: hex }}
-                        aria-label={COLOR_LABELS[hex] ?? hex}
+                        aria-label={swatchLabels[idx] ?? hex}
                         aria-pressed={selected}
                         onClick={() => {
                           soundTick();
-                          if (tool === "marker") setMarkerColor(hex);
-                          else setPenColor(hex);
+                          if (tool === "marker") setMarkerSlot(idx);
+                          else setPenSlot(idx);
                         }}
                       />
                     );

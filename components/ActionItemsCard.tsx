@@ -31,7 +31,7 @@ import {
 } from "@signals/conversationStore.ts";
 import { activeTopicId } from "@signals/topicLensStore.ts";
 import { matchTopicEvidence } from "@utils/topicMatch.ts";
-import { speakerColor } from "@core/theme/speakerColors.ts";
+import { speakerColor, speakerTextColor } from "@core/theme/speakerColors.ts";
 import {
   DOT_COLORS,
   parseQuickAdd,
@@ -867,6 +867,10 @@ export default function ActionItemsCard(
                             // takes over once it fires. Anything stricter
                             // would kill scrolling over the list on touch.
                             touchAction: canDrag ? "pan-y" : undefined,
+                            "--row-accent": item.color ||
+                              (item.assignee
+                                ? speakerColor(item.assignee, speakers)
+                                : "var(--color-accent)"),
                             ...(doneIndex >= 0
                               ? { "--stagger": String(doneIndex) }
                               : {}),
@@ -967,17 +971,10 @@ export default function ActionItemsCard(
                                         // person's color once a name exists
                                         style={editingAssignee.value.trim()
                                           ? {
-                                            // Deepened, not raw: the bare
-                                            // palette hex on card cream runs
-                                            // 2.81-3.82:1. 70% keeps the most
-                                            // identity colour that still
-                                            // clears AA (4.69-5.93:1).
-                                            color: `color-mix(in srgb, ${
-                                              speakerColor(
-                                                editingAssignee.value.trim(),
-                                                speakers,
-                                              )
-                                            } 70%, var(--soft-black))`,
+                                            color: speakerTextColor(
+                                              editingAssignee.value.trim(),
+                                              speakers,
+                                            ),
                                           }
                                           : undefined}
                                       >
@@ -1214,6 +1211,10 @@ export default function ActionItemsCard(
                                             class="action-person-chip"
                                             style={{
                                               "--person-color": speakerColor(
+                                                item.assignee,
+                                                speakers,
+                                              ),
+                                              "--person-text": speakerTextColor(
                                                 item.assignee,
                                                 speakers,
                                               ),

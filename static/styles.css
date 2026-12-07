@@ -20,39 +20,34 @@
   /* ===================================================================
      THEME SYSTEM - Dynamic runtime color variables
      ================================================================ */
-  /* Defaults = DAYBREAK (overridden by theme system + FOUC script):
-     electric cobalt accent on a richer coral sky (sharpened Aug 19 — the
-     old #4a7bc9/#ffe2cf read too faint). The old hot-pink default meant
-     every fresh load opened on bubblegum. */
-  --color-base: linear-gradient(135deg, #ffc79a 0%, #ffab80 100%);
-  --color-base-solid: #ffb98a;
-  /* Warm near-white, never absolute #fff — matches DAYBREAK's own secondary in
-     themes.ts and the value SHUFFLE writes at runtime, so the pre-hydration
-     paint agrees with the settled one instead of flashing a cold white veil. */
-  --color-secondary: rgba(255, 253, 245, 0.72);
-  --color-accent: #2f6bff;
-  --color-text: #232a3a;
-  /* Matches DAYBREAK's own textSecondary (core/theme/themes.ts) — the raw
-     default was #6b7386, 4.25:1 on cream, i.e. every helper line, footer and
-     placeholder rendered below AA until the theme engine's JS caught up. The
-     shipped themes are already pinned ≥4.5 by theme_contrast_test.ts; this is
-     the one copy of the token that wasn't. */
-  --color-text-secondary: #656d80;
-  --color-border: rgba(35, 42, 58, 0.1);
-  /* AIRY SKY wash: colored at the top, fading into warm cream where the
-     components live (mirror of WARM_BG in core/theme/themes.ts + the
-     _app.tsx FOUC map). A full-bleed saturated field read as "a toy" —
-     the cream floor is what makes it breathe. */
+  /* Defaults = DAYBREAK ("Neon Dusk" — soft neon pink + dusky amber glow):
+     mirrors core/theme/themes.ts so pre-hydration first paint matches 100%. */
+  --color-base: linear-gradient(135deg, #ffd4e6 0%, #ffd5a8 100%);
+  --color-base-solid: #ffd6c8;
+  --color-secondary: rgba(255, 253, 245, 0.78);
+  --color-accent: #ff3d9a;
+  --color-text: #231c24;
+  --color-text-secondary: #615663;
+  --color-border: rgba(35, 28, 36, 0.12);
+  --glow-primary: #ff64b4;
+  --glow-secondary: #ffc966;
   --gradient-bg:
     radial-gradient(
-    circle at 18% 0%,
-    rgba(255, 148, 92, 0.92),
-    transparent 54%
-  ), radial-gradient(
-    circle at 82% 6%,
-    rgba(255, 120, 86, 0.75),
-    transparent 54%
-  ), linear-gradient(168deg, #ff9a5c 0%, #ffc296 38%, #ffe8d0 78%);
+      ellipse 68% 58% at 14% 6%,
+      rgba(255, 118, 186, 0.42),
+      transparent 64%
+    ),
+    radial-gradient(
+      ellipse 72% 62% at 86% 12%,
+      rgba(255, 186, 108, 0.52),
+      transparent 66%
+    ),
+    radial-gradient(
+      ellipse 64% 55% at 54% 96%,
+      rgba(255, 152, 198, 0.30),
+      transparent 68%
+    ),
+    linear-gradient(164deg, #ffece2 0%, #fff4ec 46%, #fffaf2 100%);
 
   /* ===================================================================
      TOKYO HI-FI FUNCTIONALISM TOKENS
@@ -162,13 +157,23 @@
   --ink-border-thin: 2px solid var(--ink-carbon);
   --ink-border-hairline: 1px solid var(--ink-carbon);
 
-  /* 3-Tier Elevation Tokens */
-  --elev-1-border: 2px solid var(--line-ink);
-  --elev-1-shadow: 3px 3px 0px var(--line-ink);
-  --elev-1-shadow-popover: 4px 4px 0px var(--line-ink);
-  --elev-1-shadow-cta: 2px 2px 0px var(--line-ink);
-  --elev-1-shadow-cta-hover: 3px 3px 0px var(--line-ink);
-  --elev-1-shadow-cta-active: 1px 1px 0px var(--line-ink);
+  /* 3-Tier Elevation Tokens — Luminous Soft Neo Toybrut (softer border weight
+     + airy ambient shadow paired with crisp tactile offset) */
+  --elev-1-border: 1.5px solid color-mix(in srgb, var(--line-ink) 48%, transparent);
+  --elev-1-shadow:
+    0 10px 28px -10px color-mix(in srgb, var(--glow-primary, var(--color-accent)) 22%, rgba(30, 23, 20, 0.12)),
+    2px 3px 0px color-mix(in srgb, var(--line-ink) 26%, transparent),
+    inset 0 1px 0 rgba(255, 254, 247, 0.9);
+  --elev-1-shadow-popover:
+    0 16px 36px -10px color-mix(in srgb, var(--glow-primary, var(--color-accent)) 24%, rgba(30, 23, 20, 0.18)),
+    3px 3px 0px color-mix(in srgb, var(--line-ink) 32%, transparent);
+  --elev-1-shadow-cta:
+    0 4px 14px -4px color-mix(in srgb, var(--glow-primary, var(--color-accent)) 35%, rgba(30, 23, 20, 0.16)),
+    2px 2px 0px color-mix(in srgb, var(--line-ink) 68%, transparent);
+  --elev-1-shadow-cta-hover:
+    0 8px 20px -4px color-mix(in srgb, var(--glow-primary, var(--color-accent)) 44%, rgba(30, 23, 20, 0.2)),
+    3px 3px 0px color-mix(in srgb, var(--line-ink) 74%, transparent);
+  --elev-1-shadow-cta-active: 1px 1px 0px color-mix(in srgb, var(--line-ink) 72%, transparent);
 
   --elev-2-bg: var(--paper-recessed);
   --elev-2-bg-hover: color-mix(
@@ -294,50 +299,69 @@
      by construction (edit here → propagates to every card/button/chip).
      ================================================================ */
 
-  /* --accent-strong / --accent-ink / --accent-fill default to DAYBREAK's
-     AA-solved OKLCH companion (#2b61e6: 4.75:1 on cream, 5.25:1 with warm
-     white). Both curated themes and SHUFFLE rolls override these through the
-     same OKLCH solver pipeline (core/theme/randomTheme.ts). */
-  --accent-strong: #2b61e6;
-  --accent-ink: #2b61e6; /* accent-colored text/icons/borders */
-  --accent-fill: #2b61e6; /* accent solids that carry warm-white ink */
+  --accent-strong: #c81b72;
+  --accent-ink: #c81b72; /* accent-colored text/icons/borders */
+  --accent-fill: #c81b72; /* accent solids that carry warm-white ink */
 
-  /* Card header band — mono tint solved per theme/roll. */
-  --header-band: #7698f3;
+  /* Card header band — luminous mono tint solved per theme/roll. */
+  --header-band: #ff7ab8;
   --header-band-ink: #1f1c18;
+  --accent-2: #ff8a2b;
+  --accent-3: #2f6bff;
 
   /* 3-Role Color Randomizer Contract:
-     Role 1 (Desk Backdrop)   → --role-desk (confident warm/pastel desk mat)
-     Role 2 (Header Wash)     → --role-header-wash (contrasting pastel wash)
+     Role 1 (Desk Backdrop)   → --role-desk (luminous ambient desk glow)
+     Role 2 (Header Wash)     → --role-header-wash (translucent luminous wash)
      Role 3 (Enamel Accent)   → --role-enamel (saturated pop for CTAs/selected) */
   --role-desk: color-mix(
     in srgb,
-    var(--color-base-solid) 76%,
+    var(--color-base-solid) 62%,
     var(--paper-cream)
   );
-  --role-header-wash: color-mix(
-    in srgb,
-    var(--header-band) 32%,
-    var(--paper-cream)
+  --role-header-wash: linear-gradient(
+    122deg,
+    color-mix(in srgb, var(--header-band) 26%, rgba(255, 254, 247, 0.86)) 0%,
+    color-mix(in srgb, var(--glow-secondary, var(--cta-plate)) 18%, rgba(255, 254, 247, 0.82)) 100%
   );
   --role-enamel: var(--cta-plate);
   --role-enamel-hover: var(--cta-plate-hover);
   --role-enamel-ink: var(--ink-carbon);
 
-  /* Module header wash — 32% wash of the solved band over clean cream paper
-     so header bands stay playful and crisp without muddy beige shift. */
+  /* Module header wash */
   --module-header-wash: var(--role-header-wash);
 
-  /* MONO HEADERS (July 20 ruling): every card band is THE accent band —
-     one colour, consistent across the rack. */
+  /* CTA CANDY PLATE — bright fill with warm-black ink. */
+  --cta-plate: #ff77b7;
+  --cta-plate-border: color-mix(in srgb, var(--line-ink) 78%, transparent);
+  --cta-plate-hover: #ff5ca9;
 
-  /* CTA CANDY PLATE — bright fill with warm-black ink and a chunky toybrut
-     border. Defaults match DAYBREAK's solved plate + richer hover pair; every
-     named theme and SHUFFLE roll overrides both so hover always deepens cleanly
-     while clearing WCAG AA (>= 4.6:1). */
-  --cta-plate: #6990f5;
-  --cta-plate-border: var(--line-ink);
-  --cta-plate-hover: #5780f0;
+  /* Default luminous theme-derived speaker tokens (overridden per theme) */
+  --speaker-0: #f03892;
+  --speaker-1: #2f6bff;
+  --speaker-2: #e05614;
+  --speaker-3: #10a36e;
+  --speaker-4: #8c46f5;
+  --speaker-5: #0089c9;
+  --speaker-6: #d96b16;
+  --speaker-7: #de3574;
+  --speaker-text-0: #b51465;
+  --speaker-text-1: #1b48b8;
+  --speaker-text-2: #2e221d;
+  --speaker-text-3: #0a754e;
+  --speaker-text-4: #6622c9;
+  --speaker-text-5: #066690;
+  --speaker-text-6: #2d2419;
+  --speaker-text-7: #a91657;
+
+  /* Default 4-color in-theme sketch palette */
+  --sketch-ink-0: #1f1c18;
+  --sketch-ink-1: #ff3d9a;
+  --sketch-ink-2: #ff6a1a;
+  --sketch-ink-3: #2f6bff;
+  --sketch-hl-0: #ffe600;
+  --sketch-hl-1: #ff99cc;
+  --sketch-hl-2: #ffbe7a;
+  --sketch-hl-3: #8ce6ff;
 
   /* One button system: identical height + radius across every variant. */
   --btn-height: 2.75rem; /* 44px — iOS touch target */
@@ -1213,20 +1237,10 @@ html.is-board-dragging [data-tip]::before {
   min-height: 100vh;
   min-height: 100dvh;
   position: relative;
-  /* Layer 0, THE DESK (Role 1): confident warm/pastel desk mat carrying the
-     active theme's ground family while module bodies stay locked to cream paper. */
-  background:
-    radial-gradient(
-    ellipse 85% 65% at 72% 0%,
-    color-mix(in srgb, var(--color-base-solid) 92%, transparent),
-    transparent 72%
-  ),
-    radial-gradient(
-    ellipse 80% 60% at 15% 100%,
-    color-mix(in srgb, var(--color-base-solid) 60%, var(--paper-cream)),
-    transparent 75%
-  ),
-    var(--role-desk);
+  /* Layer 0, LUMINOUS AMBIENT DESK: airy Spellbreak-inspired multi-orb warm
+     glow breathing behind frosted cream glass cards. */
+  background: var(--gradient-bg);
+  background-attachment: fixed;
   /* clip, NOT hidden: hidden makes the scene a (never-scrolling) scroll
      container, which kills the footer's position:sticky. */
   overflow: clip;
@@ -2012,7 +2026,8 @@ html.is-board-dragging [data-tip]::before {
   border: 1px solid var(--line-ink-soft);
   background: var(--paper-cream);
   box-shadow: none;
-  transition: background 140ms ease, border-color 140ms ease, transform 120ms ease;
+  transition: background 140ms ease, border-color 140ms ease, transform 120ms
+    ease;
   cursor: pointer;
 }
 
@@ -3594,7 +3609,8 @@ html.is-board-dragging [data-tip]::before {
   white-space: nowrap;
   line-height: 1.2;
   font-size: clamp(0.95rem, 7.5cqi, 1.35rem);
-  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms ease;
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms
+    ease;
 }
 .magpie-smile-btn:hover {
   opacity: 1;
@@ -3885,12 +3901,152 @@ html.is-board-dragging [data-tip]::before {
   }
 }
 
-/* Notes module — a calm page inside the card. Joins the one prose system
-   (13px / 1.5, same as transcript + summary) so a note reads as kin to the
-   rest of the board, not a stray textarea. */
+/* Notes module — multi-note tabbed scratch hub */
+.notes-tabs-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.36rem var(--card-padding) 0.32rem;
+  background: color-mix(in srgb, var(--paper-recessed) 65%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--line-ink) 12%, transparent);
+  overflow-x: auto;
+  scrollbar-width: none;
+  flex-shrink: 0;
+}
+.notes-tabs-bar::-webkit-scrollbar {
+  display: none;
+}
+
+.notes-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.22rem;
+  max-width: 9.5rem;
+  padding: 0.16rem 0.38rem 0.16rem 0.44rem;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--line-ink) 16%, transparent);
+  background: color-mix(in srgb, var(--note-tint, transparent) 12%, rgba(255,
+    253, 245, 0.72));
+  color: var(--ink-secondary);
+  font-family: var(--font-display);
+  font-size: 0.72rem;
+  font-weight: 600;
+  flex-shrink: 0;
+  transition: background 140ms ease, border-color 140ms ease, color 140ms ease,
+    box-shadow 140ms ease;
+}
+
+.notes-tab.is-active {
+  background: color-mix(in srgb, var(--note-tint, var(--role-enamel)) 22%,
+    var(--paper-cream));
+  border-color: color-mix(in srgb, var(--note-tint, var(--line-ink)) 62%,
+    var(--line-ink));
+  color: var(--ink-carbon);
+  font-weight: 700;
+  box-shadow: 1px 1.5px 0 color-mix(in srgb, var(--line-ink) 28%, transparent);
+}
+
+.notes-tab__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  min-width: 0;
+  padding: 0.08rem 0.12rem;
+  background: transparent;
+  border: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.notes-tab__dot,
+.notes-tab__tint {
+  width: 0.46rem;
+  height: 0.46rem;
+  border-radius: 999px;
+  background: var(--note-tint, color-mix(in srgb, var(--color-accent) 45%,
+    transparent));
+  border: 1px solid color-mix(in srgb, var(--line-ink) 35%, transparent);
+  flex-shrink: 0;
+  padding: 0;
+}
+
+.notes-tab__tint {
+  cursor: pointer;
+  transition: transform 120ms ease;
+}
+.notes-tab__tint:hover {
+  transform: scale(1.25);
+}
+
+.notes-tab__input {
+  width: 5.5rem;
+  padding: 0.04rem 0.24rem;
+  border: 1px solid var(--line-ink);
+  border-radius: 6px;
+  background: var(--paper-cream);
+  color: var(--ink-carbon);
+  font-family: var(--font-display);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.notes-tab__close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.1rem;
+  height: 1.1rem;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-secondary);
+  font-size: 0.62rem;
+  cursor: pointer;
+  opacity: 0.65;
+  transition: opacity 120ms ease, background 120ms ease, color 120ms ease;
+}
+.notes-tab__close:hover {
+  opacity: 1;
+  background: var(--accent-rose-wash);
+  color: var(--ink-carbon);
+}
+
+.notes-tab-add {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.45rem;
+  height: 1.45rem;
+  border-radius: 999px;
+  border: 1px dashed color-mix(in srgb, var(--line-ink) 34%, transparent);
+  background: rgba(255, 253, 245, 0.7);
+  color: var(--ink-secondary);
+  font-size: 0.66rem;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 120ms ease, border-color 120ms ease, color 120ms ease,
+    transform 120ms ease;
+}
+.notes-tab-add:hover {
+  border-style: solid;
+  border-color: var(--line-ink);
+  background: color-mix(in srgb, var(--role-enamel) 38%, var(--paper-cream));
+  color: var(--ink-carbon);
+  transform: scale(1.06);
+}
+
+.notes-module-body {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--note-tint, transparent) 7%, transparent) 0%,
+    transparent 45%
+  );
+}
+
 .notes-module-textarea {
   width: 100%;
-  min-height: 11rem;
+  min-height: 9.5rem;
   height: 100%;
   resize: none;
   border: none;
@@ -3910,17 +4066,20 @@ html.is-board-dragging [data-tip]::before {
 }
 
 .dashboard-card {
-  /* Tier 1 Desk Object: locked warm drafting cream, warm charcoal border &
-     hard offset shadow, friendly rounded corners. */
-  background: var(--paper-cream);
-  border-radius: 14px;
+  /* Tier 1 Frosted Warm-Cream Glass Card: airy glassmorphism over the luminous
+     ambient glow while keeping crisp warm paper legibility & Soft Neo Toybrut poise. */
+  background: color-mix(in srgb, var(--paper-cream) 84%, transparent);
+  backdrop-filter: blur(18px) saturate(1.22);
+  -webkit-backdrop-filter: blur(18px) saturate(1.22);
+  border-radius: 16px;
   border: var(--elev-1-border);
   box-shadow: var(--elev-1-shadow);
   height: 100%;
   overflow: hidden;
   transition:
     box-shadow 200ms cubic-bezier(0.22, 1, 0.36, 1),
-    border-color 180ms ease;
+    border-color 180ms ease,
+    background 180ms ease;
 }
 
 /* ===================================================================
@@ -4324,11 +4483,11 @@ html.is-board-dragging [data-tip]::before {
 }
 
 .dashboard-card-header {
-  /* Role 2: clean contrasting pastel header wash anchored to the card */
+  /* Role 2: luminous frosted glass header wash with a soft warm hairline */
   background: var(--role-header-wash);
   color: var(--ink-primary);
-  padding: 0.52rem var(--header-pad-x);
-  border-bottom: 1.5px solid var(--line-ink);
+  padding: 0.54rem var(--header-pad-x);
+  border-bottom: 1px solid color-mix(in srgb, var(--line-ink) 16%, transparent);
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -4477,10 +4636,9 @@ html.is-board-dragging [data-tip]::before {
 }
 
 .dashboard-card-body {
-  /* Solid warm-cream top buffer sits outside the scroll clip rect so the first
-     line of body text (Summary, Transcript, etc.) never clips tight against the
-     bottom border of the card header while scrolling. */
-  border-top: 0.5rem solid var(--paper-cream);
+  /* Transparent top buffer preserves frosted glass continuity while keeping the
+     first line of scrollable prose cleanly clear of the card header rule. */
+  border-top: 0.45rem solid transparent;
   padding: calc(var(--card-padding) - 0.35rem) var(--card-padding)
     var(--card-padding);
   scroll-padding-top: 0.65rem;
@@ -4766,20 +4924,28 @@ html.is-board-dragging [data-tip]::before {
 .action-items-list {
   display: flex;
   flex-direction: column;
-  gap: 0;
+  gap: 0.5rem;
+  padding-bottom: 0.25rem;
 }
 
+/* Chunky, colorful, unmistakably tactile & draggable task tiles */
 .action-item-card {
   position: relative;
-  padding: 0.78rem 0.35rem;
-  border: none;
-  border-bottom: 1px solid rgba(31, 28, 24, 0.1);
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
+  padding: 0.72rem 0.68rem 0.72rem 0.62rem;
+  border: 1.5px solid color-mix(in srgb, var(--line-ink) 22%, transparent);
+  border-left: 4px solid var(--row-accent, var(--color-accent));
+  border-radius: 12px;
+  background: linear-gradient(
+    135deg,
+    rgba(255, 253, 245, 0.94) 0%,
+    color-mix(in srgb, var(--row-accent, var(--color-accent)) 6%, #fbf1e4) 100%
+  );
+  box-shadow:
+    0 3px 10px -6px rgba(30, 23, 20, 0.14),
+    1.5px 2px 0px color-mix(in srgb, var(--line-ink) 18%, transparent);
   color: var(--ink-carbon);
   transition:
-    transform 160ms ease,
+    transform 160ms cubic-bezier(0.22, 1, 0.36, 1),
     box-shadow 160ms ease,
     border-color 160ms ease,
     background 160ms ease,
@@ -4792,21 +4958,29 @@ html.is-board-dragging [data-tip]::before {
 .porch-actions .action-item-card:last-child,
 .action-item-card:has(+ .action-done-toggle),
 .action-item-card:has(+ .action-item-card.is-editing) {
-  border-bottom-color: transparent;
+  border-bottom-color: color-mix(in srgb, var(--line-ink) 22%, transparent);
 }
 
 .action-item-card:hover {
-  transform: none;
-  box-shadow: none;
-  border-bottom-color: rgba(31, 28, 24, 0.14);
-  background: color-mix(in srgb, var(--paper-recessed) 60%, transparent);
+  transform: translateY(-1px);
+  border-color: color-mix(in srgb, var(--line-ink) 44%, transparent);
+  border-left-color: var(--row-accent, var(--color-accent));
+  box-shadow:
+    0 6px 16px -6px color-mix(in srgb, var(--row-accent, var(--color-accent))
+    28%, rgba(30, 23, 20, 0.14)),
+    2px 3px 0px color-mix(in srgb, var(--line-ink) 28%, transparent);
+  background: linear-gradient(
+    135deg,
+    #fffdf7 0%,
+    color-mix(in srgb, var(--row-accent, var(--color-accent)) 10%, #fbf1e4) 100%
+  );
 }
 
 .action-item-card.is-completed {
-  opacity: 0.6;
-  background: transparent;
-  border: none;
-  border-bottom: 1px solid rgba(31, 28, 24, 0.08);
+  opacity: 0.62;
+  background: color-mix(in srgb, var(--paper-recessed) 68%, transparent);
+  border: 1px dashed color-mix(in srgb, var(--line-ink) 18%, transparent);
+  border-left: 3px solid color-mix(in srgb, var(--line-ink) 22%, transparent);
   box-shadow: none;
   transform: none;
   transition:
@@ -4818,11 +4992,11 @@ html.is-board-dragging [data-tip]::before {
 }
 
 .action-item-card.is-completed:hover {
-  opacity: 0.82;
+  opacity: 0.84;
   transform: none;
   box-shadow: none;
-  background: color-mix(in srgb, var(--paper-recessed) 45%, transparent);
-  border-bottom-color: rgba(31, 28, 24, 0.12);
+  background: color-mix(in srgb, var(--paper-recessed) 85%, transparent);
+  border-color: color-mix(in srgb, var(--line-ink) 28%, transparent);
 }
 
 .action-item-card.is-completed .action-item-description {
@@ -4908,31 +5082,36 @@ html.is-board-dragging [data-tip]::before {
   }
 }
 
-/* Left-rail drag handle — hidden until row hover on desktop; soft cue on touch. */
+/* Left-rail drag handle — visibly inviting at rest so rows feel unmistakably draggable */
 .drag-handle {
   position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 1.15rem;
-  height: 1.5rem;
+  width: 1.25rem;
+  height: 1.55rem;
   border-radius: 6px;
-  opacity: 0;
+  opacity: 0.44;
   color: var(--ink-secondary);
-  font-size: 0.85rem;
+  background: color-mix(in srgb, var(--line-ink) 5%, transparent);
+  font-size: 0.82rem;
   cursor: grab;
   touch-action: none;
   transition:
     opacity 150ms ease,
     background 140ms ease,
-    color 140ms ease;
+    color 140ms ease,
+    transform 140ms ease;
 }
 
 .action-item-card:hover .drag-handle,
 .action-item-card:focus-within .drag-handle,
 .action-item-card.is-selected .drag-handle,
 .action-item-card.is-lifting .drag-handle {
-  opacity: 0.65;
+  opacity: 0.92;
+  background: color-mix(in srgb, var(--row-accent, var(--color-accent)) 16%,
+    var(--paper-cream));
+  color: var(--ink-carbon);
 }
 
 .drag-handle:hover {
@@ -5009,31 +5188,26 @@ html.is-board-dragging [data-tip]::before {
   transform: translateY(-1px);
 }
 
-/* @person chip — carries --person-color (set inline per item, from the same
-   SPEAKER_PALETTE that colors transcript names), NOT a flat hue. Sept 29
-   2026 fix: this used to hardcode amber regardless of --person-color, so
-   every assignee showed the same "cream yellow" chip despite the var
-   already being wired in the JSX — the design note above (Sept 15) always
-   said the chip should wear it, the CSS just never did. */
+/* @person chip — carries dynamic theme-derived --person-color + AA-solved --person-text */
 .action-person-chip {
   display: inline-flex;
   align-items: center;
-  padding: 0.12rem 0.5rem;
+  padding: 0.16rem 0.56rem;
   border-radius: 999px;
   background: color-mix(
     in srgb,
-    var(--person-color, transparent) 10%,
-    var(--surface-item-hover)
+    var(--person-color, var(--color-accent)) 15%,
+    var(--paper-cream)
   );
-  /* 62% speaker hue mixed into warm-black clears WCAG AA (5.57–6.89:1) for all
-     8 speaker hues while keeping each speaker's lively border & tint vivid. */
-  color: color-mix(
-    in srgb,
-    var(--person-color, var(--ink-secondary)) 62%,
-    var(--soft-black)
+  color: var(
+    --person-text,
+    color-mix(in srgb, var(--person-color, var(--ink-secondary)) 62%,
+    var(--soft-black))
   );
-  border: 1px solid
-    color-mix(in srgb, var(--person-color, var(--border-subtle)) 55%,
+  border: 1.5px solid
+    color-mix(in srgb, var(--person-color, var(--border-subtle)) 52%,
+    transparent);
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--person-color, transparent) 22%,
     transparent);
   font-family: var(--font-mono);
   font-size: var(--tiny-size);
@@ -5155,7 +5329,8 @@ html.is-board-dragging [data-tip]::before {
 .action-edit-text:focus {
   outline: none;
   border-color: rgba(31, 28, 24, 0.22);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-accent) 22%, transparent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-accent) 22%,
+    transparent);
 }
 
 /* The unfold: chips + actions rise out of the row (grid-track 0fr → 1fr is
@@ -6873,13 +7048,11 @@ html.is-board-dragging [data-tip]::before {
 }
 
 @media (min-width: 768px) {
-  .topic-viz-wrap:has(.topic-map-inspector-desktop .topic-node-detail)
-    .topic-viz-switcher {
+  .topic-viz-wrap:has(.topic-map-inspector-desktop .topic-node-detail) .topic-viz-switcher {
     left: calc(var(--topic-inspector-width) + 0.85rem);
   }
 
-  .topic-map-stage:has(.topic-map-inspector-desktop .topic-node-detail)
-    .topic-map-banner,
+  .topic-map-stage:has(.topic-map-inspector-desktop .topic-node-detail) .topic-map-banner,
   .topic-map-fullscreen__stage:has(.topic-node-detail) .topic-map-banner {
     left: calc(
       var(--topic-inspector-width) + (100% - var(--topic-inspector-width)) / 2
@@ -7119,20 +7292,30 @@ html.is-board-dragging [data-tip]::before {
   left: 0;
   bottom: 0;
   z-index: 14;
-  width: var(--topic-inspector-width, min(21rem, 44%));
+  width: var(--topic-inspector-width, min(21.5rem, 45%));
   height: 100%;
   max-height: none;
   display: flex;
   flex-direction: column;
-  gap: 0.7rem;
-  padding: 0.9rem 0.9rem 0.85rem;
+  gap: 0.72rem;
+  padding: 0.95rem 0.95rem 0.9rem;
   border: none;
-  border-right: 1.5px solid var(--line-ink);
+  border-right: 1.5px solid color-mix(in srgb, var(--line-ink) 32%,
+    transparent);
   border-radius: 0;
-  background: var(--paper-cream);
-  box-shadow: none;
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
+  /* Warm frosted parchment dossier — clearly separated from the crisp dotted map canvas */
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--header-band) 16%, rgba(251, 241, 228, 0.96)) 0%,
+    rgba(251, 241, 228, 0.95) 36%,
+    rgba(247, 234, 216, 0.96) 100%
+  );
+  box-shadow:
+    12px 0 30px -12px rgba(30, 23, 20, 0.2),
+    3px 0 0 color-mix(in srgb, var(--glow-primary, var(--color-accent)) 14%,
+    transparent);
+  backdrop-filter: blur(16px) saturate(1.15);
+  -webkit-backdrop-filter: blur(16px) saturate(1.15);
   overflow: hidden;
 }
 
@@ -7515,20 +7698,20 @@ html.is-board-dragging [data-tip]::before {
 .topic-voice-pill {
   display: inline-flex;
   align-items: center;
-  gap: 0.32rem;
-  padding: 0.16rem 0.5rem;
-  border: var(--elev-2-border);
+  gap: 0.34rem;
+  padding: 0.2rem 0.56rem;
+  border: 1px solid color-mix(in srgb, var(--line-ink) 18%, transparent);
   border-radius: 999px;
-  background: var(--paper-recessed);
+  background: rgba(255, 253, 245, 0.9);
   color: var(--ink-carbon);
   font-size: 0.72rem;
-  font-weight: 650;
-  box-shadow: none;
+  font-weight: 700;
+  box-shadow: 0 1px 3px rgba(30, 23, 20, 0.06);
 }
 
 .topic-voice-pill__dot {
-  width: 0.48rem;
-  height: 0.48rem;
+  width: 0.52rem;
+  height: 0.52rem;
   border-radius: 999px;
   flex-shrink: 0;
 }
@@ -7536,32 +7719,37 @@ html.is-board-dragging [data-tip]::before {
 .topic-node-mentions {
   display: flex;
   flex-direction: column;
-  gap: 0.3rem;
+  gap: 0.4rem;
 }
 
 .topic-node-mention-btn {
   display: block;
   width: 100%;
-  padding: 0.48rem 0.62rem;
-  border: none;
-  border-left: 3px solid var(--color-accent);
-  border-radius: 0 8px 8px 0;
-  background: var(--paper-recessed);
+  padding: 0.56rem 0.7rem;
+  border: 1px solid color-mix(in srgb, var(--line-ink) 14%, transparent);
+  border-left: 3.5px solid var(--mention-accent, var(--color-accent));
+  border-radius: 6px 10px 10px 6px;
+  background: rgba(255, 253, 245, 0.92);
   color: var(--ink-carbon);
-  font-size: 0.75rem;
-  line-height: 1.42;
+  font-size: 0.76rem;
+  line-height: 1.46;
   text-align: left;
-  box-shadow: none;
+  box-shadow: 0 2px 8px -4px rgba(30, 23, 20, 0.1);
   cursor: pointer;
-  transition: border-color 120ms ease, background 120ms ease;
+  transition: border-color 120ms ease, background 120ms ease, transform 120ms
+    ease,
+    box-shadow 120ms ease;
 }
 
 .topic-node-mention-btn:hover,
 .topic-node-mention-btn:focus-visible {
   outline: none;
-  background: color-mix(in srgb, var(--color-accent) 10%, var(--paper-recessed));
-  border-left-color: var(--ink-carbon);
-  box-shadow: none;
+  background: #fffdf8;
+  border-color: color-mix(in srgb, var(--mention-accent, var(--color-accent))
+    45%, transparent);
+  border-left-color: var(--mention-accent, var(--color-accent));
+  transform: translateX(2px);
+  box-shadow: 0 4px 12px -4px rgba(30, 23, 20, 0.14);
 }
 
 .topic-node-bridge-btns {
@@ -8043,7 +8231,8 @@ html.is-board-dragging [data-tip]::before {
 }
 
 .topic-thread-card__quote:hover {
-  background: color-mix(in srgb, var(--color-accent) 10%, var(--paper-recessed));
+  background: color-mix(in srgb, var(--color-accent) 10%,
+    var(--paper-recessed));
   border-left-color: var(--ink-carbon);
 }
 
@@ -8799,12 +8988,14 @@ a:focus-visible {
   bottom: calc(100% + 0.65rem);
   right: 0;
   z-index: var(--z-modal);
-  width: 17.25rem;
+  width: 17.5rem;
   max-width: calc(100vw - 1.5rem);
-  padding: 0.75rem;
-  border-radius: 14px;
+  padding: 0.8rem;
+  border-radius: 16px;
   border: var(--elev-1-border);
-  background: var(--paper-cream);
+  background: color-mix(in srgb, var(--paper-cream) 90%, transparent);
+  backdrop-filter: blur(20px) saturate(1.25);
+  -webkit-backdrop-filter: blur(20px) saturate(1.25);
   box-shadow: var(--elev-1-shadow-popover);
   display: flex;
   flex-direction: column;
@@ -8908,10 +9099,15 @@ a:focus-visible {
   justify-content: center;
   gap: 0.45rem;
   width: 100%;
-  padding: 0.52rem 0.75rem;
-  border-radius: 10px;
-  border: 2px solid var(--cta-plate-border);
-  background: var(--role-enamel);
+  padding: 0.54rem 0.75rem;
+  border-radius: 11px;
+  border: 1.5px solid var(--cta-plate-border);
+  background: linear-gradient(
+    130deg,
+    var(--role-enamel) 0%,
+    color-mix(in srgb, var(--role-enamel) 58%, var(--glow-secondary, #ffe64d))
+    100%
+  );
   color: var(--role-enamel-ink);
   font-family: var(--font-display);
   font-size: 0.78rem;
@@ -8921,7 +9117,7 @@ a:focus-visible {
   transition:
     transform 120ms cubic-bezier(0.34, 1.56, 0.64, 1),
     box-shadow 120ms ease,
-    background 120ms ease;
+    filter 120ms ease;
 }
 
 .theme-roll-btn:hover {
@@ -9787,7 +9983,8 @@ a:focus-visible {
   box-shadow: none;
   white-space: nowrap;
   cursor: pointer;
-  transition: background 140ms ease, border-color 140ms ease, transform 80ms ease;
+  transition: background 140ms ease, border-color 140ms ease, transform 80ms
+    ease;
 }
 @media (hover: hover) {
   .history-backup-btn:hover {
@@ -9869,7 +10066,8 @@ a:focus-visible {
   font-size: 0.84rem;
   font-weight: 700;
   cursor: pointer;
-  transition: background 120ms ease, transform 100ms ease, box-shadow 120ms ease;
+  transition: background 120ms ease, transform 100ms ease, box-shadow 120ms
+    ease;
 }
 .history-delete-dialog__btn:focus-visible {
   outline: 2px solid var(--line-ink);
@@ -10259,7 +10457,8 @@ a:focus-visible {
 }
 
 .sketch-pad:focus-visible {
-  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--role-enamel) 45%, transparent);
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--role-enamel) 45%,
+    transparent);
 }
 
 .sketch-pad__canvas {
@@ -10334,7 +10533,284 @@ a:focus-visible {
   pointer-events: none;
 }
 
-/* Flat bottom stationery dock — matches .topic-viz-segmented (no heavy drop shadows) */
+/* ===================================================================
+   LOCKABLE DETECTIVE MAP OVERLAY & SNAPSHOTS BAR
+   ================================================================ */
+
+.topic-annotate-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.34rem;
+  height: 1.82rem;
+  padding: 0 0.65rem;
+  border-radius: 999px;
+  border: 1.5px solid color-mix(in srgb, var(--line-ink) 38%, transparent);
+  background: rgba(255, 253, 245, 0.85);
+  color: var(--ink-carbon);
+  font-family: var(--font-display);
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 140ms ease, border-color 140ms ease,
+    box-shadow 140ms ease, transform 120ms ease;
+}
+
+.topic-annotate-toggle:hover {
+  border-color: var(--line-ink);
+  background: color-mix(in srgb, var(--role-enamel) 34%, var(--paper-cream));
+  transform: translateY(-1px);
+}
+
+.topic-annotate-toggle.is-locked {
+  border-color: var(--line-ink);
+  background: linear-gradient(
+    130deg,
+    var(--role-enamel) 0%,
+    color-mix(in srgb, var(--role-enamel) 58%, var(--glow-secondary, #ffe64d))
+    100%
+  );
+  color: var(--role-enamel-ink);
+  box-shadow:
+    0 3px 12px -3px color-mix(in srgb, var(--glow-primary, var(--color-accent))
+    45%, transparent),
+    1.5px 1.5px 0 color-mix(in srgb, var(--line-ink) 68%, transparent);
+}
+
+.topic-map-canvas.is-map-locked {
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.topic-map-stage.is-detective-locked::after,
+.topic-map-fullscreen__stage.is-detective-locked::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 16;
+  box-shadow: inset 0 0 0 2.5px color-mix(in srgb, var(--color-accent) 68%,
+    var(--glow-secondary, #ffe64d));
+  border-radius: 0 0 14px 14px;
+}
+
+.detective-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 17;
+}
+
+.detective-overlay.is-passive {
+  pointer-events: none;
+  z-index: 12;
+}
+
+.sketch-pad--overlay {
+  background-color: transparent !important;
+  background-image: none !important;
+}
+
+.sketch-pad--overlay.is-passive {
+  pointer-events: none;
+}
+
+.sketch-pad--overlay.is-passive .sketch-pad__canvas {
+  pointer-events: none;
+  cursor: default;
+}
+
+.detective-bar {
+  position: absolute;
+  top: 0.65rem;
+  right: 0.7rem;
+  z-index: 19;
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  max-width: calc(100% - 11.5rem);
+  padding: 0.28rem 0.42rem;
+  border-radius: 999px;
+  border: 1.5px solid color-mix(in srgb, var(--line-ink) 36%, transparent);
+  background: color-mix(in srgb, var(--paper-cream) 86%, transparent);
+  backdrop-filter: blur(16px) saturate(1.25);
+  -webkit-backdrop-filter: blur(16px) saturate(1.25);
+  box-shadow:
+    0 8px 22px -8px rgba(30, 23, 20, 0.18),
+    1.5px 2px 0 color-mix(in srgb, var(--line-ink) 22%, transparent);
+}
+
+.detective-bar.is-locked {
+  border-color: color-mix(in srgb, var(--color-accent) 62%, var(--line-ink));
+}
+
+.detective-bar__status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.34rem;
+  padding: 0.12rem 0.48rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-accent) 16%, var(--paper-cream));
+  color: var(--ink-carbon);
+  font-family: var(--font-display);
+  font-size: 0.7rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.detective-bar__dot {
+  width: 0.46rem;
+  height: 0.46rem;
+  border-radius: 999px;
+  background: var(--color-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent) 26%,
+    transparent);
+}
+
+.detective-bar__snaps {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.24rem;
+  overflow-x: auto;
+  max-width: 24rem;
+  scrollbar-width: none;
+}
+.detective-bar__snaps::-webkit-scrollbar {
+  display: none;
+}
+
+.detective-snap-pill,
+.detective-snap-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.18rem;
+  height: 1.6rem;
+  padding: 0 0.5rem;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--line-ink) 18%, transparent);
+  background: rgba(255, 253, 245, 0.75);
+  color: var(--ink-secondary);
+  font-family: var(--font-display);
+  font-size: 0.71rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.detective-snap-chip {
+  padding: 0 0.26rem 0 0.48rem;
+}
+
+.detective-snap-pill.is-active,
+.detective-snap-chip.is-active {
+  background: color-mix(in srgb, var(--role-enamel) 42%, var(--paper-cream));
+  border-color: color-mix(in srgb, var(--line-ink) 62%, transparent);
+  color: var(--ink-carbon);
+}
+
+.detective-snap-chip__btn {
+  background: transparent;
+  border: none;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.detective-snap-input {
+  width: 5.2rem;
+  padding: 0.04rem 0.26rem;
+  border: 1px solid var(--line-ink);
+  border-radius: 6px;
+  background: var(--paper-cream);
+  color: var(--ink-carbon);
+  font-family: var(--font-display);
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+.detective-snap-chip__del {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.1rem;
+  height: 1.1rem;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-secondary);
+  font-size: 0.62rem;
+  cursor: pointer;
+  opacity: 0.65;
+}
+.detective-snap-chip__del:hover {
+  opacity: 1;
+  background: var(--accent-rose-wash);
+  color: var(--ink-carbon);
+}
+
+.detective-bar__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+}
+
+.detective-save-btn,
+.detective-unlock-btn,
+.detective-vis-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  height: 1.65rem;
+  padding: 0 0.58rem;
+  border-radius: 999px;
+  border: 1.5px solid color-mix(in srgb, var(--line-ink) 45%, transparent);
+  background: var(--paper-cream);
+  color: var(--ink-carbon);
+  font-family: var(--font-display);
+  font-size: 0.71rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 120ms ease, transform 110ms ease, border-color 120ms
+    ease;
+}
+
+.detective-save-btn {
+  background: linear-gradient(
+    130deg,
+    var(--role-enamel) 0%,
+    color-mix(in srgb, var(--role-enamel) 58%, var(--glow-secondary, #ffe64d))
+    100%
+  );
+  border-color: var(--line-ink);
+}
+
+.detective-save-btn:hover,
+.detective-unlock-btn:hover,
+.detective-vis-btn:hover {
+  transform: translateY(-1px);
+  border-color: var(--line-ink);
+}
+
+.detective-vis-btn.is-on {
+  background: color-mix(in srgb, var(--role-enamel) 28%, var(--paper-cream));
+}
+
+@media (max-width: 640px) {
+  .detective-bar {
+    left: 0.55rem;
+    right: 0.55rem;
+    top: 3.15rem;
+    max-width: calc(100% - 1.1rem);
+    border-radius: 14px;
+    justify-content: space-between;
+  }
+}
+
+/* Frosted glass bottom stationery dock */
 .sketch-dock {
   position: absolute;
   left: 0.5rem;
@@ -10348,12 +10824,17 @@ a:focus-visible {
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 0.25rem;
-  padding: 0.24rem 0.4rem;
-  border: 1.5px solid var(--line-ink);
+  gap: 0.28rem;
+  padding: 0.3rem 0.48rem;
+  border: 1.5px solid color-mix(in srgb, var(--line-ink) 52%, transparent);
   border-radius: 9999px;
-  background: var(--paper-cream);
-  box-shadow: none;
+  background: color-mix(in srgb, var(--paper-cream) 88%, transparent);
+  backdrop-filter: blur(18px) saturate(1.25);
+  -webkit-backdrop-filter: blur(18px) saturate(1.25);
+  box-shadow:
+    0 10px 26px -8px color-mix(in srgb, var(--glow-primary, var(--color-accent))
+    28%, rgba(30, 23, 20, 0.2)),
+    2px 2.5px 0 color-mix(in srgb, var(--line-ink) 28%, transparent);
 }
 
 @media (max-width: 480px) {
@@ -10430,21 +10911,24 @@ a:focus-visible {
 }
 
 .sketch-swatch {
-  width: 1.15rem;
-  height: 1.15rem;
+  width: 1.32rem;
+  height: 1.32rem;
   padding: 0;
-  margin: 0 0.12rem;
+  margin: 0 0.14rem;
   border-radius: 9999px;
-  border: 1.5px solid rgba(31, 28, 24, 0.25);
-  box-shadow: none;
+  border: 1.5px solid rgba(31, 28, 24, 0.26);
+  box-shadow: 0 2px 6px -2px rgba(30, 23, 20, 0.22);
   cursor: pointer;
   position: relative;
-  transition: transform 120ms ease, border-color 120ms ease;
+  transition: transform 120ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    border-color 120ms ease, box-shadow 120ms ease;
 }
 
 .sketch-swatch.is-selected {
   border: 2px solid var(--line-ink);
-  transform: scale(1.16);
+  transform: scale(1.18);
+  box-shadow: 0 0 0 2px var(--paper-cream), 0 4px 10px -2px rgba(30, 23, 20,
+    0.28);
 }
 
 .sketch-nib-btn {
@@ -10854,8 +11338,12 @@ a:focus-visible {
 
 /* App Header styling - integration of inline styles */
 .app-header-glass {
-  border-bottom: 1px solid rgba(31, 28, 24, 0.16);
-  box-shadow: none;
+  border-bottom: 1px solid color-mix(in srgb, var(--line-ink) 14%, transparent);
+  background: color-mix(in srgb, var(--paper-cream) 80%, transparent);
+  backdrop-filter: blur(18px) saturate(1.2);
+  -webkit-backdrop-filter: blur(18px) saturate(1.2);
+  box-shadow: 0 4px 20px -12px color-mix(in srgb, var(--glow-primary,
+    var(--color-accent)) 20%, rgba(30, 23, 20, 0.1));
   height: var(--header-height);
   display: flex;
   align-items: center;
@@ -11218,16 +11706,17 @@ a:focus-visible {
    controls right (theme dice, sound, shortcuts, backup live here now — the
    header stays for verbs, the footer holds the dials). */
 .app-footer {
-  /* Grounded slim bar fixed to the viewport bottom (content scrolls under it),
-     mirroring the top header strip with clean left/right pill balance. */
+  /* Grounded slim frosted-glass bar fixed to the viewport bottom. */
   position: fixed;
   bottom: 0;
   left: 0;
   right: 0;
   z-index: calc(var(--z-drawer) - 5);
   padding: 0.36rem 0 calc(0.36rem + env(safe-area-inset-bottom, 0px));
-  border-top: 1px solid rgba(31, 28, 24, 0.16);
-  background: var(--paper-cream);
+  border-top: 1px solid color-mix(in srgb, var(--line-ink) 14%, transparent);
+  background: color-mix(in srgb, var(--paper-cream) 82%, transparent);
+  backdrop-filter: blur(18px) saturate(1.2);
+  -webkit-backdrop-filter: blur(18px) saturate(1.2);
   font-family: var(--font-mono);
   font-size: var(--tiny-size);
   color: var(--color-text-secondary);
@@ -11424,17 +11913,22 @@ a:focus-visible {
   background: color-mix(in srgb, var(--color-accent) 16%, transparent);
 }
 
-/* The header Export CTA — Tier 1 Enamel CTA */
+/* The header Export CTA — Tier 1 Luminous Enamel Gradient CTA */
 .header-export-btn {
   color: var(--role-enamel-ink);
-  background: var(--role-enamel);
-  border: 2px solid var(--cta-plate-border);
+  background: linear-gradient(
+    130deg,
+    var(--role-enamel) 0%,
+    color-mix(in srgb, var(--role-enamel) 58%, var(--glow-secondary, #ffe64d))
+    100%
+  );
+  border: 1.5px solid var(--cta-plate-border);
   box-shadow: var(--elev-1-shadow-cta);
 }
 .header-export-btn:hover {
   transform: translateY(-1.5px);
   box-shadow: var(--elev-1-shadow-cta-hover);
-  background: var(--role-enamel-hover);
+  filter: saturate(1.08) brightness(0.98);
 }
 .header-export-btn:active {
   transform: translateY(0.5px);
@@ -11849,7 +12343,8 @@ a:focus-visible {
   box-shadow: none;
   cursor: pointer;
   text-decoration: none;
-  transition: border-color 120ms ease, background 120ms ease, transform 80ms ease;
+  transition: border-color 120ms ease, background 120ms ease, transform 80ms
+    ease;
 }
 
 @media (pointer: coarse) {

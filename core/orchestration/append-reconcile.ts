@@ -423,9 +423,19 @@ export function reconcileAppendResult(
     // and every live-analysis round, and the autosave effect then wrote the
     // loss to storage. Write a note, record one more take, note gone.
     ...(mine.notes !== undefined ? { notes: mine.notes } : {}),
+    ...(mine.noteTabs !== undefined ? { noteTabs: mine.noteTabs } : {}),
     ...(mine.magpie !== undefined ? { magpie: mine.magpie } : {}),
     ...(mine.whiteboardScene !== undefined
       ? { whiteboardScene: mine.whiteboardScene }
+      : {}),
+    ...(mine.mapAnnotations !== undefined
+      ? { mapAnnotations: mine.mapAnnotations }
+      : {}),
+    ...(mine.detectiveSnapshots !== undefined
+      ? { detectiveSnapshots: mine.detectiveSnapshots }
+      : {}),
+    ...(mine.activeDetectiveSnapshotId !== undefined
+      ? { activeDetectiveSnapshotId: mine.activeDetectiveSnapshotId }
       : {}),
   };
 }

@@ -6,7 +6,7 @@
  */
 
 import { Marked } from "marked";
-import { speakerColor } from "@core/theme/speakerColors.ts";
+import { speakerColor, speakerTextColor } from "@core/theme/speakerColors.ts";
 
 /**
  * Escape HTML entities to prevent XSS
@@ -88,14 +88,14 @@ export function formatTranscriptSafe(
       currentColor = isKnownSpeaker
         ? speakerColor(currentSpeaker, speakers)
         : "var(--accent-ink)";
-      const speakerTextColor = isKnownSpeaker
-        ? `color-mix(in srgb, ${currentColor} 62%, var(--soft-black))`
+      const resolvedSpeakerText = isKnownSpeaker
+        ? speakerTextColor(currentSpeaker, speakers)
         : "var(--accent-ink)";
 
       html +=
         `<div class="transcript-utterance" style="margin-bottom: 1.25rem; border-left: 3px solid ${currentColor}; padding-left: 0.85rem;">`;
       html +=
-        `<div class="transcript-speaker" data-speaker="${currentSpeaker}" style="font-weight: 700; font-size: 0.8rem; letter-spacing: 0.02em; color: ${speakerTextColor}; margin-bottom: 0.2rem; cursor: pointer;">${currentSpeaker}</div>`;
+        `<div class="transcript-speaker" data-speaker="${currentSpeaker}" style="font-weight: 700; font-size: 0.8rem; letter-spacing: 0.02em; color: ${resolvedSpeakerText}; margin-bottom: 0.2rem; cursor: pointer;">${currentSpeaker}</div>`;
       html +=
         `<div class="transcript-text" style="color: var(--color-text); line-height: 1.6;">`;
       if (restOfLine.trim()) {

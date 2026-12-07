@@ -8,7 +8,8 @@
 import { useSignal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
 import { conversationData } from "@signals/conversationStore.ts";
-import { activeMapViz } from "@signals/topicLensStore.ts";
+import { activeMapViz, mapAnnotateLocked } from "@signals/topicLensStore.ts";
+import { soundToggle } from "@utils/sound.ts";
 import VisualizationSelector from "./VisualizationSelector.tsx";
 
 export default function TopicVisualizationsCard() {
@@ -60,6 +61,59 @@ export default function TopicVisualizationsCard() {
         <div class="card-header-actions">
           {isVisible.value && nodeCount > 0 && isMapView && (
             <>
+              <button
+                type="button"
+                class={`topic-annotate-toggle${
+                  mapAnnotateLocked.value ? " is-locked" : ""
+                }`}
+                aria-pressed={mapAnnotateLocked.value}
+                data-tip={mapAnnotateLocked.value
+                  ? "Unlock map nodes"
+                  : "Lock map & draw directly on top"}
+                aria-label={mapAnnotateLocked.value
+                  ? "Unlock map nodes"
+                  : "Lock map to annotate"}
+                onClick={() => {
+                  const next = !mapAnnotateLocked.value;
+                  mapAnnotateLocked.value = next;
+                  soundToggle(next);
+                }}
+              >
+                {mapAnnotateLocked.value
+                  ? (
+                    <svg
+                      width="12"
+                      height="12"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2.4"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      <rect x="4" y="11" width="16" height="10" rx="2" />
+                      <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+                    </svg>
+                  )
+                  : (
+                    <svg
+                      width="12"
+                      height="12"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2.4"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M12 20h9" />
+                      <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+                    </svg>
+                  )}
+                <span>{mapAnnotateLocked.value ? "Locked" : "Annotate"}</span>
+              </button>
               <button
                 type="button"
                 class="cursor-pointer"

@@ -369,9 +369,19 @@ export function reconcileRoomUpdate(
     return {
       ...theirs,
       ...(mine.notes !== undefined ? { notes: mine.notes } : {}),
+      ...(mine.noteTabs !== undefined ? { noteTabs: mine.noteTabs } : {}),
       ...(mine.magpie !== undefined ? { magpie: mine.magpie } : {}),
       ...(mine.whiteboardScene !== undefined
         ? { whiteboardScene: mine.whiteboardScene }
+        : {}),
+      ...(mine.mapAnnotations !== undefined
+        ? { mapAnnotations: mine.mapAnnotations }
+        : {}),
+      ...(mine.detectiveSnapshots !== undefined
+        ? { detectiveSnapshots: mine.detectiveSnapshots }
+        : {}),
+      ...(mine.activeDetectiveSnapshotId !== undefined
+        ? { activeDetectiveSnapshotId: mine.activeDetectiveSnapshotId }
         : {}),
       ...(mine.warnings !== undefined ? { warnings: mine.warnings } : {}),
     };
@@ -468,9 +478,19 @@ export function reconcileRoomUpdate(
     ...(deletedActionDescriptions.length ? { deletedActionDescriptions } : {}),
     // Client-only fields from MINE:
     ...(mine.notes !== undefined ? { notes: mine.notes } : {}),
+    ...(mine.noteTabs !== undefined ? { noteTabs: mine.noteTabs } : {}),
     ...(mine.magpie !== undefined ? { magpie: mine.magpie } : {}),
     ...(mine.whiteboardScene !== undefined
       ? { whiteboardScene: mine.whiteboardScene }
+      : {}),
+    ...(mine.mapAnnotations !== undefined
+      ? { mapAnnotations: mine.mapAnnotations }
+      : {}),
+    ...(mine.detectiveSnapshots !== undefined
+      ? { detectiveSnapshots: mine.detectiveSnapshots }
+      : {}),
+    ...(mine.activeDetectiveSnapshotId !== undefined
+      ? { activeDetectiveSnapshotId: mine.activeDetectiveSnapshotId }
       : {}),
     ...(mine.warnings !== undefined ? { warnings: mine.warnings } : {}),
   };
