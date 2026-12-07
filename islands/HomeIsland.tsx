@@ -1396,33 +1396,13 @@ export default function HomeIsland({ lang }: HomeIslandProps = {}) {
               </span>
             )
             : (
-              <>
-                <span class="app-footer__brand app-footer__brand--porch flex items-center gap-2">
-                  <span>© 2026 ProMapper</span>
-                  <i class="fa fa-heart" aria-hidden="true"></i>
-                  <span class="app-footer__tagline">
-                    {spanish ? "hecho en Melbourne" : "made in Melbourne"}
-                  </span>
+              <span class="app-footer__brand app-footer__brand--porch flex items-center gap-2">
+                <span>© 2026 ProMapper</span>
+                <i class="fa fa-heart" aria-hidden="true"></i>
+                <span class="app-footer__tagline">
+                  {spanish ? "hecho en Melbourne" : "made in Melbourne"}
                 </span>
-                {
-                  /* The tabletop studio is a sister app, not a porch feature —
-                    so it's a quiet die down here, not a pill in the hero. (The
-                    theme die only exists with a dashboard, so these never
-                    meet.) The language toggle is gone: /es and the browser's
-                    own language still pick Spanish. */
-                }
-                <span class="app-footer__controls">
-                  <a
-                    href={spanish ? "/es/rol" : "/for/dnd"}
-                    class="header-icon-btn"
-                    aria-label={i18n.tabletopLink}
-                    data-tip={i18n.tabletopLink}
-                    data-tip-align="right"
-                  >
-                    <i class="fa fa-dice-five" aria-hidden="true"></i>
-                  </a>
-                </span>
-              </>
+              </span>
             )}
           {
             /* The dials are workshop tools — they appear with the dashboard.
@@ -1488,6 +1468,15 @@ export default function HomeIsland({ lang }: HomeIslandProps = {}) {
             </span>
           )}
         </div>
+        {/* Subtle secret bottom-right corner door to the tabletop studio */}
+        <a
+          href={spanish ? "/es/rol" : "/for/dnd"}
+          class="secret-dnd-door"
+          aria-label="Tabletop studio"
+          tabIndex={-1}
+        >
+          <i class="fa fa-dice-five" aria-hidden="true"></i>
+        </a>
       </footer>
 
       {/* Auth modal — triggered by requestAuthToken() from anywhere */}

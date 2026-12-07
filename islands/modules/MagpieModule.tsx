@@ -13,6 +13,7 @@ import {
   magpieFileSize,
   type MagpieItem,
   magpieLabel,
+  pickMagpieSmile,
 } from "@utils/magpie.ts";
 import {
   deleteMagpieFile,
@@ -50,6 +51,7 @@ export default function MagpieModule(
   const fileInputRef = useRef<HTMLInputElement>(null);
   const draft = useSignal("");
   const isDragging = useSignal(false);
+  const emptySmile = useSignal<string>(pickMagpieSmile());
   const activeLightbox = useSignal<{ url: string; name?: string } | null>(null);
   // One object URL per shelved FILE (not just images), minted up front and
   // held in a ref so unmount can revoke every one.
@@ -450,13 +452,25 @@ export default function MagpieModule(
             )}
           </div>
         </div>
-        <div class="action-items-scroll overflow-y-auto magpie-body">
+        <div
+          class={`action-items-scroll overflow-y-auto magpie-body${
+            items.length === 0 ? " magpie-body--empty" : ""
+          }`}
+        >
           {items.length === 0
             ? (
-              <div class="empty-state">
-                <div class="empty-state-face" aria-hidden="true">
-                  ( o ᴗ o )
-                </div>
+              <div class="empty-state magpie-empty-state">
+                <button
+                  type="button"
+                  class="empty-state-face magpie-smile-btn"
+                  aria-label="Roll another smile"
+                  onClick={() => {
+                    emptySmile.value = pickMagpieSmile(emptySmile.value);
+                    soundTick();
+                  }}
+                >
+                  {emptySmile.value}
+                </button>
               </div>
             )
             : (

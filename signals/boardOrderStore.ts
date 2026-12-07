@@ -15,6 +15,8 @@ import type { BoardSize } from "@utils/boardLayout.ts";
 
 const ORDER_KEY = "promapper-board-order";
 const SIZES_KEY = "promapper-board-sizes";
+/** Cards permanently locked to their default height (never persist size overrides). */
+const FIXED_SIZE_IDS = new Set(["sound", "canvas"]);
 
 function loadOrder(): string[] | null {
   if (typeof localStorage === "undefined") return null;
@@ -38,6 +40,7 @@ function loadSizes(): Record<string, BoardSize> {
     }
     const sizes: Record<string, BoardSize> = {};
     for (const [id, size] of Object.entries(parsed)) {
+      if (FIXED_SIZE_IDS.has(id)) continue;
       if (size === "small" || size === "medium" || size === "tall") {
         sizes[id] = size;
       }
@@ -64,6 +67,7 @@ export function setBoardOrder(ids: string[]): void {
 }
 
 export function setCardSize(id: string, size: BoardSize): void {
+  if (FIXED_SIZE_IDS.has(id)) return;
   boardSizes.value = { ...boardSizes.value, [id]: size };
   if (isViewingShared.value) return; // same promise as setBoardOrder
   try {

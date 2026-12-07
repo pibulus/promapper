@@ -49,17 +49,17 @@ const AUTO_SCROLL_CFG = {
 const MOUSE_DRAG_THRESHOLD_PX = 5;
 const TOUCH_HOLD_MS = 220;
 const TOUCH_CANCEL_DIST_SQ = 64; // 8px Euclidean
-const FLIP_MS = 280;
-const DROP_MS = 340;
-const REFLOW_MS = 320;
-/** Minimum beat between consecutive reorders so dense repacking settles cleanly. */
-const REORDER_COOLDOWN_MS = 120;
+const FLIP_MS = 400;
+const DROP_MS = 420;
+const REFLOW_MS = 400;
+/** Minimum beat between consecutive reorders so dense repacking settles calmly when card shapes differ. */
+const REORDER_COOLDOWN_MS = 210;
 /** Pointer travel required before reversing a swap that just occurred. */
-const SWAP_HYSTERESIS_PX = 28;
+const SWAP_HYSTERESIS_PX = 40;
 const MAX_TILT_DEG = 1.6;
 
-const FLIP_EASE = `transform ${FLIP_MS}ms cubic-bezier(0.2, 0.9, 0.3, 1)`;
-const DROP_EASE = `transform ${DROP_MS}ms cubic-bezier(0.22, 1.14, 0.36, 1)`;
+const FLIP_EASE = `transform ${FLIP_MS}ms cubic-bezier(0.22, 1, 0.36, 1)`;
+const DROP_EASE = `transform ${DROP_MS}ms cubic-bezier(0.22, 1.06, 0.36, 1)`;
 const REFLOW_EASE = `transform ${REFLOW_MS}ms cubic-bezier(0.22, 1, 0.36, 1)`;
 
 interface GridSortableOptions {
@@ -766,7 +766,7 @@ export function useGridSortable(options: GridSortableOptions) {
         durationMs: FLIP_MS,
         focalId: id,
         focalEase:
-          `${DROP_EASE}, scale 260ms cubic-bezier(0.22, 1, 0.36, 1), rotate 240ms cubic-bezier(0.22, 1, 0.36, 1)`,
+          `${DROP_EASE}, scale 320ms cubic-bezier(0.22, 1, 0.36, 1), rotate 300ms cubic-bezier(0.22, 1, 0.36, 1)`,
         focalDurationMs: DROP_MS,
         focalUseCenter: true,
         targetOf: (el, cid) => (cid === id ? liftElOf(el) : el),

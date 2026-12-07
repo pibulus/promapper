@@ -13,10 +13,15 @@ Deno.env.set("API_RATE_LIMIT", "3");
 Deno.env.set("API_RATE_WINDOW_MS", "60000");
 Deno.env.delete("API_AUTH_TOKEN"); // auth disabled for these origin/rate tests
 
-const { getClientToken, guardRequest, shouldBlockUnconfiguredAuth } =
-  await import(
-    "../../services/requestGuard.ts"
-  );
+const {
+  getClientToken,
+  guardLiveRoomAccess,
+  guardRequest,
+  isAuthGateEnabled,
+  shouldBlockUnconfiguredAuth,
+} = await import(
+  "../../services/requestGuard.ts"
+);
 
 function reqFrom(origin: string | null, ip = "1.1.1.1"): Request {
   const headers = new Headers({ "x-forwarded-for": ip });
@@ -157,4 +162,71 @@ Deno.test("a spoofed x-forwarded-for can't mint a fresh rate-limit bucket", () =
     headers: { "x-forwarded-for": "9.9.9.9, 203.0.113.7" },
   });
   assertEquals(getClientToken(noEdge), "203.0.113.7");
+});
+
+Deno.test("public demo mode stays open by default even when a legacy API_AUTH_TOKEN is set", async () => {
+  const prevToken = Deno.env.get("API_AUTH_TOKEN");
+  const prevPublic = Deno.env.get("API_PUBLIC");
+  const prevRequire = Deno.env.get("API_REQUIRE_AUTH");
+  try {
+    Deno.env.set("API_AUTH_TOKEN", "legacy-secret-token");
+    Deno.env.delete("API_PUBLIC");
+    Deno.env.delete("API_REQUIRE_AUTH");
+    assertEquals(isAuthGateEnabled(), false);
+
+    // Free demo visitor proceeds through guardRequest without a session cookie
+    assertEquals(
+      await guardRequest(reqFrom("https://promapper.app", "10.0.1.1")),
+      null,
+    );
+
+    // Explicit opt-in lockdown (API_REQUIRE_AUTH=true) enforces 401
+    Deno.env.set("API_REQUIRE_AUTH", "true");
+    assertEquals(isAuthGateEnabled(), true);
+    const locked = await guardRequest(
+      reqFrom("https://promapper.app", "10.0.1.2"),
+    );
+    assertEquals(locked?.status, 401);
+
+    // API_PUBLIC=false also enforces 401
+    Deno.env.delete("API_REQUIRE_AUTH");
+    Deno.env.set("API_PUBLIC", "false");
+    assertEquals(isAuthGateEnabled(), true);
+    const lockedFalse = await guardRequest(
+      reqFrom("https://promapper.app", "10.0.1.3"),
+    );
+    assertEquals(lockedFalse?.status, 401);
+  } finally {
+    if (prevToken === undefined) Deno.env.delete("API_AUTH_TOKEN");
+    else Deno.env.set("API_AUTH_TOKEN", prevToken);
+    if (prevPublic === undefined) Deno.env.delete("API_PUBLIC");
+    else Deno.env.set("API_PUBLIC", prevPublic);
+    if (prevRequire === undefined) Deno.env.delete("API_REQUIRE_AUTH");
+    else Deno.env.set("API_REQUIRE_AUTH", prevRequire);
+  }
+});
+
+Deno.test("guardLiveRoomAccess allows free demo rooms up to the daily per-IP cap", async () => {
+  const prevRequire = Deno.env.get("REQUIRE_SUPPORTER_LIVE");
+  const prevLimit = Deno.env.get("LIVE_ROOM_DAILY_LIMIT");
+  try {
+    Deno.env.delete("REQUIRE_SUPPORTER_LIVE");
+    Deno.env.set("LIVE_ROOM_DAILY_LIMIT", "2");
+    const ip = "198.51.100.88";
+    const mk = () =>
+      new Request("https://promapper.app/api/live/create", {
+        method: "POST",
+        headers: { "cf-connecting-ip": ip },
+      });
+
+    assertEquals(await guardLiveRoomAccess(mk()), null);
+    assertEquals(await guardLiveRoomAccess(mk()), null);
+    const blocked = await guardLiveRoomAccess(mk());
+    assertEquals(blocked?.status, 429);
+  } finally {
+    if (prevRequire === undefined) Deno.env.delete("REQUIRE_SUPPORTER_LIVE");
+    else Deno.env.set("REQUIRE_SUPPORTER_LIVE", prevRequire);
+    if (prevLimit === undefined) Deno.env.delete("LIVE_ROOM_DAILY_LIMIT");
+    else Deno.env.set("LIVE_ROOM_DAILY_LIMIT", prevLimit);
+  }
 });

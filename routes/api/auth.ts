@@ -5,19 +5,24 @@ import {
   deleteSession,
   validateSession,
 } from "@services/authSessions.ts";
-import { guardPublicRequest, timingSafeEqual } from "@services/requestGuard.ts";
+import {
+  guardPublicRequest,
+  isAuthGateEnabled,
+  timingSafeEqual,
+} from "@services/requestGuard.ts";
 
 const COOKIE_NAME = "cm_session";
-const authToken = Deno.env.get("API_AUTH_TOKEN")?.trim() ?? null;
+const getAuthToken = () => Deno.env.get("API_AUTH_TOKEN")?.trim() || null;
 const secureCookie =
   (Deno.env.get("API_COOKIE_SECURE") ?? "").toLowerCase() === "true";
 const cookieMaxAge = Number(Deno.env.get("API_SESSION_TTL_MS") ?? "14400000") /
   1000;
 
 export const handler = async (req: Request, _ctx: FreshContext) => {
-  if (!authToken) {
-    // Auth disabled. GET is the client's "may I proceed?" probe — answer 204
-    // so the happy path doesn't paint a red 501 in every visitor's console.
+  const authToken = getAuthToken();
+  if (!isAuthGateEnabled() || !authToken) {
+    // Public / auth-disabled mode. GET is the client's "may I proceed?" probe —
+    // answer 204 so free demo visitors proceed cleanly without an auth modal.
     if (req.method === "GET") {
       return new Response(null, { status: 204 });
     }
@@ -32,7 +37,7 @@ export const handler = async (req: Request, _ctx: FreshContext) => {
   }
 
   if (req.method === "POST") {
-    return await handleLogin(req);
+    return await handleLogin(req, authToken);
   }
 
   if (req.method === "DELETE") {
@@ -50,7 +55,7 @@ async function handleStatus(req: Request) {
   return new Response(null, { status: 401 });
 }
 
-async function handleLogin(req: Request) {
+async function handleLogin(req: Request, authToken: string) {
   // The login endpoint was the one auth surface with no rate limit and a
   // plain !== compare — every OTHER surface goes through guardRequest's
   // timing-safe check. Rate-limit-only guard (no chicken-and-egg auth

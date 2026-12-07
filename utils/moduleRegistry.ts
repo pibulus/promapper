@@ -47,6 +47,10 @@ export interface ModuleEntry {
    * render time (`fa-${icon}`) is invisible to it and ships as a blank box. */
   icon: string;
   size: ModuleSize;
+  /** False locks the module to its default size and omits the header size cycler. */
+  resizable?: boolean;
+  /** True keeps the module out of the public shelf/Customize list unless explicitly enabled. */
+  hidden?: boolean;
   component: ComponentType<ModuleProps>;
 }
 
@@ -89,6 +93,7 @@ export const moduleRegistry: ModuleEntry[] = [
     tagline: "Radio and a hum for your head — one dial.",
     icon: "fa-radio",
     size: "small",
+    resizable: false,
     component: SoundModule,
   },
   {
@@ -97,6 +102,7 @@ export const moduleRegistry: ModuleEntry[] = [
     tagline: "Tabletop dice tray — d4 to d100 with modifier and log.",
     icon: "fa-dice-five",
     size: "medium",
+    hidden: true,
     component: DiceModule,
   },
 ];

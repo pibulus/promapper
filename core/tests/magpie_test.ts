@@ -6,9 +6,11 @@
 import { assertEquals } from "./_assert.ts";
 import {
   classifyMagpie,
+  MAGPIE_SMILES,
   magpieFileIcon,
   magpieFileSize,
   magpieLabel,
+  pickMagpieSmile,
 } from "../../utils/magpie.ts";
 
 Deno.test("classify: plain words are text scraps", () => {
@@ -73,4 +75,17 @@ Deno.test("a file's label is its own name, not a hostname parse", () => {
     magpieLabel("the-council-letter.pdf", "file"),
     "the-council-letter.pdf",
   );
+});
+
+Deno.test("MAGPIE_SMILES bank is populated and pickMagpieSmile rotates off the current face", () => {
+  assertEquals(MAGPIE_SMILES.length >= 8, true);
+  const first = MAGPIE_SMILES[0];
+  for (let i = 0; i < 20; i++) {
+    const next = pickMagpieSmile(first);
+    assertEquals(
+      (MAGPIE_SMILES as readonly string[]).includes(next),
+      true,
+    );
+    assertEquals(next === first, false);
+  }
 });

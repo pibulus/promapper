@@ -313,13 +313,6 @@ export default function PorchTable({ lang }: PorchTableProps = {}) {
         </a>
         <span aria-hidden="true">·</span>
         <a
-          href={spanish ? "/es/rol" : "/for/dnd"}
-          class="min-h-[44px] px-2.5 inline-flex items-center hover:text-[#1e1714] underline decoration-[#1e1714]/30 hover:decoration-[#1e1714] underline-offset-4 transition-colors"
-        >
-          {spanish ? "Partidas de rol y D&D" : "Tabletop & D&D"}
-        </a>
-        <span aria-hidden="true">·</span>
-        <a
           href={spanish ? "/" : "/es"}
           hrefLang={spanish ? "en" : "es"}
           class="min-h-[44px] px-2.5 inline-flex items-center hover:text-[#1e1714] underline decoration-[#1e1714]/30 hover:decoration-[#1e1714] underline-offset-4 transition-colors"

@@ -81,10 +81,21 @@ export default function ShareButton() {
         body: JSON.stringify(conversationData.value),
       });
       if (!res.ok) {
-        const msg = res.status === 503
-          ? "Live collaboration isn't set up yet."
-          : "Couldn't start a meeting room.";
-        showToast(msg, "error");
+        const errPayload = await res.json().catch(() => ({}));
+        const serverErr = typeof errPayload?.error === "string"
+          ? errPayload.error.trim()
+          : "";
+        if (res.status === 503) {
+          showToast("Live collaboration isn't set up yet.", "warning");
+        } else if (res.status === 429 || res.status === 402) {
+          showToast(
+            serverErr || "Live rooms are temporarily unavailable.",
+            "warning",
+            5000,
+          );
+        } else {
+          showToast(serverErr || "Couldn't start a meeting room.", "error");
+        }
         return;
       }
       const { roomId, host } = await res.json();

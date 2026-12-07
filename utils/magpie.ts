@@ -67,3 +67,28 @@ export function magpieLabel(value: string, kind: MagpieKind): string {
     return value.slice(0, 60);
   }
 }
+
+/** Curated bank of compact, friendly ASCII/kaomoji smiles for an empty Magpie shelf. */
+export const MAGPIE_SMILES = [
+  "( • ᴗ • )",
+  "( ◠ ‿ ◠ )",
+  "( ◕ ‿ ◕ )",
+  "( ᵔ ᴥ ᵔ )",
+  "( ✧ ᴗ ✧ )",
+  "( ˊ ᵕ ˋ )",
+  "( ˘ ᴗ ˘ )",
+  "( ˙ ᵕ ˙ )",
+  "( ˃ ᴗ ˂ )",
+  "( ˆ ᵕ ˆ )",
+  "( ◡ ‿ ◡ )",
+  "( ˚ ᴗ ˚ )",
+] as const;
+
+/** Pick a random cute smile from the bank, optionally avoiding the current one. */
+export function pickMagpieSmile(exclude?: string): string {
+  const pool = exclude
+    ? MAGPIE_SMILES.filter((face) => face !== exclude)
+    : MAGPIE_SMILES;
+  const list = pool.length > 0 ? pool : MAGPIE_SMILES;
+  return list[Math.floor(Math.random() * list.length)];
+}

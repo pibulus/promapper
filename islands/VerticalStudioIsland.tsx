@@ -338,12 +338,6 @@ export default function VerticalStudioIsland(
             🎙️ {isSpanish ? "Notas de voz e ideas" : "Voice Notes & Ideas"}
           </a>
         )}
-        <a
-          href={isSpanish ? "/es/rol" : "/for/dnd"}
-          class="inline-flex items-center min-h-[44px] px-3.5 py-2 bg-[#fffef7] border border-[#1e1714] rounded-xl hover:-translate-y-0.5 transition-transform"
-        >
-          🎲 {isSpanish ? "Partidas de rol y D&D" : "Tabletop & D&D"}
-        </a>
       </nav>
 
       {/* Footer & CTA */}

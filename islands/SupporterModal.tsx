@@ -623,8 +623,8 @@ export default function SupporterModal() {
                   </div>
                   <div class="text-[10px] sm:text-[11px] text-[var(--color-text-secondary)] font-bold leading-tight">
                     {spanish
-                      ? "Maratones 4h · D&D y labs"
-                      : "4h marathons · D&D & labs"}
+                      ? "Maratones 4h · equipos y labs"
+                      : "4h marathons · teams & labs"}
                   </div>
                 </button>
               </div>

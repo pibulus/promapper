@@ -89,17 +89,28 @@ const CORE_CARD_META = [
   { id: "canvas", name: "Topic Map", icon: "fa-diagram-project" },
 ] as const;
 
+/** True when a card can cycle S/M/L heights. Canvas and fixed-size modules
+ * (e.g. Sound, locked to small) return false. */
+function isResizableCard(id: string): boolean {
+  if (id === "canvas") return false;
+  const entry = moduleRegistry.find((m) => m.id === id);
+  return entry ? entry.resizable !== false : true;
+}
+
 /** A card's row-span size: user override, else its designed default. The
- * canvas returns undefined — full row, fixed height, not resizable. */
+ * canvas returns undefined — full row, fixed height, not resizable. Fixed-size
+ * modules (Sound) always return their canonical default size. */
 function sizeOf(id: string): BoardSize | undefined {
   if (id === "canvas") return undefined;
+  const entry = moduleRegistry.find((m) => m.id === id);
+  if (entry?.resizable === false) return entry.size;
   const override = boardSizes.value[id];
   if (override) return override;
   // Core cards default to balanced medium height (2 row units) so the top row
   // and the Topic Map fit together comfortably without giant empty boxes;
   // clicking the inline header size button cycles medium → tall → small per card.
   if ((CORE_CELL_IDS as readonly string[]).includes(id)) return "medium";
-  return moduleRegistry.find((m) => m.id === id)?.size ?? "medium";
+  return entry?.size ?? "medium";
 }
 
 /** True on single-column phone viewports where masonry row-spans collapse to
@@ -115,6 +126,7 @@ function isSingleColumnBoard(): boolean {
 function cycleSize(cardId: string) {
   if (isSingleColumnBoard()) return;
   const anchor = cardId.split("+")[0];
+  if (!isResizableCard(anchor)) return;
   const current = sizeOf(anchor);
   if (!current) return; // the canvas doesn't resize
   setCardSize(anchor, NEXT_SIZE[current]);
@@ -439,7 +451,7 @@ export default function DashboardIsland() {
   }
 
   function renderSizeControl(cell: CellPlan): ComponentChildren {
-    if (!cell.size) return null;
+    if (!cell.size || !isResizableCard(cell.members[0])) return null;
     return (
       <CardSizeButton
         size={cell.size}

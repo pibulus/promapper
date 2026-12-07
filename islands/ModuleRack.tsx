@@ -47,7 +47,10 @@ export default function ModuleRack({
 }: ModuleRackProps = {}) {
   const open = useSignal(false);
   const visibleSet = new Set(visibleModuleIds);
-  const hiddenModules = moduleRegistry.filter((m) => !visibleSet.has(m.id));
+  const catalogModules = moduleRegistry.filter((m) =>
+    !m.hidden || visibleSet.has(m.id)
+  );
+  const hiddenModules = catalogModules.filter((m) => !visibleSet.has(m.id));
   const hasQuickAdd = hiddenCoreCards.length > 0 || hiddenModules.length > 0;
   const runAnimated = (mutate: () => void) =>
     onAnimateChange ? onAnimateChange(mutate) : mutate();
@@ -128,7 +131,7 @@ export default function ModuleRack({
           show — or flip any tool on here whenever you want it on the table.
         </p>
         <ul class="module-rack-list">
-          {moduleRegistry.map((m) => {
+          {catalogModules.map((m) => {
             const on = visibleSet.has(m.id);
             return (
               <li key={m.id} class="module-rack-row">

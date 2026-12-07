@@ -23,17 +23,36 @@ export function showToast(
 ): HTMLElement | null {
   if (typeof window === "undefined") return null;
 
-  // Warm, on-brand colors per type (built inline so they survive Tailwind purge
-  // — this file is outside the content glob).
-  const config = {
-    success: { icon: "fa-check-circle", bg: "#52A37F" },
-    error: { icon: "fa-exclamation-circle", bg: "#c4607a" },
-    info: { icon: "fa-info-circle", bg: "#5b8def" },
-    warning: { icon: "fa-exclamation-triangle", bg: "#d4a01a" },
+  // Soft Neo Toybrut palette: luminous warm paper surfaces + warm near-black
+  // ink + chunky 2px ink border (zero muddy brown/ochre, zero stark #fff/#000).
+  const config: Record<
+    ToastType,
+    { icon: string; bg: string; iconColor: string }
+  > = {
+    success: {
+      icon: "fa-check-circle",
+      bg: "#ddf7ea",
+      iconColor: "#1f8a5b",
+    },
+    error: {
+      icon: "fa-exclamation-circle",
+      bg: "#ffdce4",
+      iconColor: "#d63d6a",
+    },
+    info: {
+      icon: "fa-info-circle",
+      bg: "#e0efff",
+      iconColor: "#2b6de0",
+    },
+    warning: {
+      icon: "fa-exclamation-triangle",
+      bg: "#fff1c9",
+      iconColor: "#c96f0e",
+    },
   };
-  const { icon, bg } = config[type];
+  const { icon, bg, iconColor } = config[type];
 
-  const toast = buildToastShell(message, icon, bg, type);
+  const toast = buildToastShell(message, icon, bg, iconColor, type);
   document.body.appendChild(toast);
 
   // Auto-remove after duration
@@ -56,11 +75,12 @@ export function showUndoToast(
   onUndo: () => void,
   duration: number = 6000,
 ): { dismiss: () => void } {
-  // warning amber + rotate-left icon
+  // Warm honey-amber + rotate-left icon
   return buildActionableToast(
     message,
     "fa-rotate-left",
-    "#d4a01a",
+    "#fff1c9",
+    "#c96f0e",
     "Undo",
     onUndo,
     duration,
@@ -79,11 +99,12 @@ export function showActionToast(
   onAction: () => void,
   duration: number = 8000,
 ): { dismiss: () => void } {
-  // info blue
+  // Soft sky-cream info surface
   return buildActionableToast(
     message,
     "fa-info-circle",
-    "#5b8def",
+    "#e0efff",
+    "#2b6de0",
     actionLabel,
     onAction,
     duration,
@@ -99,13 +120,14 @@ function buildActionableToast(
   message: string,
   icon: string,
   bg: string,
+  iconColor: string,
   buttonLabel: string,
   onClick: () => void,
   duration: number,
 ): { dismiss: () => void } {
   if (typeof window === "undefined") return { dismiss: () => {} };
 
-  const toast = buildToastShell(message, icon, bg, "info");
+  const toast = buildToastShell(message, icon, bg, iconColor, "info");
 
   let timer: ReturnType<typeof setTimeout> | 0 = 0;
   const close = () => {
@@ -120,9 +142,10 @@ function buildActionableToast(
   btn.type = "button";
   btn.textContent = buttonLabel;
   btn.style.cssText =
-    `margin-left:auto;flex-shrink:0;cursor:pointer;border:none;` +
-    `background:rgba(255,254,247,0.22);color:#fffef7;font-weight:700;` +
-    `font-size:0.8rem;padding:0.25rem 0.7rem;border-radius:8px;`;
+    `margin-left:auto;flex-shrink:0;cursor:pointer;border:1.5px solid #1e1714;` +
+    `background:#fffef7;color:#1e1714;font-weight:700;` +
+    `font-size:0.8rem;padding:0.25rem 0.7rem;border-radius:8px;` +
+    `box-shadow:2px 2px 0 #1e1714;`;
   btn.addEventListener("click", () => {
     try {
       onClick();
@@ -148,6 +171,7 @@ function buildToastShell(
   message: string,
   icon: string,
   bg: string,
+  iconColor: string,
   type: ToastType,
 ): HTMLElement {
   const toast = document.createElement("div");
@@ -156,13 +180,14 @@ function buildToastShell(
   toast.setAttribute("aria-live", type === "error" ? "assertive" : "polite");
   toast.style.cssText =
     `position:fixed;right:1rem;bottom:1rem;z-index:45;max-width:min(360px,calc(100vw - 2rem));` +
-    `display:flex;align-items:center;gap:0.5rem;padding:0.6rem 0.9rem;border-radius:12px;` +
-    `background:${bg};color:#fffef7;font-weight:600;font-size:0.875rem;` +
-    `box-shadow:0 8px 24px rgba(30,23,20,0.18);`;
+    `display:flex;align-items:center;gap:0.55rem;padding:0.65rem 0.95rem;border-radius:12px;` +
+    `background:${bg};color:#1e1714;border:2px solid #1e1714;font-weight:600;font-size:0.875rem;` +
+    `line-height:1.4;box-shadow:3px 3px 0 #1e1714;`;
 
   // Icon (decorative) — safe static markup.
   const iconEl = document.createElement("i");
   iconEl.className = `fas ${icon}`;
+  iconEl.style.cssText = `color:${iconColor};flex-shrink:0;font-size:1rem;`;
   iconEl.setAttribute("aria-hidden", "true");
 
   // Message via textContent — NEVER innerHTML. Remote-controlled strings (live

@@ -270,70 +270,80 @@ export default function TranscriptCard(
         open={editingSpeaker.value !== null}
         onClose={cancelRename}
         titleId="rename-speaker-title"
-        panelClass="max-w-md"
+        panelClass="rename-speaker-modal"
       >
-        <h3 id="rename-speaker-title" class="modal-heading">
-          Rename {editingSpeaker.value}
-        </h3>
-
-        {/* Show other speakers for quick merge */}
-        {transcript?.speakers && transcript.speakers.length > 1 && (
-          <div class="mb-4">
-            <p class="text-sm opacity-75 mb-2">
-              Merge with existing speaker:
-            </p>
-            <div class="flex flex-wrap gap-2">
-              {transcript.speakers
-                .filter((s) => s !== editingSpeaker.value)
-                .map((speaker) => (
-                  <button
-                    key={speaker}
-                    onClick={() => {
-                      speakerName.value = speaker;
-                      saveRename();
-                    }}
-                    class="px-3 py-1.5 text-sm rounded-lg border-2 border-current hover:bg-accent-soft transition-colors"
-                    style={{
-                      borderColor: "var(--accent-ink)",
-                      color: "var(--accent-ink)",
-                    }}
-                  >
-                    {speaker}
-                  </button>
-                ))}
-            </div>
+        <div class="rename-speaker-stack">
+          <div class="rename-speaker-header">
+            <span class="rename-speaker-badge" aria-hidden="true">
+              <i class="fa fa-pen"></i>
+            </span>
+            <h3 id="rename-speaker-title" class="rename-speaker-title">
+              Rename {editingSpeaker.value}
+            </h3>
           </div>
-        )}
 
-        {/* Custom name input */}
-        <div>
-          <p class="text-sm opacity-75 mb-2">Or rename to:</p>
-          <input
-            type="text"
-            value={speakerName.value}
-            onInput={(e) =>
-              speakerName.value = (e.target as HTMLInputElement).value}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") saveRename();
-            }}
-            class="export-textarea"
-            aria-label={`New name for ${editingSpeaker.value}`}
-            placeholder="Type a new name..."
-            autoFocus
-          />
-        </div>
+          {/* Show other speakers for quick merge */}
+          {transcript?.speakers && transcript.speakers.length > 1 && (
+            <div class="rename-speaker-section">
+              <p class="rename-speaker-label">Merge into</p>
+              <div class="rename-speaker-pills">
+                {transcript.speakers
+                  .filter((s) => s !== editingSpeaker.value)
+                  .map((speaker) => (
+                    <button
+                      key={speaker}
+                      type="button"
+                      onClick={() => {
+                        speakerName.value = speaker;
+                        saveRename();
+                      }}
+                      class="rename-speaker-pill"
+                    >
+                      {speaker}
+                    </button>
+                  ))}
+              </div>
+            </div>
+          )}
 
-        <div class="flex gap-2 mt-4">
-          <button
-            onClick={saveRename}
-            class="btn btn--accent flex-1"
-            disabled={!speakerName.value.trim()}
-          >
-            Rename everywhere
-          </button>
-          <button onClick={cancelRename} class="btn btn--secondary flex-1">
-            Cancel
-          </button>
+          {/* Custom name input */}
+          <div class="rename-speaker-section">
+            <label for="rename-speaker-input" class="rename-speaker-label">
+              New name
+            </label>
+            <input
+              id="rename-speaker-input"
+              type="text"
+              value={speakerName.value}
+              onInput={(e) =>
+                speakerName.value = (e.target as HTMLInputElement).value}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") saveRename();
+              }}
+              class="rename-speaker-input"
+              aria-label={`New name for ${editingSpeaker.value}`}
+              placeholder="Type a new name…"
+              autoFocus
+            />
+          </div>
+
+          <div class="rename-speaker-actions">
+            <button
+              type="button"
+              onClick={saveRename}
+              class="btn btn--accent flex-1"
+              disabled={!speakerName.value.trim()}
+            >
+              Rename everywhere
+            </button>
+            <button
+              type="button"
+              onClick={cancelRename}
+              class="btn btn--secondary rename-speaker-cancel"
+            >
+              Cancel
+            </button>
+          </div>
         </div>
       </Modal>
     </div>

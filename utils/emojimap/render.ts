@@ -642,8 +642,10 @@ export function fitAllIcons(
 ) {
   if (!nodes || nodes.length === 0) return;
 
-  const padding = 44;
-  const fillFactor = 0.86;
+  const padding = 28;
+  // Open ~1 zoom step (1.3x) closer than the loose overview so node icons and
+  // label pills read crisp and inviting immediately on load.
+  const fillFactor = 1.12;
 
   const NODE_EXTENT_UP = 32;
   const NODE_EXTENT_DOWN = 60;
@@ -665,7 +667,7 @@ export function fitAllIcons(
     containerHeight / (boxHeight + 2 * padding),
   );
 
-  const MAX_FIT_SCALE = 1.32;
+  const MAX_FIT_SCALE = 1.72;
   const scale = Math.min(baseScale * fillFactor, MAX_FIT_SCALE);
   const translateX = containerWidth / 2 - scale * ((minX + maxX) / 2);
   const translateY = containerHeight / 2 - scale * ((minY + maxY) / 2);

@@ -14,7 +14,7 @@ import { useEffect, useRef } from "preact/hooks";
 import { soundHover, soundTick } from "@utils/sound.ts";
 import { showToast } from "@utils/toast.ts";
 import { isViewingShared } from "@signals/conversationStore.ts";
-import { hideModule } from "@signals/moduleStore.ts";
+import { hideModule, isModuleEnabled } from "@signals/moduleStore.ts";
 import FlipCard from "../FlipCard.tsx";
 
 interface Channel {
@@ -72,6 +72,8 @@ interface Mood {
   id: string;
   name: string;
   line: string;
+  /** True for tabletop-studio moods; surfaced when Dice module is active. */
+  tabletop?: boolean;
   build: (ctx: AudioContext, out: GainNode) => Teardown[];
 }
 
@@ -355,57 +357,6 @@ function crickets(ctx: AudioContext, out: GainNode): Teardown[] {
 
 const MOODS: Mood[] = [
   {
-    id: "tavern",
-    name: "Tavern Hearth",
-    line: "Crackling fireplace, warm embers, and cozy tavern hum.",
-    build: (ctx, out) => [
-      ...noiseBed(ctx, out, true, 30, 320, 0.4),
-      ...crackles(ctx, out),
-      ...drone(ctx, out, [110, 165, 220], "triangle", 400),
-    ],
-  },
-  {
-    id: "dungeon",
-    name: "Underdark Crypt",
-    line: "Echoing stone cavern, distant drips, and deep crypt wind.",
-    build: (ctx, out) => [
-      ...cavernWind(ctx, out, 0.35),
-      ...droplets(ctx, out),
-      ...drone(ctx, out, [55, 55.25, 82.5], "sine", 240),
-    ],
-  },
-  {
-    id: "storm",
-    name: "Wilderness Storm",
-    line: "Heavy rain patter, gusting wind, and rolling thunder.",
-    build: (ctx, out) => [
-      ...noiseBed(ctx, out, false, 450, 4500, 0.16),
-      ...droplets(ctx, out),
-      ...cavernWind(ctx, out, 0.25),
-      ...thunderSwells(ctx, out),
-    ],
-  },
-  {
-    id: "forest",
-    name: "Mystic Woods",
-    line: "Gentle forest breeze, rustling leaves, and nocturnal chorus.",
-    build: (ctx, out) => [
-      ...noiseBed(ctx, out, true, 60, 650, 0.25),
-      ...crickets(ctx, out),
-      ...breathVoice(ctx, out, 220, "sine", 0.025, rand(15, 25)),
-    ],
-  },
-  {
-    id: "arcane",
-    name: "Arcane Sanctum",
-    line: "Shimmering crystal resonance and ethereal planar hum.",
-    build: (ctx, out) => [
-      ...noiseBed(ctx, out, false, 1500, 7500, 0.035),
-      ...drone(ctx, out, [440, 554.37, 659.25, 880], "sine", 1200),
-      ...breathVoice(ctx, out, 1318.51, "sine", 0.012, rand(14, 24)),
-    ],
-  },
-  {
     id: "focus",
     name: "Focus",
     line: "A soft brown hush that holds the room still.",
@@ -455,6 +406,62 @@ const MOODS: Mood[] = [
     build: (ctx, out) => [
       ...noiseBed(ctx, out, false, 2000, 8000, 0.03),
       ...drone(ctx, out, [440, 554.37, 659.25], "sine", 1000),
+    ],
+  },
+  {
+    id: "tavern",
+    name: "Tavern Hearth",
+    line: "Crackling fireplace, warm embers, and cozy tavern hum.",
+    tabletop: true,
+    build: (ctx, out) => [
+      ...noiseBed(ctx, out, true, 30, 320, 0.4),
+      ...crackles(ctx, out),
+      ...drone(ctx, out, [110, 165, 220], "triangle", 400),
+    ],
+  },
+  {
+    id: "dungeon",
+    name: "Underdark Crypt",
+    line: "Echoing stone cavern, distant drips, and deep crypt wind.",
+    tabletop: true,
+    build: (ctx, out) => [
+      ...cavernWind(ctx, out, 0.35),
+      ...droplets(ctx, out),
+      ...drone(ctx, out, [55, 55.25, 82.5], "sine", 240),
+    ],
+  },
+  {
+    id: "storm",
+    name: "Wilderness Storm",
+    line: "Heavy rain patter, gusting wind, and rolling thunder.",
+    tabletop: true,
+    build: (ctx, out) => [
+      ...noiseBed(ctx, out, false, 450, 4500, 0.16),
+      ...droplets(ctx, out),
+      ...cavernWind(ctx, out, 0.25),
+      ...thunderSwells(ctx, out),
+    ],
+  },
+  {
+    id: "forest",
+    name: "Mystic Woods",
+    line: "Gentle forest breeze, rustling leaves, and nocturnal chorus.",
+    tabletop: true,
+    build: (ctx, out) => [
+      ...noiseBed(ctx, out, true, 60, 650, 0.25),
+      ...crickets(ctx, out),
+      ...breathVoice(ctx, out, 220, "sine", 0.025, rand(15, 25)),
+    ],
+  },
+  {
+    id: "arcane",
+    name: "Arcane Sanctum",
+    line: "Shimmering crystal resonance and ethereal planar hum.",
+    tabletop: true,
+    build: (ctx, out) => [
+      ...noiseBed(ctx, out, false, 1500, 7500, 0.035),
+      ...drone(ctx, out, [440, 554.37, 659.25, 880], "sine", 1200),
+      ...breathVoice(ctx, out, 1318.51, "sine", 0.012, rand(14, 24)),
     ],
   },
 ];
@@ -718,15 +725,25 @@ export default function SoundModule(
     if (playing.value) start(SOURCES[index]);
   }
 
+  const showTabletopMoods = isModuleEnabled("dice");
+  function isVisibleSource(s: Source): boolean {
+    return s.kind === "channel" || !s.mood.tabletop || showTabletopMoods;
+  }
+
   // Next stays WITHIN the current kind — skipping used to march radio
   // listeners into the drone moods with no warning ("wait, what happened
   // to the music"). The Radio/Moods switch is how you change worlds.
   function next() {
     const kind = SOURCES[sourceIdx.value].kind;
     let i = sourceIdx.value;
+    let guard = 0;
     do {
       i = (i + 1) % SOURCES.length;
-    } while (SOURCES[i].kind !== kind);
+      guard++;
+    } while (
+      guard <= SOURCES.length &&
+      (SOURCES[i].kind !== kind || !isVisibleSource(SOURCES[i]))
+    );
     switchTo(i);
   }
 
@@ -877,6 +894,7 @@ export default function SoundModule(
           </div>
           <div class="dashboard-card-body radio-stations">
             {SOURCES.map((s, i) => {
+              if (!isVisibleSource(s) && i !== sourceIdx.value) return null;
               const current = i === sourceIdx.value;
               const label = s.kind === "channel" ? s.channel.name : s.mood.name;
               return (

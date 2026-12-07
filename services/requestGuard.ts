@@ -70,6 +70,24 @@ const getAuthToken = (): string | null =>
   Deno.env.get("API_AUTH_TOKEN")?.trim() || null;
 const isDeclaredPublic = (): boolean =>
   (Deno.env.get("API_PUBLIC") ?? "").trim().toLowerCase() === "true";
+
+/**
+ * Private password-lock mode (demanding API_AUTH_TOKEN from every visitor via
+ * the Auth modal) is opt-in via `API_REQUIRE_AUTH=true` or `API_PUBLIC=false`.
+ *
+ * ProMapper is a public workshop table by default: free demo visitors ride the
+ * origin allowlist, burst rate limiter, and KV-backed daily/global budgets
+ * without hitting a dead-end "API auth token is required" wall when a legacy
+ * API_AUTH_TOKEN happens to remain in the server environment.
+ */
+export function isAuthGateEnabled(): boolean {
+  const requireAuth = (Deno.env.get("API_REQUIRE_AUTH") ?? "").trim()
+    .toLowerCase();
+  if (requireAuth === "true" || requireAuth === "1") return true;
+  const pub = (Deno.env.get("API_PUBLIC") ?? "").trim().toLowerCase();
+  if (pub === "false" || pub === "0") return true;
+  return false;
+}
 const SESSION_COOKIE_NAME = "cm_session";
 
 // Deno Deploy sets DENO_DEPLOYMENT_ID; CHONK sets DENO_DEPLOYMENT_ID or DENO_ENV=production.
@@ -400,8 +418,18 @@ export async function guardAudioBudget(
 }
 
 /**
+ * Dedicated daily ceiling for free-tier live room creation so public demos work
+ * smoothly out of the box without unbounded room-creation abuse. Supporters
+ * and BYO-key users bypass this cap; `REQUIRE_SUPPORTER_LIVE=true` locks live
+ * room creation strictly behind a Supporter Pass or BYOK.
+ */
+const liveRoomBuckets = new Map<string, { day: string; count: number }>();
+let liveRoomGlobal = { day: "", count: 0 };
+
+/**
  * Guard for live multiplayer collab room creation (/api/live/create).
- * Gated for Supporters and BYO Key users.
+ * Supporters & BYO Key users always pass. When REQUIRE_SUPPORTER_LIVE=true,
+ * free visitors receive 402; otherwise they get a rate-limited free demo path.
  */
 export async function guardLiveRoomAccess(
   req: Request,
@@ -412,19 +440,55 @@ export async function guardLiveRoomAccess(
   const byoKey = getByoKey(req);
   if (byoKey) return null;
 
-  // In local dev without DEPLOYMENT_ID or with API_PUBLIC=true, allow testing
-  if (!isDeployed && !Deno.env.get("REQUIRE_SUPPORTER_LIVE")) {
-    return null;
+  const requireSupporterLive =
+    (Deno.env.get("REQUIRE_SUPPORTER_LIVE") ?? "").trim().toLowerCase() ===
+      "true";
+  if (requireSupporterLive) {
+    return jsonResponse(
+      {
+        error:
+          "Live multiplayer collaboration requires a Supporter Pass or BYO API key.",
+        needs_supporter: true,
+      },
+      402,
+    );
   }
 
-  return jsonResponse(
-    {
-      error:
-        "Live multiplayer collaboration requires a Supporter Pass or BYO API key.",
-      needs_supporter: true,
-    },
-    402,
-  );
+  const perIpLimit = numEnv("LIVE_ROOM_DAILY_LIMIT", 10);
+  const globalLimit = numEnv("LIVE_ROOM_GLOBAL_DAILY_LIMIT", 200);
+  if (perIpLimit <= 0 && globalLimit <= 0) return null;
+
+  const day = new Date().toISOString().slice(0, 10);
+  if (liveRoomGlobal.day !== day) liveRoomGlobal = { day, count: 0 };
+  if (globalLimit > 0 && liveRoomGlobal.count >= globalLimit) {
+    return jsonResponse(
+      {
+        error: "Live rooms are full for today — try again tomorrow.",
+      },
+      429,
+    );
+  }
+
+  if (liveRoomBuckets.size > MAX_RATE_MAP) {
+    for (const [k, v] of liveRoomBuckets) {
+      if (v.day !== day) liveRoomBuckets.delete(k);
+    }
+  }
+  const key = getClientToken(req);
+  const cur = liveRoomBuckets.get(key);
+  const next = cur && cur.day === day ? cur.count + 1 : 1;
+  if (perIpLimit > 0 && next > perIpLimit) {
+    return jsonResponse(
+      {
+        error:
+          "Today's free live room allowance is used up — it refills tomorrow.",
+      },
+      429,
+    );
+  }
+  liveRoomBuckets.set(key, { day, count: next });
+  liveRoomGlobal.count += 1;
+  return null;
 }
 
 /**
@@ -444,6 +508,19 @@ function enforceOrigin(req: Request): Response | null {
   const origin = req.headers.get("origin")?.trim() || "";
   if (origin) {
     if (allowedOrigins.includes(origin)) return null;
+    // If ALLOWED_ORIGINS wasn't explicitly set in the host env, still allow
+    // genuine same-origin browser requests to this server's own Host so a
+    // default localhost-only fallback never breaks same-origin demos in prod.
+    if (Deno.env.get("ALLOWED_ORIGINS") == null) {
+      const host = (req.headers.get("host") ?? "").trim().toLowerCase();
+      if (
+        host &&
+        (origin.toLowerCase() === `https://${host}` ||
+          origin.toLowerCase() === `http://${host}`)
+      ) {
+        return null;
+      }
+    }
     return jsonResponse({ error: "Origin not allowed" }, 403);
   }
 
@@ -509,10 +586,26 @@ function enforceRateLimit(req: Request): Response | null {
 
 async function enforceAuth(req: Request): Promise<Response | null> {
   const authToken = getAuthToken();
-  if (!authToken) {
+  if (!isAuthGateEnabled()) {
     if (
       shouldBlockUnconfiguredAuth(
         Boolean(authToken),
+        isDeployed,
+        isDeclaredPublic(),
+      )
+    ) {
+      return jsonResponse(
+        { error: "Service unavailable: server auth is not configured." },
+        503,
+      );
+    }
+    return null;
+  }
+
+  if (!authToken) {
+    if (
+      shouldBlockUnconfiguredAuth(
+        false,
         isDeployed,
         isDeclaredPublic(),
       )
