@@ -563,20 +563,33 @@ export function solveNamedThemeTokens(
   tertiaryHex?: string,
   glowPrimary?: string,
   glowSecondary?: string,
+  bandHexOverride?: string,
 ): Record<string, string> {
   const [L, C, H] = hexToOklch(accentHex);
   const strong = deriveStrong(H, C);
-  const band = mixHex(accentHex, BAND_CREAM, 0.66);
-  const bandInk = contrast(band, SOFT_BLACK) >= 4.5 ? SOFT_BLACK : WARM_WHITE;
-  const rawPlate = mixHex(accentHex, BAND_CREAM, 0.72);
-  const plate = contrast(rawPlate, SOFT_BLACK) >= 5.15
-    ? rawPlate
-    : solvePlate(H, Math.max(L, 0.65));
-  const plateHover = solvePlateHover(plate);
   const companion2 = secondaryHex ??
     neonAt(peakLightness(wrap(H + 140)), wrap(H + 140));
   const companion3 = tertiaryHex ??
     neonAt(peakLightness(wrap(H + 235)), wrap(H + 235));
+
+  // Vivid, non-pastel header band: uses an explicit vivid companion or solves
+  // a high-chroma plate from the accent hue (never cream-diluted baby pastel),
+  // while ensuring the 32% module header wash stays AA legible with secondary ink.
+  let band: string;
+  let bandInk: string;
+  if (bandHexOverride) {
+    band = bandHexOverride;
+    bandInk = contrast(band, SOFT_BLACK) >= 4.5 ? SOFT_BLACK : WARM_WHITE;
+  } else {
+    const [, , bH] = hexToOklch(companion2);
+    band = solvePlate(bH, Math.max(peakLightness(bH), 0.72));
+    bandInk = contrast(band, SOFT_BLACK) >= 4.5 ? SOFT_BLACK : WARM_WHITE;
+  }
+
+  // Vivid enamel CTA plate — rides its hue's chroma ceiling with dark ink,
+  // never diluted down into chalky pastel cream.
+  const plate = solvePlate(H, Math.max(L, 0.65));
+  const plateHover = solvePlateHover(plate);
   const speakerTokens = deriveThemeSpeakerPalette(
     accentHex,
     companion2,

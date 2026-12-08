@@ -19,7 +19,7 @@ export type { Theme, ThemeSystemConfig };
  * var maps) carry this schema version. Bump whenever tokens or generator taste
  * change materially — stale saved payloads are discarded on first paint instead
  * of replaying frozen old vars forever. Mirror the literal in _app.tsx. */
-export const SHUFFLE_SCHEMA_VERSION = 17;
+export const SHUFFLE_SCHEMA_VERSION = 18;
 
 /** All theme-managed extra CSS vars that any named theme, SHUFFLE roll, or
  * legacy FOUC cache might paint on :root — cleared when a new theme omits them

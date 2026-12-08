@@ -20,34 +20,34 @@
   /* ===================================================================
      THEME SYSTEM - Dynamic runtime color variables
      ================================================================ */
-  /* Defaults = DAYBREAK ("Neon Dusk" — soft neon pink + dusky amber glow):
+  /* Defaults = DAYBREAK ("Sunset Cobalt" — warm golden-apricot desk + electric cobalt):
      mirrors core/theme/themes.ts so pre-hydration first paint matches 100%. */
-  --color-base: linear-gradient(135deg, #ffd4e6 0%, #ffd5a8 100%);
-  --color-base-solid: #ffd6c8;
-  --color-secondary: rgba(255, 253, 245, 0.78);
-  --color-accent: #ff3d9a;
-  --color-text: #231c24;
-  --color-text-secondary: #615663;
-  --color-border: rgba(35, 28, 36, 0.12);
-  --glow-primary: #ff64b4;
-  --glow-secondary: #ffc966;
+  --color-base: linear-gradient(135deg, #f6c99e 0%, #b8d2ff 100%);
+  --color-base-solid: #f3d8be;
+  --color-secondary: rgba(255, 253, 245, 0.86);
+  --color-accent: #1e5eff;
+  --color-text: #1d1b24;
+  --color-text-secondary: #524e5e;
+  --color-border: rgba(29, 27, 36, 0.14);
+  --glow-primary: #2b6cff;
+  --glow-secondary: #ff8a3d;
   --gradient-bg:
     radial-gradient(
-      ellipse 68% 58% at 14% 6%,
-      rgba(255, 118, 186, 0.42),
+      ellipse 68% 58% at 12% 4%,
+      rgba(255, 132, 64, 0.36),
+      transparent 62%
+    ),
+    radial-gradient(
+      ellipse 70% 60% at 88% 10%,
+      rgba(56, 128, 255, 0.24),
       transparent 64%
     ),
     radial-gradient(
-      ellipse 72% 62% at 86% 12%,
-      rgba(255, 186, 108, 0.52),
+      ellipse 62% 54% at 52% 96%,
+      rgba(255, 176, 92, 0.32),
       transparent 66%
     ),
-    radial-gradient(
-      ellipse 64% 55% at 54% 96%,
-      rgba(255, 152, 198, 0.30),
-      transparent 68%
-    ),
-    linear-gradient(164deg, #ffece2 0%, #fff4ec 46%, #fffaf2 100%);
+    linear-gradient(164deg, #f8e3ce 0%, #faf0e2 48%, #fbf6ec 100%);
 
   /* ===================================================================
      TOKYO HI-FI FUNCTIONALISM TOKENS
@@ -299,29 +299,29 @@
      by construction (edit here → propagates to every card/button/chip).
      ================================================================ */
 
-  --accent-strong: #c81b72;
-  --accent-ink: #c81b72; /* accent-colored text/icons/borders */
-  --accent-fill: #c81b72; /* accent solids that carry warm-white ink */
+  --accent-strong: #1749cf;
+  --accent-ink: #1749cf; /* accent-colored text/icons/borders */
+  --accent-fill: #1749cf; /* accent solids that carry warm-white ink */
 
-  /* Card header band — luminous mono tint solved per theme/roll. */
-  --header-band: #ff7ab8;
+  /* Card header band — vivid offset companion solved per theme/roll. */
+  --header-band: #ff9d42;
   --header-band-ink: #1f1c18;
-  --accent-2: #ff8a2b;
-  --accent-3: #2f6bff;
+  --accent-2: #ff6a1a;
+  --accent-3: #0aa86b;
 
   /* 3-Role Color Randomizer Contract:
      Role 1 (Desk Backdrop)   → --role-desk (luminous ambient desk glow)
-     Role 2 (Header Wash)     → --role-header-wash (translucent luminous wash)
+     Role 2 (Header Wash)     → --role-header-wash (crisp luminous band wash)
      Role 3 (Enamel Accent)   → --role-enamel (saturated pop for CTAs/selected) */
   --role-desk: color-mix(
     in srgb,
-    var(--color-base-solid) 62%,
+    var(--color-base-solid) 66%,
     var(--paper-cream)
   );
   --role-header-wash: linear-gradient(
     122deg,
-    color-mix(in srgb, var(--header-band) 26%, rgba(255, 254, 247, 0.86)) 0%,
-    color-mix(in srgb, var(--glow-secondary, var(--cta-plate)) 18%, rgba(255, 254, 247, 0.82)) 100%
+    color-mix(in srgb, var(--header-band) 32%, rgba(255, 254, 247, 0.88)) 0%,
+    color-mix(in srgb, var(--glow-secondary, var(--cta-plate)) 20%, rgba(255, 254, 247, 0.86)) 100%
   );
   --role-enamel: var(--cta-plate);
   --role-enamel-hover: var(--cta-plate-hover);
@@ -330,10 +330,10 @@
   /* Module header wash */
   --module-header-wash: var(--role-header-wash);
 
-  /* CTA CANDY PLATE — bright fill with warm-black ink. */
-  --cta-plate: #ff77b7;
-  --cta-plate-border: color-mix(in srgb, var(--line-ink) 78%, transparent);
-  --cta-plate-hover: #ff5ca9;
+  /* CTA ENAMEL PLATE — vivid fill with warm-black ink. */
+  --cta-plate: #6fa3ff;
+  --cta-plate-border: color-mix(in srgb, var(--line-ink) 82%, transparent);
+  --cta-plate-hover: #5793ff;
 
   /* Default luminous theme-derived speaker tokens (overridden per theme) */
   --speaker-0: #f03892;
