@@ -13,7 +13,7 @@
  *   - Tap 4-word passkey (front or back) to copy with transient `Copied` badge.
  */
 
-import { cardSeedFor, PREVIEW_SEED } from "./identity.js";
+import { cardSeedFor, parseFourWordPasskey, PREVIEW_SEED } from "./identity.js";
 import { selectNamedSkin, selectSkin, shuffleSkinSeed } from "./skins.js";
 import { cardStyleFor, renderMembershipCard } from "./card.html.js";
 
@@ -21,6 +21,85 @@ const ENTER_SETTLE_MS = 560;
 const SQUISH_DURATION_MS = 370;
 const COPY_FLASH_MS = 2200;
 const SHUFFLE_MODULO = 50;
+
+const DEFAULT_STAMPBOOK_URL = "https://vault.talktype.app/stamps";
+const FLEET_STAMPBOOK_HOST_RE =
+	/(?:^|\.)(?:talktype|ziplist|daysay|drshrink|qrbuddy|promapper|madebypablo)\.app$|(?:^|\.)quickcat\.club$/i;
+const CANONICAL_STAMP_SLUGS = new Set([
+	"talktype",
+	"ziplist",
+	"daysay",
+	"drshrink",
+	"qrbuddy",
+	"promapper",
+	"arcade",
+]);
+const STAMPBOOK_CACHE = new Map();
+const STAMPBOOK_SYNCED = new Set();
+
+function resolveStampBookUrl(props) {
+	if (props.disableStampBook) return "";
+	if (typeof props.stampBookUrl === "string" && props.stampBookUrl.trim()) {
+		return props.stampBookUrl.trim().replace(/\/+$/, "");
+	}
+	if (
+		typeof window === "undefined" ||
+		typeof fetch !== "function" ||
+		!window.location ||
+		!FLEET_STAMPBOOK_HOST_RE.test(window.location.hostname || "")
+	) {
+		return "";
+	}
+	return DEFAULT_STAMPBOOK_URL;
+}
+
+async function stampBookKeyFor(phrase) {
+	if (typeof crypto === "undefined" || !crypto.subtle || typeof TextEncoder === "undefined") {
+		return "";
+	}
+	const bytes = new TextEncoder().encode(`softstack-stampbook-v1:${phrase}`);
+	const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+	let hex = "";
+	for (let i = 0; i < digest.length; i++) {
+		hex += digest[i].toString(16).padStart(2, "0");
+	}
+	return hex;
+}
+
+function readCachedStamps(key) {
+	const merged = new Set(STAMPBOOK_CACHE.get(key) || []);
+	try {
+		if (typeof localStorage !== "undefined") {
+			const raw = localStorage.getItem(`softstack:stamps:${key.slice(0, 12)}`);
+			if (raw) {
+				const parsed = JSON.parse(raw);
+				if (Array.isArray(parsed)) {
+					for (const s of parsed) {
+						if (typeof s === "string" && CANONICAL_STAMP_SLUGS.has(s)) merged.add(s);
+					}
+				}
+			}
+		}
+	} catch {
+		// Private browsing or blocked storage — ignore cleanly.
+	}
+	return Array.from(merged);
+}
+
+function writeCachedStamps(key, list) {
+	const clean = Array.from(
+		new Set(list.filter((s) => typeof s === "string" && CANONICAL_STAMP_SLUGS.has(s))),
+	);
+	STAMPBOOK_CACHE.set(key, new Set(clean));
+	try {
+		if (typeof localStorage !== "undefined") {
+			localStorage.setItem(`softstack:stamps:${key.slice(0, 12)}`, JSON.stringify(clean));
+		}
+	} catch {
+		// Ignore quota/privacy errors.
+	}
+	return clean;
+}
 
 function clamp(value, min = 0, max = 100) {
 	return Math.min(max, Math.max(min, value));
@@ -87,6 +166,76 @@ export function mountPassportCard(host, initialProps = {}, callbacks = {}) {
 	let avatarReqSeq = 0;
 	let lastAvatarKey = "";
 	let resolvedAvatarUri = props.avatarUri || "";
+	let stampReqSeq = 0;
+	let syncedStamps = [];
+
+	function mergedStamps() {
+		const out = [];
+		const seen = new Set();
+		const pushList = (list) => {
+			if (!Array.isArray(list)) return;
+			for (const item of list) {
+				if (typeof item !== "string") continue;
+				const slug = item.trim().toLowerCase();
+				if (slug && !seen.has(slug)) {
+					seen.add(slug);
+					out.push(slug);
+				}
+			}
+		};
+		pushList(props.stamps);
+		pushList(syncedStamps);
+		return out;
+	}
+
+	function applySyncedStamps(nextList) {
+		const prev = mergedStamps().join(",");
+		syncedStamps = Array.isArray(nextList) ? nextList : [];
+		const after = mergedStamps().join(",");
+		if (after !== prev && !destroyed && !props.isPreview) {
+			patchInPlace(resolveSkin(props, shuffleSeed));
+		}
+	}
+
+	async function requestStampBook() {
+		if (destroyed || props.isPreview) return;
+		const baseUrl = resolveStampBookUrl(props);
+		if (!baseUrl) return;
+		const parsed = parseFourWordPasskey(props.identity?.phrase || "");
+		if (!parsed) return;
+		const seq = ++stampReqSeq;
+		const appSlug = String(props.appSlug || "").trim().toLowerCase();
+		const initialPropStamps = Array.isArray(props.stamps)
+			? props.stamps
+					.map((s) => (typeof s === "string" ? s.trim().toLowerCase() : ""))
+					.filter((s) => CANONICAL_STAMP_SLUGS.has(s))
+			: [];
+		if (CANONICAL_STAMP_SLUGS.has(appSlug) && !initialPropStamps.includes(appSlug)) {
+			initialPropStamps.push(appSlug);
+		}
+		try {
+			const key = await stampBookKeyFor(parsed.phrase);
+			if (!key || destroyed || seq !== stampReqSeq) return;
+			const cached = readCachedStamps(key);
+			if (cached.length) applySyncedStamps(cached);
+			const syncToken = `${key}|${initialPropStamps.join(",")}`;
+			if (STAMPBOOK_SYNCED.has(syncToken)) return;
+			const hasWrite = initialPropStamps.length > 0;
+			const res = await fetch(`${baseUrl}/${key}`, {
+				method: hasWrite ? "POST" : "GET",
+				headers: hasWrite ? { "Content-Type": "application/json" } : undefined,
+				body: hasWrite ? JSON.stringify({ apps: initialPropStamps }) : undefined,
+			});
+			if (!res.ok || destroyed || seq !== stampReqSeq) return;
+			const data = await res.json().catch(() => null);
+			if (destroyed || seq !== stampReqSeq || !Array.isArray(data?.stamps)) return;
+			STAMPBOOK_SYNCED.add(syncToken);
+			const clean = writeCachedStamps(key, data.stamps);
+			applySyncedStamps(clean);
+		} catch {
+			// Offline or blocked — silent fallback to local/JWT stamps.
+		}
+	}
 
 	// Pointer holofoil state
 	let mouseX = 50;
@@ -291,7 +440,7 @@ export function mountPassportCard(host, initialProps = {}, callbacks = {}) {
 			qrImageUrl: props.isPreview ? "" : props.qrImageUrl || "",
 			termLabel: props.termLabel || "",
 			statusLabel: props.statusLabel || "",
-			stamps: props.stamps || [],
+			stamps: mergedStamps(),
 			flipped: !props.isPreview && flipped === "back",
 			copied: isCopied,
 			squishing: isSquishing,
@@ -570,6 +719,7 @@ export function mountPassportCard(host, initialProps = {}, callbacks = {}) {
 	// Initial mount
 	const initialSkin = resolveSkin(props, shuffleSeed);
 	patchInPlace(initialSkin);
+	void requestStampBook();
 
 	if (reducedMotion) {
 		hasEntered = true;
@@ -599,7 +749,9 @@ export function mountPassportCard(host, initialProps = {}, callbacks = {}) {
 			if (nextSeed !== lastIdentitySeed || Boolean(props.isPreview) !== prevPreview) {
 				lastIdentitySeed = nextSeed;
 				shuffleSeed = 0;
+				syncedStamps = [];
 				if (props.isPreview) flipped = "front";
+				void requestStampBook();
 			}
 			if (typeof nextProps.avatarUri === "string") {
 				resolvedAvatarUri = nextProps.avatarUri;

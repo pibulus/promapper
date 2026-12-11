@@ -268,17 +268,24 @@ export async function sendSupporterReceiptEmail(options: {
         to: [options.email],
         subject: "ProMapper Passport is ready",
         html: `
-          <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 540px; margin: 0 auto; padding: 24px; background: #fffef7; border: 3px solid #1e1714; border-radius: 16px;">
-            <p style="margin: 0 0 6px; font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: #db2777;">ProMapper Passport</p>
-            <h1 style="font-size: 24px; font-weight: 900; color: #1e1714; margin: 0 0 8px;">${safeName}, kept safe.</h1>
-            <p style="font-size: 15px; line-height: 1.5; color: #3a322c;">
-              One Passport across devices. Open the link below or enter the 4-word passkey under Redeem.
-            </p>
-            <div style="margin: 18px 0; padding: 14px 16px; background: #fbf1e4; border: 2px solid #1e1714; border-radius: 10px;">
-              <div style="font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; color: #726559;">4-word passkey</div>
-              <div style="font-family: monospace; font-size: 15px; font-weight: 800; color: #1e1714; margin-top: 4px;">${safePhrase}</div>
+          <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 540px; margin: 0 auto; padding: 24px; background: #fffef7; border: 3px solid #1e1714; border-radius: 20px; box-shadow: 0 4px 0 #1e1714;">
+            <div style="background: linear-gradient(135deg, #fff0f6 0%, #fef3c7 52%, #e0f2fe 100%); border: 2px solid #1e1714; border-radius: 16px; padding: 18px 20px; margin: 0 0 18px; box-shadow: 0 3px 0 #1e1714;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse: collapse;">
+                <tr>
+                  <td style="vertical-align: middle;">
+                    <span style="display: inline-block; width: 28px; height: 20px; border-radius: 5px; background: linear-gradient(135deg, #f7e08a, #cfae3d, #fdf3bd); border: 1px solid #8a6a18; vertical-align: middle; margin-right: 8px;"></span>
+                    <span style="font-size: 11px; font-weight: 900; letter-spacing: .14em; text-transform: uppercase; color: #1e1714; vertical-align: middle;">ProMapper Passport</span>
+                  </td>
+                  <td align="right" style="font-size: 10px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: #57524b;">SoftStack</td>
+                </tr>
+              </table>
+              <h1 style="font-size: 22px; font-weight: 900; color: #1e1714; margin: 12px 0 8px;">${safeName}</h1>
+              <div style="margin-top: 10px; padding: 10px 12px; background: #fffef7; border: 1.5px solid #1e1714; border-radius: 10px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 14px; font-weight: 800; letter-spacing: .03em; color: #1e1714;">${safePhrase}</div>
             </div>
-            <div style="margin: 28px 0; text-align: center;">
+            <p style="font-size: 15px; line-height: 1.5; color: #3a322c; margin: 0 0 20px;">
+              One 4-word Passport across every SoftStack app. Open the link below or enter the 4-word passkey under <strong>Redeem</strong>.
+            </p>
+            <div style="margin: 24px 0; text-align: center;">
               <a href="${unlockLink}" style="display: inline-block; padding: 14px 28px; background: #ffbe0b; color: #1e1714; text-decoration: none; font-weight: 900; font-size: 16px; border: 3px solid #1e1714; border-radius: 12px; box-shadow: 4px 4px 0px #1e1714;">
                 Open ProMapper Passport
               </a>
