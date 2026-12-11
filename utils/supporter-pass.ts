@@ -16,6 +16,7 @@ export interface ParsedPass {
   code?: string;
   name?: string;
   phrase?: string;
+  stamps?: string[];
 }
 
 export interface StoredPassport {
@@ -75,6 +76,13 @@ export function parsePass(pass: string): ParsedPass | null {
     ...(typeof json.code === "string" ? { code: json.code } : {}),
     ...(typeof json.name === "string" ? { name: json.name } : {}),
     ...(typeof json.phrase === "string" ? { phrase: json.phrase } : {}),
+    ...(Array.isArray(json.stamps)
+      ? {
+        stamps: json.stamps.filter((s): s is string =>
+          typeof s === "string" && s.trim().length > 0
+        ),
+      }
+      : {}),
   };
 }
 
@@ -154,6 +162,43 @@ export function supporterPassTier(): ClientSupporterTier | null {
   if (!pass) return null;
   const parsed = parsePass(pass);
   return parsed ? parsed.tier : null;
+}
+
+const SHORT_MONTHS = [
+  "JAN",
+  "FEB",
+  "MAR",
+  "APR",
+  "MAY",
+  "JUN",
+  "JUL",
+  "AUG",
+  "SEP",
+  "OCT",
+  "NOV",
+  "DEC",
+];
+
+/** Read earned app stamps from the stored supporter pass JWT. */
+export function supporterPassStamps(): string[] {
+  const pass = getSupporterPass();
+  if (!pass) return ["promapper"];
+  const parsed = parsePass(pass);
+  if (parsed?.stamps && parsed.stamps.length > 0) return parsed.stamps;
+  return ["promapper"];
+}
+
+/** Format minted-on-card term stamp from the active supporter pass. */
+export function supporterPassTermLabel(
+  expiry?: Date | null,
+  tier?: ClientSupporterTier | null,
+): string {
+  const activeTier = tier ?? supporterPassTier();
+  if (activeTier === "lifetime") return "FOREVER";
+  const exp = expiry ?? supporterPassExpiry();
+  if (!exp) return "";
+  const label = `${SHORT_MONTHS[exp.getUTCMonth()]} ${exp.getUTCFullYear()}`;
+  return exp.getTime() > Date.now() ? `GOOD TIL ${label}` : `LAPSED ${label}`;
 }
 
 export function setPendingCheckout(checkoutId: string) {

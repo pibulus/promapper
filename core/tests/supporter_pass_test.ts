@@ -248,7 +248,7 @@ Deno.test("passportForSeed derives 4-word phrase first and one-way SS- code from
   );
   assertEquals(fromSeed.phrase, "umbra-scanner-amplify-cosmos");
   assertEquals(fromSeed.code, "SS-FA39-DE19-4608");
-  assertEquals(fromSeed.name, "Quiet Tapir");
+  assertEquals(fromSeed.name, "Misty Ibis");
 
   // Feeding the SS- code back as a seed does NOT reverse-derive the phrase
   const fromCode = await passportForSeed(

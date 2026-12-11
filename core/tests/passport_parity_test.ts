@@ -1,9 +1,10 @@
-// ProMapper is the fourth Passport stamp. This pins the shared vector, the
-// rendered card, the vendored hashes, the pinned manifest SHA-256, and the
-// committed static card.css.
+// ProMapper is a first-class SoftStack Passport v2 stamp. This pins the shared
+// Phrase-First vectors, the rendered v2 card, the vendored hashes, the pinned
+// manifest SHA-256, and the committed static card.css.
 
 import { assertEquals } from "./_assert.ts";
 import {
+  cardSeedFor,
   codeInput,
   deriveLegacyPhrase,
   formatCode,
@@ -11,10 +12,13 @@ import {
   getSyncRoomId,
   idInput,
   normalizeCode,
+  normalizeStamps,
   parseFourWordPasskey,
   PASSPHRASE_ENTROPY_BITS,
   phraseFromHash,
   phraseInput,
+  PREVIEW_PHRASE,
+  PREVIEW_SEED,
   renderMembershipCard,
   selectSkin,
   stampsFor,
@@ -22,7 +26,7 @@ import {
 } from "../../utils/softstack-passport/index.js";
 
 const EXPECTED_MANIFEST_SHA256 =
-  "7b793e1d7c5677d4fb5cea6cae0f9ab3f2ebb797889f09486f33f49b8e70a50c";
+  "5f731dc4e198f80a9d7341e95cce033a9179378aae3440215ee6a2f7e6603bcc";
 
 const vectors = JSON.parse(
   await Deno.readTextFile(
@@ -71,7 +75,7 @@ Deno.test("Passport: bank entropy >= 44 bits (4,096 curated words = 48 bits)", (
   assertEquals(PASSPHRASE_ENTROPY_BITS, 48);
 });
 
-Deno.test("Passport: ProMapper shares the vector phrase, code, and identity", async () => {
+Deno.test("Passport: ProMapper shares Phrase-First vector identity, skin, and internal SS- ID", async () => {
   const phraseDigest = await hmacHex(phraseInput(vectors.seed), vectors.secret);
   const phrase = phraseFromHash(phraseDigest);
   assertEquals(phrase, vectors.phrase);
@@ -81,15 +85,24 @@ Deno.test("Passport: ProMapper shares the vector phrase, code, and identity", as
   assertEquals(code, vectors.code);
   assertEquals(normalizeCode(`  ${code.toLowerCase()}  `), vectors.code);
 
-  const hash = await sha256(encoder.encode(idInput(code)));
-  const identity = generateMemberIdentity(hash, code, { phrase });
-  assertEquals(identity.name, vectors.identity.name);
-  assertEquals(identity.phrase, vectors.identity.phrase);
-  assertEquals(identity.memberId, vectors.code);
-  assertEquals(identity.name, "Quiet Tapir");
+  const vaultHash = await sha256(encoder.encode(idInput(code)));
+  assertEquals(vaultHash, vectors.vaultHash);
+
+  const cardSeed = cardSeedFor(phrase);
+  assertEquals(cardSeed, vectors.cardSeed);
   assertEquals(getSyncRoomId(phrase), vectors.syncRoomId);
 
-  // Legacy holder keeps stored name and legacy phrase
+  const identity = generateMemberIdentity(vaultHash, code, { phrase });
+  assertEquals(identity.name, vectors.identity.name);
+  assertEquals(identity.phrase, vectors.identity.phrase);
+  assertEquals(identity.cardSeed, vectors.cardSeed);
+
+  const skin = selectSkin(cardSeed);
+  assertEquals(skin.name, vectors.card.skin);
+  assertEquals(skin.palette.name, vectors.card.palette);
+  assertEquals(skin.choices, vectors.card.choices);
+
+  // Legacy helper still resolves deterministically when no phrase exists
   const legacyIdentity = generateMemberIdentity(
     vectors.legacy.vaultHash,
     vectors.legacy.code,
@@ -111,67 +124,60 @@ Deno.test("Passport: ProMapper shares the vector phrase, code, and identity", as
 });
 
 Deno.test("Passport: ProMapper is a first-class stamp", () => {
-  assertEquals(vectors.apps, ["talktype", "ziplist", "qrbuddy", "promapper"]);
+  assertEquals(vectors.apps.includes("promapper"), true);
   assertEquals(stampsFor("promapper"), ["promapper"]);
   assertEquals(stampsFor("talktype", "promapper"), ["talktype", "promapper"]);
+  assertEquals(normalizeStamps(["pro-mapper", "promapper"]), ["promapper"]);
 });
 
-Deno.test("Passport: the vector resolves the shared card skin and palette", async () => {
-  const hash = await sha256(encoder.encode(idInput(vectors.code)));
-  const skin = selectSkin(hash);
-  assertEquals(skin.name, vectors.card.skin);
-  assertEquals(skin.palette.name, vectors.card.palette);
-  assertEquals(skin.choices, vectors.card.choices);
-});
+Deno.test("Passport: v2 card renders zero-QR preview and 3D-flippable unlocked ProMapper card", () => {
+  assertEquals(PREVIEW_PHRASE, vectors.preview.phrase);
+  assertEquals(PREVIEW_SEED, vectors.preview.seed);
+  const previewHtml = renderMembershipCard({
+    identity: generateMemberIdentity("", "", { phrase: PREVIEW_PHRASE }),
+    skin: selectSkin(PREVIEW_SEED),
+    appName: "ProMapper",
+    appSlug: "promapper",
+    isPreview: true,
+    qrImageUrl: "data:image/png;base64,SHOULD_NOT_RENDER",
+  });
+  assertEquals(previewHtml.includes("is-preview"), true);
+  assertEquals(previewHtml.includes("SPECIMEN · TAP TO SHUFFLE"), true);
+  assertEquals(previewHtml.includes("SHOULD_NOT_RENDER"), false);
+  assertEquals(previewHtml.includes("passport-flip-btn"), false);
+  assertEquals(previewHtml.includes("passport-card-back"), false);
 
-Deno.test("Passport: resting card masks words while carrying QR; reveals words on demand", async () => {
-  const hash = await sha256(encoder.encode(idInput(vectors.code)));
-  const identity = generateMemberIdentity(hash, vectors.code, {
+  const identity = generateMemberIdentity("", vectors.code, {
     phrase: vectors.phrase,
   });
-  const skin = selectSkin(hash);
-  const resting = renderMembershipCard({
-    identity,
-    skin,
-    appName: "ProMapper",
-    qrUrl: "https://promapper.app/#sync=test",
-    qrImageUrl: "data:image/png;base64,AAAA",
-  });
-
-  assertEquals(resting.includes('data-passport-name="Quiet Tapir"'), true);
-  assertEquals(resting.includes('data-passport-masked="true"'), true);
-  assertEquals(resting.includes(vectors.phrase), false);
-  assertEquals(resting.includes("passport-qr-stamp"), true);
-  assertEquals(resting.includes("data:image/png;base64,AAAA"), true);
-  assertEquals(resting.includes(">••••• ••••• ••••• •••••</p>"), true);
-
-  const qrHidden = renderMembershipCard({
-    identity,
-    skin,
-    appName: "ProMapper",
-    showQr: false,
-    qrUrl: "https://promapper.app/#sync=test",
-    qrImageUrl: "data:image/png;base64,AAAA",
-  });
-  assertEquals(qrHidden.includes("data:image/png;base64,AAAA"), false);
-
+  const skin = selectSkin(vectors.cardSeed);
   const html = renderMembershipCard({
     identity,
     skin,
     appName: "ProMapper",
-    revealed: true,
-    showQr: true,
-    qrUrl: "https://promapper.app/#sync=test",
+    appSlug: "promapper",
     qrImageUrl: "data:image/png;base64,AAAA",
+    termLabel: "GOOD TIL DEC 2027",
+    statusLabel: "PRO PASS",
+    stamps: ["promapper"],
   });
 
+  assertEquals(html.includes('data-passport-flip="front"'), true);
+  assertEquals(html.includes('role="group"'), true);
+  assertEquals(html.includes('role="button"'), false);
+  assertEquals(html.includes('data-passport-name="Misty Ibis"'), true);
+  assertEquals(html.includes(`>${vectors.phrase}</span>`), true);
+  assertEquals(html.includes("GOOD TIL DEC 2027 · PRO PASS"), true);
+  assertEquals(html.includes("passport-emv-chip"), true);
   assertEquals(
-    html.includes(`data-passport-phrase="${vectors.phrase}"`),
+    html.includes('aria-hidden="true" inert data-passport-card-back'),
     true,
   );
-  assertEquals(html.includes('data-member-id="SS-FA39-DE19-4608"'), true);
-  assertEquals(html.includes(">Quiet Tapir</p>"), true);
-  assertEquals(html.includes(`>${vectors.phrase}</p>`), true);
+  assertEquals(html.includes("data:image/png;base64,AAAA"), true);
+  assertEquals(html.includes('data-stamp="promapper"'), true);
+  assertEquals(html.includes('data-stamp="ziplist"'), false);
+  assertEquals(html.includes("SS-FA39"), false);
+  assertEquals(html.includes("•••••"), false);
 });
 
 Deno.test("Passport: vendored files, pinned manifest hash, and static card.css match", async () => {

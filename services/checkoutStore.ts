@@ -254,7 +254,6 @@ export async function sendSupporterReceiptEmail(options: {
   const from = Deno.env.get("RESEND_FROM_EMAIL")?.trim() ||
     "ProMapper <hello@promapper.app>";
   const safeName = escapeHtml(options.name || "SoftStack Passport");
-  const safeCode = escapeHtml(options.code);
   const safePhrase = escapeHtml(options.phrase);
 
   try {
@@ -276,9 +275,7 @@ export async function sendSupporterReceiptEmail(options: {
               One Passport across devices. Open the link below or enter the 4-word passkey under Redeem.
             </p>
             <div style="margin: 18px 0; padding: 14px 16px; background: #fbf1e4; border: 2px solid #1e1714; border-radius: 10px;">
-              <div style="font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; color: #726559;">Passport code</div>
-              <div style="font-family: monospace; font-size: 15px; font-weight: 800; color: #1e1714; margin-top: 4px;">${safeCode}</div>
-              <div style="font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; color: #726559; margin-top: 10px;">4-word passkey</div>
+              <div style="font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; color: #726559;">4-word passkey</div>
               <div style="font-family: monospace; font-size: 15px; font-weight: 800; color: #1e1714; margin-top: 4px;">${safePhrase}</div>
             </div>
             <div style="margin: 28px 0; text-align: center;">
@@ -292,7 +289,7 @@ export async function sendSupporterReceiptEmail(options: {
           </div>
         `,
         text:
-          `${options.name}\nPassport code: ${options.code}\n4-word passkey: ${options.phrase}\n\nOpen ProMapper: ${unlockLink}\n`,
+          `${options.name}\n4-word passkey: ${options.phrase}\n\nOpen ProMapper: ${unlockLink}\n`,
       }),
     });
     if (!res.ok) {

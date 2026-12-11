@@ -111,7 +111,9 @@ export function guardDeepgramToken(req: Request): Response | null {
   if (deepgramGlobal.day !== day) deepgramGlobal = { day, count: 0 };
   if (globalLimit > 0 && deepgramGlobal.count >= globalLimit) {
     return jsonResponse(
-      { error: "Live preview quota reached for today — recording still works!" },
+      {
+        error: "Live preview quota reached for today — recording still works!",
+      },
       429,
     );
   }
@@ -126,7 +128,9 @@ export function guardDeepgramToken(req: Request): Response | null {
   const next = cur && cur.day === day ? cur.count + 1 : 1;
   if (perIpLimit > 0 && next > perIpLimit) {
     return jsonResponse(
-      { error: "Daily live preview allowance reached — recording still works!" },
+      {
+        error: "Daily live preview allowance reached — recording still works!",
+      },
       429,
     );
   }

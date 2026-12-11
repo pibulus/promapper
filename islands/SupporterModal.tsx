@@ -28,6 +28,8 @@ import {
   getPendingCheckout,
   getSupporterPass,
   setPendingCheckout,
+  supporterPassStamps,
+  supporterPassTermLabel,
 } from "../utils/supporter-pass.ts";
 import { PassportMembershipCard } from "../components/MembershipCard.tsx";
 import { isSpanish, t } from "../utils/i18n.ts";
@@ -392,6 +394,14 @@ export default function SupporterModal() {
     }
   }
 
+  const mintedTermLabel = isSupporter
+    ? supporterPassTermLabel(expiry, activeTier)
+    : "";
+  const mintedStatusLabel = isSupporter
+    ? (activeTier === "guild" ? "GUILD PASS" : "PRO PASS")
+    : "";
+  const earnedStamps = isSupporter ? supporterPassStamps() : ["promapper"];
+
   return (
     <div
       class="fixed inset-0 flex items-center justify-center z-50 p-2.5 sm:p-4"
@@ -475,47 +485,44 @@ export default function SupporterModal() {
         <div class="p-3.5 sm:p-5 overflow-y-auto space-y-3.5 sm:space-y-4">
           {tab === "pass" && (
             <div class="space-y-3.5 sm:space-y-4">
-              {/* Active Pass Banner + Email Passport */}
+              {
+                /* Canonical SoftStack Passport v2 card. Active holders see their
+                  flippable card with minted term & tier; everyone else sees the
+                  zero-QR holo specimen preview. */
+              }
+              <div class="mx-auto w-full max-w-[342px]">
+                {isSupporter && storedPassport
+                  ? (
+                    <PassportMembershipCard
+                      passport={storedPassport}
+                      restoreUrl={passportRestoreUrl}
+                      termLabel={mintedTermLabel}
+                      statusLabel={mintedStatusLabel}
+                      stamps={earnedStamps}
+                    />
+                  )
+                  : <PassportMembershipCard passport={null} isPreview />}
+              </div>
+
+              {/* Relocated Email Passport CTA below the card when active */}
               {isSupporter && (
-                <div class="p-3.5 bg-[var(--accent-rose-wash-soft)] border-3 border-[var(--line-ink)] rounded-xl shadow-[3px_3px_0px_var(--line-ink)] space-y-2.5">
-                  <div class="flex items-center justify-between gap-3">
-                    <div>
-                      <div class="font-black text-sm text-[var(--accent-ink)]">
-                        {activeTier === "guild"
-                          ? (spanish
-                            ? "✓ Pase de Gremio y Laboratorio Activo"
-                            : "✓ Guild, Lab & Practice Pass Active")
-                          : i18n.activePassBanner}
-                      </div>
-                      <div class="text-xs text-[var(--color-text-secondary)] font-medium mt-0.5">
-                        {expiry
-                          ? i18n.validUntil(
-                            expiry.toLocaleDateString("en-AU", {
-                              day: "numeric",
-                              month: "short",
-                              year: "numeric",
-                            }),
-                          )
-                          : i18n.lifetimePass}
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEmailOpen((v) => !v);
-                        setEmailStatus("idle");
-                        setEmailError(null);
-                      }}
-                      class="min-h-[44px] px-4 py-2 bg-[#ffbe0b] hover:bg-[#ffd04a] text-[#1e1714] border-2 border-[#1e1714] rounded-xl text-xs font-black shadow-[3px_3px_0px_#1e1714] hover:-translate-y-0.5 active:translate-y-0 transition-[transform,box-shadow,background-color,border-color,color] cursor-pointer shrink-0"
-                    >
-                      {emailStatus === "sent"
-                        ? (spanish ? "Pasaporte enviado" : "Passport emailed")
-                        : (spanish ? "Enviar Pasaporte" : "Email Passport")}
-                    </button>
-                  </div>
+                <div class="space-y-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEmailOpen((v) => !v);
+                      setEmailStatus("idle");
+                      setEmailError(null);
+                    }}
+                    class="w-full min-h-[44px] px-4 py-2 bg-[#ffbe0b] hover:bg-[#ffd04a] text-[#1e1714] border-2 border-[#1e1714] rounded-xl text-xs font-black shadow-[3px_3px_0px_#1e1714] hover:-translate-y-0.5 active:translate-y-0 transition-[transform,box-shadow,background-color,border-color,color] cursor-pointer"
+                  >
+                    {emailStatus === "sent"
+                      ? (spanish ? "Pasaporte enviado" : "Passport emailed")
+                      : (spanish ? "Enviar Pasaporte" : "Email Passport")}
+                  </button>
                   {emailStatus === "sent" && (
                     <p
-                      class="text-xs font-bold text-[var(--soft-black)]"
+                      class="text-xs font-bold text-center text-[var(--soft-black)]"
                       role="status"
                     >
                       {spanish
@@ -524,7 +531,7 @@ export default function SupporterModal() {
                     </p>
                   )}
                   {emailOpen && emailStatus !== "sent" && (
-                    <div class="space-y-1.5 pt-1">
+                    <div class="space-y-1.5 pt-0.5">
                       <div class="flex gap-2">
                         <input
                           type="email"
@@ -562,21 +569,6 @@ export default function SupporterModal() {
                   )}
                 </div>
               )}
-
-              {
-                /* The shared Passport card. Active holders see their own;
-                  everyone else sees the same card as a preview. */
-              }
-              <div class="mx-auto w-full max-w-[342px]">
-                {isSupporter && storedPassport
-                  ? (
-                    <PassportMembershipCard
-                      passport={storedPassport}
-                      restoreUrl={passportRestoreUrl}
-                    />
-                  )
-                  : <PassportMembershipCard passport={null} isPreview />}
-              </div>
 
               {/* Tier Selector: Solo Pass vs Guild, Lab & Practice Pass (2 columns on mobile too so CTA fits in 390×844) */}
               <div class="grid grid-cols-2 gap-2.5">

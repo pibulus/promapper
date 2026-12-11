@@ -1,5 +1,5 @@
-// SoftStack Passport — the 4-word passphrase is the root credential; the SS-
-// code is the derived, public handle across TalkType, ZipList, QRBuddy, and ProMapper.
+// SoftStack Passport v2 — the 4-word passkey is the root credential; the SS-
+// code is an internal deterministic server/JWT identifier (never shown in UI).
 // Pure helpers only: each runtime supplies HMAC/SHA-256/PBKDF2 with its own crypto.
 
 export const CODE_PREFIX = "SS";
@@ -8,7 +8,7 @@ export const CODE_NAMESPACE = "softstack-passport-code:";
 export const ID_NAMESPACE = "softstack-passport-id:";
 export const KDF_NAMESPACE = "softstack-passport-kdf:";
 export const TOKEN_TIER = "supporter";
-export const APPS = ["talktype", "ziplist", "qrbuddy", "promapper"];
+export const APPS = ["talktype", "ziplist", "qrbuddy", "promapper", "daysay", "drshrink", "arcade"];
 
 const CODE_RE = /^SS-([A-F0-9]{4})-([A-F0-9]{4})-([A-F0-9]{4})$/i;
 
@@ -42,7 +42,7 @@ export function phraseInput(seed) {
 /**
  * `softstack-passport-code:<phrase>` is what the one-way HMAC consumes.
  * Given a phrase, any app holding SOFTSTACK_PASSPORT_SECRET derives the same
- * SS-XXXX-XXXX-XXXX handle; given the handle, the phrase cannot be recovered.
+ * internal SS-XXXX-XXXX-XXXX server/JWT ID; given the ID, the phrase cannot be recovered.
  */
 export function codeInput(phraseOrSeed) {
   return `${CODE_NAMESPACE}${String(phraseOrSeed ?? "").trim()}`;
@@ -63,7 +63,7 @@ export function kdfInput(phrase) {
 export const PASSKEY_INDEX_SALT_PREFIX = "softstack-passkey-index-v1:";
 export const PASSKEY_INDEX_ITERATIONS = 100_000;
 
-/** Canonical salt for PBKDF2-SHA256 passkey index hashing across all four apps. */
+/** Canonical salt for PBKDF2-SHA256 passkey index hashing across the fleet. */
 export function passkeyIndexSalt(secret) {
   return `${PASSKEY_INDEX_SALT_PREFIX}${String(secret ?? "").trim()}`;
 }

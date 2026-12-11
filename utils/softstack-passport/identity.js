@@ -1,6 +1,7 @@
 /**
- * Membership identity generation.
- * Deterministically turns a SoftStack vault hash into a passport identity.
+ * SoftStack Passport v2 — Phrase-First identity engine.
+ * Deterministically derives a member's moniker, palette seed, and cardSeed
+ * purely from the 4-word passkey (decoupled from each app's vault hash).
  */
 
 const FALLBACK_HASH =
@@ -4499,9 +4500,8 @@ export function phraseFromHash(hexHash) {
 }
 
 /**
- * Computes the pre-Phase-2 23.3-bit phrase from a code's vaultHash so
- * existing holders migrating to Passphrase-Root keep their legacySecret
- * during the one-release migration window.
+ * @deprecated Pre-v2 Wave B migration helper only (banned in v2 wrappers by check.mjs).
+ * Computes the legacy 23.3-bit phrase from a code's vaultHash.
  */
 export function deriveLegacyPhrase(hexHash) {
   const { hash } = normalizeHash(hexHash);
@@ -4513,8 +4513,8 @@ export function deriveLegacyPhrase(hexHash) {
 }
 
 /**
- * Masks the 4-word passphrase on the resting card face so screenshots never
- * leak a bearer credential.
+ * @deprecated Pre-v2 masked-dots helper (banned in v2 wrappers by check.mjs).
+ * Passport v2 displays the 4-word passkey plainly on the front face.
  */
 export function maskPassphrase(phrase) {
   const normalized = normalizePassphrase(phrase);
@@ -4575,6 +4575,39 @@ export function getSyncRoomId(input) {
   return deriveHexHash(canonical);
 }
 
+/**
+ * Canonical preview specimen — deterministic front-only holo sample shown
+ * before a visitor owns a 4-word Passport phrase. Never a derived live key.
+ */
+export const PREVIEW_PHRASE = "pastel-gecko-hums-softly";
+export const PREVIEW_SEED = getSyncRoomId(PREVIEW_PHRASE);
+
+/**
+ * Phrase-First visual card seed.
+ *
+ * Animal moniker, DiceBear face, palette, and holofoil skin derive PURELY from
+ * the normalized 4-word passkey (`getSyncRoomId(phrase)`), strictly decoupled
+ * from each app's storage/vault encryption key (`vaultHash`). Zero server
+ * secret required, so the same 4 words mint the exact same person and card
+ * across every fleet app and emailed PNG.
+ */
+export function cardSeedFor(phraseOrSeed, fallback = "") {
+  if (typeof phraseOrSeed === "string") {
+    const trimmed = phraseOrSeed.trim();
+    if (trimmed) {
+      if (/^[0-9a-f]{64}$/i.test(trimmed)) {
+        return trimmed.toLowerCase();
+      }
+      const parsed = parseFourWordPasskey(trimmed);
+      if (parsed) return getSyncRoomId(parsed.phrase);
+    }
+  }
+  if (typeof fallback === "string" && fallback.trim()) {
+    return cardSeedFor(fallback, "");
+  }
+  return "";
+}
+
 export function generateMemberIdentity(vaultHash, code, options = {}) {
   const explicitPhrase =
     typeof options === "string"
@@ -4587,8 +4620,12 @@ export function generateMemberIdentity(vaultHash, code, options = {}) {
       ? options.name.trim()
       : "";
 
+  // Phrase-First Law: whenever a valid 4-word passkey is present (in options.phrase,
+  // code, or vaultHash), visual identity derives purely from that 4-word phrase.
   const parsedPasskey =
-    parseFourWordPasskey(code) || parseFourWordPasskey(vaultHash);
+    parseFourWordPasskey(explicitPhrase) ||
+    parseFourWordPasskey(code) ||
+    parseFourWordPasskey(vaultHash);
   if (parsedPasskey) {
     const canonicalHash = getSyncRoomId(parsedPasskey.phrase);
     const bg = BG_COLORS[hashToIndex(canonicalHash, BG_COLORS, 16)];
@@ -4610,11 +4647,12 @@ export function generateMemberIdentity(vaultHash, code, options = {}) {
 
     return {
       name,
-      phrase: explicitPhrase || parsedPasskey.phrase,
+      phrase: parseFourWordPasskey(explicitPhrase)?.phrase || parsedPasskey.phrase,
       memberId,
       initials,
       bg,
       shape,
+      cardSeed: canonicalHash,
       syncRoomId: canonicalHash,
       isFallback: false,
     };
@@ -4624,10 +4662,13 @@ export function generateMemberIdentity(vaultHash, code, options = {}) {
   if (isFallback) {
     return {
       name: "Passport Pending",
+      phrase: "",
       memberId: code || "SS-PENDING",
       initials: "SS",
       bg: "fff1f2",
       shape: "f9a8d4",
+      cardSeed: "",
+      syncRoomId: "",
       isFallback: true,
     };
   }
@@ -4647,13 +4688,9 @@ export function generateMemberIdentity(vaultHash, code, options = {}) {
       .slice(0, 2)
       .map((w) => w[0].toUpperCase())
       .join("") || `${adj[0]}${animal[0]}`;
-  // No phrase in the bank was supplied, so there is no passkey to show. The
-  // hash-derived words this used to invent (`phraseFromHash(hash)`) unlock
-  // nothing: the card's copy chip copied them, the emailed card printed them,
-  // and ZipList built a pairing QR out of them. Show only what a caller
-  // actually provided; everything downstream already falls back to the code.
   const phrase = explicitPhrase;
   const legacyPhrase = deriveLegacyPhrase(hash);
+  const roomId = getSyncRoomId(phrase);
 
   return {
     name,
@@ -4663,7 +4700,8 @@ export function generateMemberIdentity(vaultHash, code, options = {}) {
     initials,
     bg,
     shape,
-    syncRoomId: getSyncRoomId(phrase),
+    cardSeed: roomId || hash,
+    syncRoomId: roomId,
     isFallback: false,
   };
 }

@@ -1,88 +1,71 @@
-# SoftStack Passport (canonical)
+# SoftStack Passport v2
 
-One 4-word passkey (root credential), one derived `SS-` public handle, one identity, one card, four stamps.
+One canonical Passport across the SoftStack fleet. One 4-word passkey mints the exact same person, DiceBear face, palette, and holofoil card in every app and every emailed PNG — online or offline, free or paid.
 
-Pure helpers only: `code.js` owns namespaces and formatting, `identity.js` owns
-the 4,096-word curated passkey bank (48 bits) and deterministic name/avatar/skin,
-`skins.js` + `palettes.js` own the card's modular look, `avatar.js` owns
-DiceBear, and `card.html.js` builds the one card markup every app renders. Each
-app supplies HMAC-SHA256, SHA-256, and PBKDF2/scrypt from its own runtime.
+---
 
-- Phrase (root credential): 4 words from `WORDS` (4,096 curated words = 48 bits),
-  either generated randomly (`generatePassphrase()`) or derived from a secret
-  seed digest (`phraseFromHash(HMAC(phraseInput(seed), secret))`).
-- Code (public handle): `HMAC("softstack-passport-code:" + phrase, secret)` →
-  first 12 hex → `SS-XXXX-XXXX-XXXX`. One-way: a code alone never restores a
-  Passport.
-- Identity: `SHA-256("softstack-passport-id:" + code)` →
-  `generateMemberIdentity(hash, code, { phrase, name })`. Stored at issue so
-  future bank expansions never rename an existing holder.
-- Token: HS256, `{ sub: code, stamps: [app], tier: "supporter", exp }`, signed
-  with the canonical 64-hex `SOFTSTACK_PASSPORT_SECRET` across all four apps.
-- Card: `renderMembershipCard({ identity, skin, appName, revealed, showQr, ... })`
-  → markup string; `card.css` is the matching stylesheet. At rest (`revealed = false`,
-  `showQr = true`), the card masks the 4 words (`••••• ••••• ••••• •••••`) while
-  displaying the scannable QR stamp (`showQr: false` swaps in the ghost seal). The
-  four app wrappers own state, events, and adapters only.
+## The Four Non-Negotiable Laws
 
-**DiceBear stays.** `avatar.js` imports `@dicebear/core` +
-`@dicebear/collection` so the same seed produces the same face everywhere. Every
-app that renders a card therefore carries those two dependencies; do not swap in
-hand-drawn faces, because the face is part of parity. `avatar.js` is not
-re-exported from `index.js` so server/edge callers don't pull the collection.
+1. **The 4-Word Passkey IS the Passport.**
+   - 4 words from the curated 4,096-word bank (`4096⁴ = 281 trillion` combos = 48 bits + 100k PBKDF2 + 5-miss lockout).
+   - **Zero `SS-`, `TT-`, `ZL-`, or `DS-` codes anywhere in the UI** — never on the card front, never on the card back, never in modals or emails. Internal server/JWT `sub` IDs derived from the 4 words stay strictly invisible under the hood.
+2. **Phrase-First Identity (`cardSeedFor(phrase) === getSyncRoomId(phrase)`).**
+   - Animal moniker, DiceBear face, palette, and holofoil skin derive **purely from `getSyncRoomId(phrase)`** (`deriveHexHash(normalizedPhrase)`).
+   - **`cardSeed` is strictly decoupled from `vaultSeed`:** each app's storage arm keeps its own storage/encryption key derivation without colliding with visual identity.
+3. **One Single-Mode Card — Zero Legacy Props.**
+   - Preview (`isPreview: true`, meaning **no owned 4-word phrase yet**): front-only holo specimen using canonical `PREVIEW_PHRASE` / `PREVIEW_SEED`. **Zero QR code, zero flip button.**
+   - Unlocked (`isPreview: false`): two-faced 3D flippable card:
+     - **Front:** Arcade craft (metallic EMV gold chip, diagonal security hatch, subtle foil seal, larger avatar), plain 4-word passkey right on front (tap to copy), minted-on-card `termLabel` / `statusLabel`, and bottom-right `QR ↻` (`≥44×44px`) flip pill.
+     - **Back:** Dark charcoal ink plate with magnetic stripe, barcode hairline, scannable pairing QR on warm `#fffef7` quiet-zone tile, plain 4-word passkey, and shared bottom row with **earned-only inline-SVG mascot Visa Stamps** (`stamps.js`) + `Front ↻`.
+   - Legacy `revealed`, `showQr`, `face`, masked dots, and ghost-seal modes are deleted.
+4. **Enforce Wrappers & Pixels — Never Trust File Hashes Alone.**
+   - `scripts/vendor.mjs` vendors all 12 canonical files + `manifest.json` and updates `EXPECTED_MANIFEST_SHA256` (failing loud on missing pin files).
+   - `scripts/check.mjs` verifies manifest SHA-256 parity AND runs static wrapper/modal grep-bans against legacy props, hardcoded public-URL QR fallbacks, `:global(.passport-*)` layout overrides, `PREVIEW_VAULT_HASH`, `deriveLegacyPhrase`, and `SS-` UI leaks.
 
-Vendored copies must match this directory byte-for-byte (`node scripts/vendor.mjs`
-and `node scripts/check.mjs`). The canonical module is vendored into all four apps:
+---
 
+## Canonical Files
+
+| File | Role |
+|---|---|
+| `identity.js` | 4,096-word bank, `cardSeedFor()`, `PREVIEW_PHRASE`, `PREVIEW_SEED`, `generateMemberIdentity()` |
+| `code.js` | Internal server/JWT `SS-` derivation & PBKDF2 helpers ONLY (never rendered on UI) |
+| `palettes.js` | Flexoki-warm pastel palettes |
+| `skins.js` | Modular holo / frame / texture / type / avatar axes |
+| `stamps.js` | Canonical inline-SVG mascot Visa Stamps (`ziplist`, `talktype`, `qrbuddy`, `promapper`, `daysay`, `drshrink`, `arcade`) — earned-only |
+| `avatar.js` | DiceBear + custom avatar upload/compress (imported directly by wrappers, excluded from `index.js` so server callers stay lean) |
+| `card.html.js` | Pure single-mode markup builder (`renderMembershipCard`, `cardStyleFor`) |
+| `card.css` | Self-contained stylesheet (Arcade craft, Safari-safe 3D flip, canonical `<=430px` budget) |
+| `controller.js` | Framework-safe `mountPassportCard(host, props, callbacks)` → `{ update, flip, shuffleSkin, setCopied, getCardEl, destroy }` |
+| `index.js` | Barrel export (everything except `avatar.js`) |
+| `test-vectors.json` | Pinned Phrase-First vectors (`Misty Ibis` / `Spearmint`), preview specimen (`Pastel Gecko`), and 43-char longest-phrase stress vector (`Tidy Meerkat`) |
+| `manifest.json` | SHA-256 of every canonical file above |
+
+---
+
+## Fleet Consumers
+
+### Card-Rendering Apps
+- **Wave A (Active v2):** `talktype`, `ziplist`
+- **Wave B (Scheduled):** `qrbuddy`, `promapper`, `daysay`, `drshrink`, `arcade` (CHONK `pibulus-os`)
+
+### Token-Only / Entitlement Consumers (No Card UI)
+- **Slideomatic** & **StageType** — consume signed SoftStack Passport JWT claims / route allowlists only; do not render the physical card.
+
+---
+
+## Commands
+
+```bash
+# Vendor into Wave A apps (leaves Wave B repos untouched):
+node scripts/vendor.mjs --apps=talktype,ziplist
+
+# Verify hash parity + wrapper/modal grep-bans for Wave A:
+node scripts/check.mjs --apps=talktype,ziplist
+
+# Full Wave A audit (check.mjs + TalkType & ZipList suites):
+node scripts/audit.mjs --apps=talktype,ziplist
+
+# Full fleet (once Wave B is migrated):
+node scripts/vendor.mjs && node scripts/audit.mjs
 ```
-talktype/src/lib/softstack-passport/
-ziplist/src/lib/softstack-passport/
-qrbuddy/utils/softstack-passport/
-promapper/utils/softstack-passport/
-```
-
-ProMapper is the fourth stamp. Its commercial plan (Solo/Guild/Lifetime) lives
-in the token's `tier` claim; the passport's `stamps` claim names the app. A plan
-is not a bundle: it does not change the code, name, phrase or card.
-
-`manifest.json` lists every vendored file's SHA-256, and its own SHA-256 is
-pinned in `scripts/check.mjs` and in each app's parity test. `test-vectors.json`
-pins the phrase (`umbra-scanner-amplify-cosmos`), derived code (`SS-FA39-DE19-4608`),
-identity (`Quiet Tapir`), card skin/palette, and legacy migration fixture (`SS-03D2-9722-1310`).
-
-## Faces — the card is two-sided (2026-12-03)
-
-`renderMembershipCard({ …, face })` takes `"front"` (default), `"back"`, or `"auto"`.
-
-- **front** — the licence: moniker, face, palette, and the **public `SS-` handle**.
-  It never carries the passkey and never carries the QR.
-- **back** — the hand-off: the four words in plain mono, the pairing QR, the code.
-- **auto** — both, flippable. `togglePassportFace()` / `wirePassportFlip()` in
-  `index.js` are the whole controller; apps should not re-implement the flip.
-
-**Why.** Masking four dots on the same face as a scannable QR of those four words
-was the appearance of security, not the thing itself — anyone who can see the card
-can scan it. The words moved to the back, beside the code that encodes them, which
-is also the face the email has always rendered statically (`face: "back"`).
-
-`revealed` and `showQr` still work and now map onto faces: `revealed: true` starts
-a flippable card on its back, and `showQr` no longer prints a QR on a front.
-
-## The arm contract
-
-The passport names you; each app brings a **storage arm**. One promise is
-non-negotiable, the rest are published capabilities:
-
-1. **Recovery is the four words.** The passphrase is the root credential and the code
-   is one-way, so the email sent at issue must carry **the words** (the code may ride
-   along as the public handle). An arm may then key its vault on whatever it can derive
-   from them — TalkType and ZipList key on the code, the arcade keys on the phrase —
-   and all three are recoverable by the same email.
-2. **Declare encryption.** Encrypting at rest is decided per arm by the sensitivity of
-   what it stores, and the answer is published. Documents and audio: encrypt. Game
-   saves: a documented judgement call, not an oversight.
-3. **Declare reconciliation.** Merge granularity is per app (field-level for lists,
-   snapshot for notes, newest-wins for blobs). Publish it; do not promise parity.
-
-Merge extras (audio, embeddings) are capabilities, not obligations. See
-`docs/AUDIT-2026-12-03-arcade-vs-fleet.md` for the current state of each arm.
