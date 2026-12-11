@@ -843,28 +843,28 @@
 	display: inline-block;
 }
 
-/* Shared bottom row: earned Visa Stamps (left) + Front button (right). */
+/* Shared bottom row: earned Visa Stamps (left, wraps cleanly up to 7) + Front button (right). */
 .passport-back-footer {
 	display: flex;
-	align-items: center;
+	align-items: flex-end;
 	justify-content: space-between;
-	gap: 0.45rem;
-	margin-top: 0.48rem;
+	gap: 0.42rem;
+	margin-top: 0.42rem;
 	min-width: 0;
 }
 
 .passport-back-stamps-slot {
 	display: flex;
 	align-items: center;
+	flex: 1 1 auto;
 	min-width: 0;
-	overflow: hidden;
 }
 
 .passport-stamps {
-	display: inline-flex;
+	display: flex;
 	align-items: center;
-	gap: 0.26rem;
-	flex-wrap: nowrap;
+	gap: 0.22rem;
+	flex-wrap: wrap;
 }
 
 .passport-stamp {

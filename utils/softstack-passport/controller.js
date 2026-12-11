@@ -744,9 +744,14 @@ export function mountPassportCard(host, initialProps = {}, callbacks = {}) {
 		update(nextProps = {}) {
 			if (destroyed) return;
 			const prevPreview = Boolean(props.isPreview);
+			const prevDisabled = Boolean(props.disableStampBook);
 			props = { ...props, ...nextProps };
 			const nextSeed = resolveCardSeed(props);
-			if (nextSeed !== lastIdentitySeed || Boolean(props.isPreview) !== prevPreview) {
+			if (
+				nextSeed !== lastIdentitySeed ||
+				Boolean(props.isPreview) !== prevPreview ||
+				Boolean(props.disableStampBook) !== prevDisabled
+			) {
 				lastIdentitySeed = nextSeed;
 				shuffleSeed = 0;
 				syncedStamps = [];
