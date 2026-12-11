@@ -6,6 +6,7 @@
     "promapper",
     "daysay",
     "drshrink",
+    "slideomatic",
     "arcade"
   ],
   "secret": "softstack-test-secret-32-chars-min!!",

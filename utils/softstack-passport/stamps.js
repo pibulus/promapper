@@ -15,6 +15,7 @@ export const VISA_STAMP_ORDER = [
 	"promapper",
 	"daysay",
 	"drshrink",
+	"slideomatic",
 	"arcade",
 ];
 
@@ -32,6 +33,9 @@ const STAMP_ALIASES = {
 	drshrink: "drshrink",
 	dr_shrink: "drshrink",
 	"dr-shrink": "drshrink",
+	slideomatic: "slideomatic",
+	"slide-o-matic": "slideomatic",
+	"slideomatic.app": "slideomatic",
 	arcade: "arcade",
 	quickcat: "arcade",
 	"quickcat-arcade": "arcade",
@@ -110,6 +114,18 @@ export const VISA_STAMPS = {
 			<circle cx="15.2" cy="8.2" r="0.9" fill="#1e1714"/>
 			<circle cx="9.6" cy="13.4" r="1.05" fill="#1e1714"/>
 			<circle cx="14.2" cy="13.4" r="1.05" fill="#1e1714"/>
+		</svg>`,
+	},
+	slideomatic: {
+		id: "slideomatic",
+		label: "Slide-o-matic",
+		accent: "#ff9ff3",
+		svg: `<svg viewBox="0 0 24 24" focusable="false" aria-hidden="true">
+			<rect x="3" y="4" width="18" height="3.2" rx="1.2" fill="#ff9ff3" stroke="#1e1714" stroke-width="1.6"/>
+			<rect x="4.5" y="7.2" width="15" height="9.8" rx="1" fill="#67e8f9" stroke="#1e1714" stroke-width="1.6"/>
+			<path d="M8 11h8M8 13.8h5.2" stroke="#1e1714" stroke-width="1.4" stroke-linecap="round"/>
+			<path d="M12 17v2.4" stroke="#1e1714" stroke-width="1.6" stroke-linecap="round"/>
+			<circle cx="12" cy="20.6" r="1.35" fill="#ff9ff3" stroke="#1e1714" stroke-width="1.3"/>
 		</svg>`,
 	},
 	arcade: {

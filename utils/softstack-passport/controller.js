@@ -24,7 +24,7 @@ const SHUFFLE_MODULO = 50;
 
 const DEFAULT_STAMPBOOK_URL = "https://vault.talktype.app/stamps";
 const FLEET_STAMPBOOK_HOST_RE =
-	/(?:^|\.)(?:talktype|ziplist|daysay|drshrink|qrbuddy|promapper|madebypablo)\.app$|(?:^|\.)quickcat\.club$/i;
+	/(?:^|\.)(?:talktype|ziplist|daysay|drshrink|qrbuddy|promapper|slideomatic|madebypablo)\.app$|(?:^|\.)quickcat\.club$/i;
 const CANONICAL_STAMP_SLUGS = new Set([
 	"talktype",
 	"ziplist",
@@ -32,6 +32,7 @@ const CANONICAL_STAMP_SLUGS = new Set([
 	"drshrink",
 	"qrbuddy",
 	"promapper",
+	"slideomatic",
 	"arcade",
 ]);
 const STAMPBOOK_CACHE = new Map();

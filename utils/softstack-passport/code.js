@@ -8,7 +8,7 @@ export const CODE_NAMESPACE = "softstack-passport-code:";
 export const ID_NAMESPACE = "softstack-passport-id:";
 export const KDF_NAMESPACE = "softstack-passport-kdf:";
 export const TOKEN_TIER = "supporter";
-export const APPS = ["talktype", "ziplist", "qrbuddy", "promapper", "daysay", "drshrink", "arcade"];
+export const APPS = ["talktype", "ziplist", "qrbuddy", "promapper", "daysay", "drshrink", "slideomatic", "arcade"];
 
 const CODE_RE = /^SS-([A-F0-9]{4})-([A-F0-9]{4})-([A-F0-9]{4})$/i;
 
