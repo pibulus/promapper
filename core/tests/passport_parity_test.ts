@@ -26,7 +26,7 @@ import {
 } from "../../utils/softstack-passport/index.js";
 
 const EXPECTED_MANIFEST_SHA256 =
-  "ec1c4934245be7b8001412aaab544a81e39f6422e57037b585eb721c9e660f5b";
+  "01c8e24fecf3343b45b906993d7f2d32521204b4ff5df0ec24b0e014f28b24ca";
 
 const vectors = JSON.parse(
   await Deno.readTextFile(
