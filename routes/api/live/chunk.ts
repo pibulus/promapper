@@ -21,8 +21,8 @@ import {
 /** Live chunks can be very small (Opus compressed silence <200 bytes).
  *  Raise the floor only for clearly invalid blobs (<64 bytes = no audio). */
 const LIVE_CHUNK_MIN_SIZE = 64;
-/** Live chunk transcription should be fast — 15s is generous for a 15s clip. */
-const CHUNK_TRANSCRIBE_TIMEOUT_MS = 15_000;
+/** Live/marathon chunk transcription timeout — generous enough for a 15-minute marathon checkpoint. */
+const CHUNK_TRANSCRIBE_TIMEOUT_MS = 45_000;
 
 export const handler: Handlers = {
   async POST(req) {

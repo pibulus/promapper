@@ -10,8 +10,8 @@ import { cleanTranscriptText } from "@core/ai/helpers.ts";
 
 const DEEPGRAM_LIVE_URL = "wss://api.deepgram.com/v1/listen";
 export const DEEPGRAM_TOKEN_PROTOCOL = "bearer";
-const DEFAULT_FINISH_GRACE_MS = 3200;
-const IDLE_SILENCE_HIBERNATE_MS = 12_000;
+const DEFAULT_FINISH_GRACE_MS = 1800;
+const IDLE_SILENCE_HIBERNATE_MS = 45_000;
 const MAX_BUFFERED_CHUNKS = 60;
 
 export function buildDeepgramLiveUrl(): string {
@@ -21,6 +21,7 @@ export function buildDeepgramLiveUrl(): string {
     smart_format: "true",
     interim_results: "true",
     punctuate: "true",
+    diarize: "true",
     endpointing: "400",
     utterance_end_ms: "1000",
     vad_events: "true",
@@ -28,6 +29,85 @@ export function buildDeepgramLiveUrl(): string {
     filler_words: "false",
   });
   return `${DEEPGRAM_LIVE_URL}?${params.toString()}`;
+}
+
+export interface LiveSpeakerTurn {
+  speaker: number | null;
+  text: string;
+}
+
+interface DeepgramWordLike {
+  word?: string;
+  punctuated_word?: string;
+  speaker?: number;
+}
+
+/**
+ * Group a finalized Deepgram result's words into speaker turns when diarisation
+ * metadata is present, falling back to plain cleaned text when absent.
+ */
+export function extractLiveTurns(
+  alt: { transcript?: string; words?: DeepgramWordLike[] } | undefined,
+): LiveSpeakerTurn[] {
+  const words = Array.isArray(alt?.words) ? alt.words : [];
+  const hasSpeakers = words.some((w) => typeof w?.speaker === "number");
+  if (hasSpeakers) {
+    const turns: LiveSpeakerTurn[] = [];
+    for (const w of words) {
+      const piece = (w.punctuated_word ?? w.word ?? "").trim();
+      if (!piece) continue;
+      const spk = typeof w.speaker === "number" ? w.speaker : null;
+      const last = turns[turns.length - 1];
+      if (last && last.speaker === spk) {
+        last.text = `${last.text} ${piece}`;
+      } else {
+        turns.push({ speaker: spk, text: piece });
+      }
+    }
+    return turns
+      .map((t) => ({ speaker: t.speaker, text: cleanTranscriptText(t.text) }))
+      .filter((t) => t.text.length > 0);
+  }
+  const plain = cleanTranscriptText(alt?.transcript ?? "");
+  return plain ? [{ speaker: null, text: plain }] : [];
+}
+
+/**
+ * Render accumulated turns: plain text for a solo speaker, "Speaker1:" /
+ * "Speaker2:" lines once two or more distinct speakers appear.
+ */
+export function formatLiveTurns(turns: LiveSpeakerTurn[]): string {
+  if (turns.length === 0) return "";
+  const distinct = new Set<number>();
+  for (const t of turns) {
+    if (typeof t.speaker === "number") distinct.add(t.speaker);
+  }
+  if (distinct.size <= 1) {
+    return turns.map((t) => t.text.trim()).filter(Boolean).join(" ").trim();
+  }
+  // Map raw Deepgram speaker indices in order of first appearance -> Speaker1, Speaker2...
+  const labelMap = new Map<number, string>();
+  const lines: Array<{ label: string | null; text: string }> = [];
+  for (const t of turns) {
+    const text = t.text.trim();
+    if (!text) continue;
+    let label: string | null = null;
+    if (typeof t.speaker === "number") {
+      if (!labelMap.has(t.speaker)) {
+        labelMap.set(t.speaker, `Speaker${labelMap.size + 1}`);
+      }
+      label = labelMap.get(t.speaker)!;
+    }
+    const prev = lines[lines.length - 1];
+    if (prev && prev.label === label) {
+      prev.text = `${prev.text} ${text}`;
+    } else {
+      lines.push({ label, text });
+    }
+  }
+  return lines.map((l) => (l.label ? `${l.label}: ${l.text}` : l.text)).join(
+    "\n",
+  );
 }
 
 export function appendTranscript(current: string, next: string): string {
@@ -72,6 +152,7 @@ export function createDeepgramLiveClient(): DeepgramLiveClient {
 
   let socket: WebSocket | null = null;
   let audioBuffer: (Blob | ArrayBuffer)[] = [];
+  let finalizedTurns: LiveSpeakerTurn[] = [];
   let isConnectionOpen = false;
   let isConnecting = false;
   let keepAliveInterval: number | null = null;
@@ -223,17 +304,16 @@ export function createDeepgramLiveClient(): DeepgramLiveClient {
               lastSpeechActivityAt = Date.now();
             }
             if (msg.type === "Results") {
-              const text = msg.channel?.alternatives?.[0]?.transcript ?? "";
+              const alt = msg.channel?.alternatives?.[0];
+              const text = alt?.transcript ?? "";
               if (text && text.trim()) {
                 lastSpeechActivityAt = Date.now();
               }
               if (text && msg.is_final) {
-                const cleaned = cleanTranscriptText(text);
-                if (cleaned) {
-                  transcript.value = appendTranscript(
-                    transcript.value,
-                    cleaned,
-                  );
+                const newTurns = extractLiveTurns(alt);
+                if (newTurns.length > 0) {
+                  finalizedTurns.push(...newTurns);
+                  transcript.value = formatLiveTurns(finalizedTurns);
                 }
                 interim.value = "";
               } else if (text) {
@@ -330,6 +410,7 @@ export function createDeepgramLiveClient(): DeepgramLiveClient {
 
   function reset() {
     disconnect();
+    finalizedTurns = [];
     hibernated.value = false;
     transcript.value = "";
     interim.value = "";

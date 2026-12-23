@@ -80,7 +80,14 @@ export const TRANSLATIONS = {
     listening: "Listening…",
     livePill: "Live text",
     livePrompt: "Speak freely — your words will stream in here live.",
-    timeWarning: "coming up on ten minutes — wrap it up soon.",
+    timeWarning: "coming up on the session limit — wrap it up soon.",
+    sourceMic: "Mic only",
+    sourceMicAndComputer: "Mic + Computer",
+    sourceMicAndComputerTip:
+      "Record both your voice and computer/call audio (pick your call tab or Entire Screen and switch Share audio on)",
+    sourceMicTip: "Record your microphone",
+    systemAudioPill: "Mic + Computer",
+    systemAudioEnded: "Computer audio stopped — still recording your mic.",
 
     // Toasts & Feedback
     micError:
@@ -204,7 +211,14 @@ export const TRANSLATIONS = {
     listening: "Escuchando…",
     livePill: "En vivo",
     livePrompt: "Habla directo, el texto sale aquí en tiempo real.",
-    timeWarning: "Cerca de los 10 minutos — ve cerrando la idea.",
+    timeWarning: "Cerca del límite de la toma — ve cerrando la idea.",
+    sourceMic: "Solo mic",
+    sourceMicAndComputer: "Mic + Compu",
+    sourceMicAndComputerTip:
+      "Graba tu voz y el audio de la compu o llamada (elige la pestaña o Pantalla completa con Compartir audio activo)",
+    sourceMicTip: "Graba solo tu micrófono",
+    systemAudioPill: "Mic + Compu",
+    systemAudioEnded: "Se cortó el audio de la compu — seguimos con tu mic.",
 
     // Toasts & Feedback
     micError:

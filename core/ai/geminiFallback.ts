@@ -157,9 +157,9 @@ export async function chatViaGemini(
           temperature: 0.1,
           maxOutputTokens: 8192,
           // Roll the model, pin the behaviour: these aliases are
-          // thinking-capable and thinking bills as output. Uncapped, the
-          // rescue would cost ~8x what it needs to.
-          thinkingConfig: { thinkingLevel: "low" },
+          // thinking-capable and thinking bills as output. Minimal keeps
+          // extraction snappy and cuts wasted thinking tokens.
+          thinkingConfig: { thinkingLevel: "minimal" },
         },
       }),
     });

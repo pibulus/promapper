@@ -273,6 +273,13 @@ export async function transcribeAudioGroq(
     });
     if (!res.ok) {
       await res.body?.cancel();
+      if (res.status === 401 || res.status === 403) {
+        groqBreakerOpenUntil = Date.now() + BREAKER_COOLDOWN_MS;
+        groqConsecutiveFailures = 0;
+        console.warn(
+          `[groq] auth rejected (${res.status}) — tripping breaker immediately for 5 minutes`,
+        );
+      }
       throw new Error(`Groq transcription failed: ${res.status}`);
     }
     const result = formatGroqResult(await res.json());
@@ -323,6 +330,13 @@ export async function transcribeChunkDeepgram(
     });
     if (!res.ok) {
       await res.body?.cancel();
+      if (res.status === 401 || res.status === 403) {
+        dgBreakerOpenUntil = Date.now() + BREAKER_COOLDOWN_MS;
+        dgConsecutiveFailures = 0;
+        console.warn(
+          `[deepgram] auth rejected (${res.status}) — tripping breaker immediately for 5 minutes`,
+        );
+      }
       throw new Error(`Deepgram transcription failed: ${res.status}`);
     }
     const result = formatDeepgramResult(await res.json());

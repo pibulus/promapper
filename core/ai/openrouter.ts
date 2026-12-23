@@ -79,18 +79,20 @@ interface ChatMessage {
  * Cap reasoning on Google's rolling aliases.
  *
  * ~google/* aliases resolve to whatever Google's current flash tier is, which
- * is thinking-capable and thinks by default. Measured 2026-08-24 on one topic
- * extraction: 361 output tokens (330 of them reasoning) and 4.8s uncapped vs
- * 35 tokens and 2.4s capped - 8x the cost for identical output.
+ * is thinking-capable and thinks by default. Measured 2026-12-23 on structured
+ * topic extraction: effort "low" spent 4.46s and 387 reasoning tokens vs
+ * effort "minimal" at 2.21s and 0 reasoning tokens — 2x faster and ~3x cheaper.
  *
  * TRAP: `reasoning: { enabled: false }` is SILENTLY IGNORED by OpenRouter -
- * it still billed 331 reasoning tokens. Only `effort` takes effect.
+ * it still billed reasoning tokens. Only `effort` takes effect.
  *
- * Anthropic models are left alone: Haiku does not reason by default and the
- * roles still on it (summary, Ask, markdown) are the ones we want thorough.
+ * Anthropic models are left alone: roles on Haiku (summary, Ask, markdown) are
+ * the user-facing prose calls we want thorough.
  */
 function reasoningFor(model: string): Record<string, unknown> {
-  return /(^|\/)~?google\//.test(model) ? { reasoning: { effort: "low" } } : {};
+  return /(^|\/)~?google\//.test(model)
+    ? { reasoning: { effort: "minimal" } }
+    : {};
 }
 
 export function parseOpenRouterStreamLine(line: string): string | null {

@@ -10,10 +10,20 @@ import { useSignal } from "@preact/signals";
 import { IS_BROWSER } from "$fresh/runtime.ts";
 import { showToast } from "@utils/toast.ts";
 import { t } from "@utils/i18n.ts";
+import {
+  acquireAudioCapture,
+  type AudioCaptureMode,
+  CaptureCancelledError,
+  SystemAudioMissingError,
+} from "@utils/audioCapture.ts";
 
 export interface RecorderOptions {
   /** Audio constraints passed to getUserMedia. */
   audioConstraints?: MediaTrackConstraints;
+  /** Audio source mode: solo mic or mic + computer/tab audio. */
+  captureMode?: AudioCaptureMode;
+  /** Target Opus bitrate (48kbps keeps a 60-minute call ~21.6MB < 25MB cap). */
+  audioBitsPerSecond?: number;
   /** MediaRecorder timeslice (ms). */
   timesliceMs?: number;
   /** MIME type fallback chain (first supported wins). */
@@ -51,13 +61,15 @@ export interface RecorderHandle {
   recordingTime: ReturnType<typeof useSignal<number>>;
   isProcessing: ReturnType<typeof useSignal<boolean>>;
   showTimeWarning: ReturnType<typeof useSignal<boolean>>;
+  /** True when the active recording includes computer/tab audio. */
+  hasSystemAudio: ReturnType<typeof useSignal<boolean>>;
   /** Ref to the live MediaStream (for silence analysis, etc.). */
   streamRef: ReturnType<typeof useRef<MediaStream | null>>;
   /** Ref to the MediaRecorder (for mime type, error handlers). */
   mediaRecorderRef: ReturnType<typeof useRef<MediaRecorder | null>>;
   /** Ref to accumulated audio chunks (for mid-recording flushes). */
   chunksRef: ReturnType<typeof useRef<Blob[]>>;
-  startRecording: () => Promise<void>;
+  startRecording: (overrideMode?: AudioCaptureMode) => Promise<void>;
   stopRecording: () => Promise<void>;
   /**
    * Close off the current recording and reopen on the same stream, returning
@@ -72,6 +84,8 @@ export interface RecorderHandle {
     recorder: MediaRecorder;
     chunks: Blob[];
     startedAt: number;
+    cleanupCapture?: () => void;
+    hasSystemAudio?: boolean;
   }) => void;
   /** Full teardown — stops stream tracks, closes recorder. */
   cleanup: () => void;
@@ -164,6 +178,8 @@ export function useRecorder(opts: RecorderOptions = {}): RecorderHandle {
       noiseSuppression: true,
       autoGainControl: true,
     },
+    captureMode = "mic",
+    audioBitsPerSecond = 48_000,
     timesliceMs = 1000,
     // Opus-first: bare "audio/webm" usually resolves to opus anyway, but
     // asking explicitly removes the guess (the daysay chain).
@@ -190,9 +206,11 @@ export function useRecorder(opts: RecorderOptions = {}): RecorderHandle {
   const recordingTime = useSignal(0);
   const isProcessing = useSignal(false);
   const showTimeWarning = useSignal(false);
+  const hasSystemAudio = useSignal(false);
 
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const captureCleanupRef = useRef<(() => void) | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const timerRef = useRef<number | null>(null);
   const isStartingRecording = useRef(false);
@@ -230,33 +248,92 @@ export function useRecorder(opts: RecorderOptions = {}): RecorderHandle {
     clearTimer();
     releaseWakeLock();
     mediaRecorderRef.current = null;
+    if (captureCleanupRef.current) {
+      captureCleanupRef.current();
+      captureCleanupRef.current = null;
+    }
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((t) => t.stop());
       streamRef.current = null;
     }
+    hasSystemAudio.value = false;
     chunksRef.current = [];
     onCleanup?.();
   }
 
-  async function startRecording(): Promise<void> {
+  function createMediaRecorder(
+    stream: MediaStream,
+    mimeType: string,
+  ): MediaRecorder {
+    const withBitrate: MediaRecorderOptions = {
+      ...(mimeType ? { mimeType } : {}),
+      ...(audioBitsPerSecond > 0 ? { audioBitsPerSecond } : {}),
+    };
+    try {
+      return new MediaRecorder(stream, withBitrate);
+    } catch {
+      return new MediaRecorder(stream, mimeType ? { mimeType } : {});
+    }
+  }
+
+  async function startRecording(
+    overrideMode?: AudioCaptureMode,
+  ): Promise<void> {
     if (
       isRecording.value || mediaRecorderRef.current ||
       isStartingRecording.current
     ) return;
 
+    const effectiveMode = overrideMode ?? captureMode;
     isStartingRecording.current = true;
     try {
-      await onBeforeStart?.();
-      if (!isStartingRecording.current) return;
-
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: audioConstraints,
+      // Acquire audio FIRST while transient user click activation is still
+      // fresh — getDisplayMedia rejects if delayed behind an async auth fetch.
+      const capture = await acquireAudioCapture({
+        mode: effectiveMode,
+        audioConstraints,
+        onSystemAudioEnded: () => {
+          hasSystemAudio.value = false;
+          showToast(t().systemAudioEnded, "info", 5000);
+        },
+        onMicReconnected: () => {
+          showToast("Mic reconnected — recording kept going.", "info", 3500);
+        },
+        onMicLost: () => {
+          showToast(
+            "Your microphone disconnected — check your audio input.",
+            "warning",
+            5000,
+          );
+        },
       });
       if (!isStartingRecording.current) {
-        stream.getTracks().forEach((t) => t.stop());
+        capture.cleanup();
         return;
       }
-      streamRef.current = stream;
+      streamRef.current = capture.stream;
+      captureCleanupRef.current = capture.cleanup;
+      hasSystemAudio.value = capture.hasSystemAudio;
+
+      if (effectiveMode === "mic+system" && !capture.hasMicAudio) {
+        showToast(
+          "Couldn't grab your mic — recording computer audio only.",
+          "warning",
+          5000,
+        );
+      }
+
+      await onBeforeStart?.();
+      if (!isStartingRecording.current) {
+        cleanupMedia();
+        return;
+      }
+
+      const stream = streamRef.current;
+      if (!stream) {
+        cleanupMedia();
+        return;
+      }
 
       // Pick best supported MIME type
       let mimeType = "";
@@ -266,11 +343,9 @@ export function useRecorder(opts: RecorderOptions = {}): RecorderHandle {
           break;
         }
       }
-      const recorderOpts: MediaRecorderOptions = mimeType ? { mimeType } : {};
-      const recorder = new MediaRecorder(stream, recorderOpts);
+      const recorder = createMediaRecorder(stream, mimeType);
       if (!isStartingRecording.current) {
-        stream.getTracks().forEach((t) => t.stop());
-        streamRef.current = null;
+        cleanupMedia();
         return;
       }
       mediaRecorderRef.current = recorder;
@@ -323,6 +398,13 @@ export function useRecorder(opts: RecorderOptions = {}): RecorderHandle {
       // the ref — and nothing here undid it. cleanupMedia is the teardown both
       // normal paths already use.
       cleanupMedia();
+      if (err instanceof CaptureCancelledError) {
+        return;
+      }
+      if (err instanceof SystemAudioMissingError) {
+        showToast(err.message, "warning", 7000);
+        return;
+      }
       console.error("useRecorder start failed:", err);
       if (!silentMicError) {
         showToast(describeMicError(err), "error");
@@ -416,7 +498,7 @@ export function useRecorder(opts: RecorderOptions = {}): RecorderHandle {
       return blob;
     }
 
-    const next = new MediaRecorder(stream, mimeType ? { mimeType } : {});
+    const next = createMediaRecorder(stream, mimeType);
     mediaRecorderRef.current = next;
     chunksRef.current = [];
     next.ondataavailable = (e) => {
@@ -435,11 +517,15 @@ export function useRecorder(opts: RecorderOptions = {}): RecorderHandle {
     recorder: MediaRecorder;
     chunks: Blob[];
     startedAt: number;
+    cleanupCapture?: () => void;
+    hasSystemAudio?: boolean;
   }): void {
     if (isRecording.value || mediaRecorderRef.current) return;
     clearTimer();
 
     streamRef.current = handoff.stream;
+    captureCleanupRef.current = handoff.cleanupCapture ?? null;
+    hasSystemAudio.value = Boolean(handoff.hasSystemAudio);
     mediaRecorderRef.current = handoff.recorder;
     chunksRef.current = handoff.chunks;
 
@@ -484,14 +570,26 @@ export function useRecorder(opts: RecorderOptions = {}): RecorderHandle {
   function cleanup(): void {
     isStartingRecording.current = false;
     clearTimer();
+    releaseWakeLock();
     if (mediaRecorderRef.current) {
-      mediaRecorderRef.current.stop();
+      try {
+        if (mediaRecorderRef.current.state !== "inactive") {
+          mediaRecorderRef.current.stop();
+        }
+      } catch {
+        // Ignore already-stopped recorder
+      }
       mediaRecorderRef.current = null;
+    }
+    if (captureCleanupRef.current) {
+      captureCleanupRef.current();
+      captureCleanupRef.current = null;
     }
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((t) => t.stop());
       streamRef.current = null;
     }
+    hasSystemAudio.value = false;
     chunksRef.current = [];
   }
 
@@ -529,6 +627,7 @@ export function useRecorder(opts: RecorderOptions = {}): RecorderHandle {
     recordingTime,
     isProcessing,
     showTimeWarning,
+    hasSystemAudio,
     streamRef,
     mediaRecorderRef,
     chunksRef,

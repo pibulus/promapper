@@ -231,6 +231,6 @@ Deno.test("reasoning is capped for Google models and left alone for Anthropic", 
   await make("~google/gemini-flash-latest").generateTitle("t");
   await make("~anthropic/claude-haiku-latest").generateTitle("t");
 
-  assertEquals(bodies[0].reasoning, { effort: "low" });
+  assertEquals(bodies[0].reasoning, { effort: "minimal" });
   assertEquals(bodies[1].reasoning, undefined);
 });

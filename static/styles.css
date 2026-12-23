@@ -1446,6 +1446,51 @@ html.is-board-dragging [data-tip]::before {
   gap: 0.5rem;
 }
 
+/* Tactile 2-way source selector ("Mic only" | "Mic + Computer") on the Porch.
+   Soft Neo Toybrut segmented pill: warm paper track, carbon rim, active ink pop. */
+.capture-source-toggle {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  gap: 2px;
+  border: 2px solid var(--ink-carbon);
+  border-radius: 999px;
+  background: var(--surface-paper);
+  box-shadow: 2px 2px 0 0 var(--ink-carbon);
+}
+
+.capture-source-toggle__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.28rem 0.65rem;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-family: var(--font-display);
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.capture-source-toggle__btn:hover:not(.is-active) {
+  color: var(--ink-carbon);
+  background: var(--soft-cream-dark);
+}
+
+.capture-source-toggle__btn.is-active {
+  background: var(--ink-carbon);
+  color: var(--surface-white-warm);
+}
+
+.capture-source-toggle__btn i {
+  font-size: 0.72rem;
+}
+
 .mapper-unified-input {
   /* The paste tray — the SECOND door, under the mic. A Tokyo index card
      (paper, 8px corners, 2px carbon edge, like the dashboard's modules) but
@@ -12786,6 +12831,11 @@ label {
 }
 .recording-hub.is-hidden {
   display: none;
+}
+.recording-hub__source-btn.is-active {
+  background: var(--accent-strong);
+  color: var(--surface-white-warm);
+  border-color: var(--ink-carbon);
 }
 .header-icon-btn.is-live {
   width: auto;

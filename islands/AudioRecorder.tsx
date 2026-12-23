@@ -49,6 +49,11 @@ import { coerceFlowResult } from "../utils/coerceFlowResult.ts";
 import { soundBloom } from "@utils/sound.ts";
 import { isSpanish } from "@utils/i18n.ts";
 import { formatTime, useRecorder } from "@utils/useRecorder.ts";
+import { supportsSystemAudioCapture } from "@utils/audioCapture.ts";
+import {
+  captureModeSignal,
+  toggleSystemAudioMode,
+} from "@signals/recorderSettingsStore.ts";
 import {
   hasCachedOfflineWhisper,
   transcribeWithOfflineWhisper,
@@ -96,9 +101,10 @@ export default function AudioRecorder(
   const processingTime = useSignal(0);
   const processingStartRef = useRef<number | null>(null);
 
-  // Rolling live-board mode: engages automatically after ~10.5s of speech (or
-  // immediately when handed off from Porch Auto-Bloom) so transcript grows
-  // every ~12s and action items / topics / summary update live every ~30s.
+  // Marathon rolling checkpoints: normal takes (<14 min) record continuously
+  // as one clean file with zero mid-sentence breaks. Once a long call crosses
+  // 14-15 minutes, it checkpoints seamlessly in the background so multi-hour
+  // sessions never exceed the 25MB audio upload cap.
   const liveChunkedModeRef = useRef(false);
   const liveChunkQueueRef = useRef<Promise<void>>(Promise.resolve());
   const closedJournalsRef = useRef<TakeJournal[]>([]);
@@ -108,15 +114,16 @@ export default function AudioRecorder(
   const lastSpeechRef = useRef<number>(0);
   const chunkHadSpeechRef = useRef<boolean>(false);
   const liveLimitNotifiedRef = useRef<boolean>(false);
+  const recordingUsedSystemAudioRef = useRef<boolean>(false);
+  const canCaptureSystemAudio = supportsSystemAudioCapture();
 
-  // Free tier caps single takes at 10 mins; Supporters & BYOK unlock 4-hour
-  // live sessions.
-  const MAX_RECORDING_TIME = hasProAccess.value ? 4 * 60 * 60 : 10 * 60;
-  const LIVE_CHUNK_MIN_MS = 10_500;
-  const LIVE_CHUNK_MAX_MS = 16_000;
-  const LIVE_SILENCE_FLUSH_MS = 1_800;
+  // Up to 60 minutes free / 4 hours for Supporters & BYOK.
+  const MAX_RECORDING_TIME = hasProAccess.value ? 4 * 60 * 60 : 60 * 60;
+  const MARATHON_CHUNK_MIN_MS = 14 * 60 * 1000;
+  const MARATHON_CHUNK_MAX_MS = 15 * 60 * 1000;
+  const MARATHON_SILENCE_FLUSH_MS = 1_800;
   const LIVE_SPEAKING_RMS = 0.008;
-  const WARNING_TIME = 30;
+  const WARNING_TIME = 60;
   const MIN_BACKUP_DURATION = 30;
 
   async function persistRecordedTake(
@@ -167,6 +174,7 @@ export default function AudioRecorder(
     recordingTime,
     isProcessing,
     showTimeWarning,
+    hasSystemAudio,
     startRecording: _startRecording,
     stopRecording,
     rotateRecording,
@@ -174,6 +182,8 @@ export default function AudioRecorder(
     streamRef,
     chunksRef,
   } = useRecorder({
+    captureMode: captureModeSignal.value,
+    audioBitsPerSecond: 40_000,
     maxDurationSeconds: MAX_RECORDING_TIME,
     warnAtSecondsLeft: WARNING_TIME,
     blockNavigation: true,
@@ -245,7 +255,11 @@ export default function AudioRecorder(
 
       const take = await persistRecordedTake(blob, recordingTime.value);
       journalRef.current = null;
-      await processAudioAppend(blob, take.id);
+      await processAudioAppend(
+        blob,
+        take.id,
+        recordingUsedSystemAudioRef.current,
+      );
     },
   });
 
@@ -264,7 +278,10 @@ export default function AudioRecorder(
     liveChunkedModeRef.current = false;
     liveLimitNotifiedRef.current = false;
     closedJournalsRef.current = [];
-    await _startRecording();
+    const mode = captureModeSignal.value;
+    recordingUsedSystemAudioRef.current = mode === "mic+system";
+    await _startRecording(mode);
+    recordingUsedSystemAudioRef.current = hasSystemAudio.value;
   }
 
   async function deliverLocalLiveChunk(
@@ -286,7 +303,10 @@ export default function AudioRecorder(
           : "webm";
         const form = new FormData();
         form.append("audio", blob, `chunk.${ext}`);
-        const res = await fetch("/api/live/chunk", {
+        const chunkUrl = recordingUsedSystemAudioRef.current
+          ? "/api/live/chunk?diarize=1"
+          : "/api/live/chunk";
+        const res = await fetch(chunkUrl, {
           method: "POST",
           body: form,
         });
@@ -375,7 +395,8 @@ export default function AudioRecorder(
   }, []);
 
   // Attach WebAudio RMS speech/pause monitor whenever recording is active so
-  // talks > 10.5s automatically stream live chunks (~12s transcript, ~30s map).
+  // marathon sessions (>=14-15m) checkpoint seamlessly in the background while
+  // shorter takes record continuously without mid-sentence splits.
   useEffect(() => {
     teardownSilenceMonitor();
     if (!isRecording.value || !streamRef.current) return;
@@ -440,21 +461,21 @@ export default function AudioRecorder(
         const silenceDuration = now - lastSpeechRef.current;
         if (
           chunksRef.current.length > 0 &&
-          ((chunkAge >= LIVE_CHUNK_MIN_MS &&
-            silenceDuration >= LIVE_SILENCE_FLUSH_MS) ||
-            chunkAge >= LIVE_CHUNK_MAX_MS)
+          ((chunkAge >= MARATHON_CHUNK_MIN_MS &&
+            silenceDuration >= MARATHON_SILENCE_FLUSH_MS) ||
+            chunkAge >= MARATHON_CHUNK_MAX_MS)
         ) {
           void flushLiveRollingChunk();
         }
       }, 200) as unknown as number;
     } catch {
-      // Fallback fixed-cadence flush if AudioContext creation is blocked.
+      // Fallback fixed-cadence marathon checkpoint if AudioContext is blocked.
       silenceMonitorRef.current = setInterval(() => {
         if (isRecording.value && chunksRef.current.length > 0) {
           chunkHadSpeechRef.current = true;
           void flushLiveRollingChunk();
         }
-      }, LIVE_CHUNK_MAX_MS) as unknown as number;
+      }, MARATHON_CHUNK_MAX_MS) as unknown as number;
     }
 
     return () => teardownSilenceMonitor();
@@ -573,7 +594,11 @@ export default function AudioRecorder(
 
   // Process audio and append to conversation. `takeId` is the take this blob
   // was captured as — the receipt is stamped onto exactly that take.
-  async function processAudioAppend(audioBlob: Blob, takeId: string | null) {
+  async function processAudioAppend(
+    audioBlob: Blob,
+    takeId: string | null,
+    diarize = false,
+  ) {
     // Prevent concurrent appends within the same tab.
     //
     // This guard is deliberately NOT `isProcessing`. That signal belongs to
@@ -613,6 +638,7 @@ export default function AudioRecorder(
       ) => {
         const fd = new FormData();
         if (payload.audio) fd.append("audio", payload.audio);
+        if (payload.audio && diarize) fd.append("diarize", "1");
         if (payload.transcriptText) {
           fd.append("transcriptText", payload.transcriptText);
         }
@@ -833,6 +859,13 @@ export default function AudioRecorder(
               {streamRef.current
                 ? <LevelBars stream={streamRef.current} />
                 : <span class="recording-hub__pulse" aria-hidden="true" />}
+              {hasSystemAudio.value && (
+                <i
+                  class="fa fa-display text-[11px] opacity-90"
+                  aria-hidden="true"
+                  title="Capturing computer audio + mic"
+                />
+              )}
               <span
                 class={`recording-hub__time${
                   showTimeWarning.value ? " is-warning" : ""
@@ -861,22 +894,64 @@ export default function AudioRecorder(
           </button>
         )
         : (
-          <button
-            type="button"
-            class="header-action-btn"
-            onClick={startRecording}
-            aria-label={isSpanish()
-              ? "Grabar una toma nueva"
-              : "Record a new take"}
-            data-tip={isSpanish()
-              ? "Agrega más — se suma a este mapa"
-              : "Say more — it folds into this map"}
-            data-tip-align="right"
-            data-hint="record"
-          >
-            <i class="fa fa-microphone" aria-hidden="true" />
-            <span>{isSpanish() ? "Añadir" : "Add"}</span>
-          </button>
+          <div class="inline-flex items-center gap-1.5">
+            {canCaptureSystemAudio && (
+              <button
+                type="button"
+                class={`header-icon-btn recording-hub__source-btn${
+                  captureModeSignal.value === "mic+system" ? " is-active" : ""
+                }`}
+                onClick={() => {
+                  const next = toggleSystemAudioMode();
+                  showToast(
+                    next === "mic+system"
+                      ? (isSpanish()
+                        ? "Modo Mic + Compu activo — capturará tu voz y el audio de la llamada"
+                        : "Mic + Computer armed — captures your voice and call audio")
+                      : (isSpanish()
+                        ? "Modo solo micrófono activo"
+                        : "Mic only armed"),
+                    "info",
+                    2800,
+                  );
+                }}
+                aria-pressed={captureModeSignal.value === "mic+system"}
+                aria-label={isSpanish()
+                  ? "Incluir audio de la computadora"
+                  : "Include computer audio"}
+                data-tip={captureModeSignal.value === "mic+system"
+                  ? (isSpanish()
+                    ? "Mic + Compu activo (toca para solo mic)"
+                    : "Mic + Computer armed (click for mic only)")
+                  : (isSpanish()
+                    ? "Grabar también el audio de la compu o llamada"
+                    : "Also record computer / call audio")}
+                data-tip-align="right"
+              >
+                <i class="fa fa-display" aria-hidden="true" />
+              </button>
+            )}
+            <button
+              type="button"
+              class="header-action-btn"
+              onClick={startRecording}
+              aria-label={isSpanish()
+                ? "Grabar una toma nueva"
+                : "Record a new take"}
+              data-tip={captureModeSignal.value === "mic+system"
+                ? (isSpanish()
+                  ? "Graba tu voz + audio de la compu en este mapa"
+                  : "Record your voice + computer audio into this map")
+                : (isSpanish()
+                  ? "Agrega más — se suma a este mapa"
+                  : "Say more — it folds into this map")}
+              data-tip-align="right"
+              data-hint="record"
+            >
+              <i class="fa fa-microphone" aria-hidden="true" />
+              <span>{isSpanish() ? "Añadir" : "Add"}</span>
+            </button>
+          </div>
         )}
 
       {

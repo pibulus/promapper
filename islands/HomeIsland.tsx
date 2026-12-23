@@ -77,6 +77,8 @@ import {
   soundTick,
 } from "@utils/sound.ts";
 import { formatTime, useRecorder } from "@utils/useRecorder.ts";
+import { cancelLiveStreamHandoff } from "@utils/liveStreamHandoff.ts";
+import { captureModeSignal } from "@signals/recorderSettingsStore.ts";
 import UploadIsland from "./UploadIsland.tsx";
 import DashboardIsland from "./DashboardIsland.tsx";
 import MobileHistoryMenu from "./MobileHistoryMenu.tsx";
@@ -328,6 +330,8 @@ export default function HomeIsland({ lang }: HomeIslandProps = {}) {
     rotateRecording,
     cleanup: _cleanupRecorder,
   } = useRecorder({
+    captureMode: captureModeSignal.value,
+    audioBitsPerSecond: 40_000,
     // No sampleRate/channelCount — iOS rejects those constraints with
     // OverconstrainedError on some devices. The transcription model handles
     // whatever rate the browser gives us.
@@ -566,7 +570,7 @@ export default function HomeIsland({ lang }: HomeIslandProps = {}) {
         conversationId: conversationData.value.conversation.id,
       }
       : null;
-    await _startRecording();
+    await _startRecording(captureModeSignal.value);
     // If recording didn't actually start (cancelled, permission denied), bail.
     if (!isRecording.value || !streamRef.current) {
       recordingRoomRef.current = null;
@@ -953,6 +957,7 @@ export default function HomeIsland({ lang }: HomeIslandProps = {}) {
                       // Leaving for home nulls the signal, which makes the
                       // autosave effect cancel the pending write — land it first.
                       flushPendingSave();
+                      void cancelLiveStreamHandoff(true);
                       conversationData.value = null;
                       stopLiveMode();
                       window.history.pushState({}, "", homeUrl);

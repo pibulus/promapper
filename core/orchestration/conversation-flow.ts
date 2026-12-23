@@ -176,6 +176,14 @@ export async function processAudio(
   let summary = "";
   let warnings: string[] = [];
 
+  // A conversation is titled ONCE. Appends pass the existing title through —
+  // regenerating burned an LLM call per append AND churned the header.
+  // Start title generation IN PARALLEL with analysis instead of waiting for
+  // topics → summary to finish first (~2-4s shaved off every new board load).
+  const titlePromise = existingTitle?.trim()
+    ? Promise.resolve(existingTitle.trim())
+    : safeGenerateTitle(aiService, transcriptText, signal);
+
   if (isShort) {
     // Lightweight: skip topics and summary, but always look for new work.
     const garbled = new Set<string>();
@@ -267,11 +275,7 @@ export async function processAudio(
     warnings = analysis.warnings;
   }
 
-  // A conversation is titled ONCE. Appends pass the existing title through —
-  // regenerating burned an LLM call per append AND churned the header (a
-  // user's manual rename got clobbered mid-meeting by a 3-second aside).
-  const title = existingTitle?.trim() ||
-    await safeGenerateTitle(aiService, transcriptText, signal);
+  const title = await titlePromise;
 
   return {
     conversation: {
@@ -405,20 +409,21 @@ export async function processText(
   existingSummary?: string,
   signal?: AbortSignal,
 ): Promise<ConversationFlowResult> {
-  // Parallel AI analysis
-  const analysis = await analyzeText(
-    aiService,
-    text,
-    speakers,
-    existingActionItems,
-    existingNodes,
-    existingEdges,
-    existingSummary,
-    signal,
-  );
-
-  // Generate title (graceful fallback so a title failure does not sink the flow)
-  const title = await safeGenerateTitle(aiService, text, signal);
+  // Run title generation in parallel with analysis — it only needs the
+  // transcript text and used to add 2-4s of sequential wait after summary.
+  const [analysis, title] = await Promise.all([
+    analyzeText(
+      aiService,
+      text,
+      speakers,
+      existingActionItems,
+      existingNodes,
+      existingEdges,
+      existingSummary,
+      signal,
+    ),
+    safeGenerateTitle(aiService, text, signal),
+  ]);
 
   // Build result
   return {
