@@ -158,7 +158,7 @@ export default function SupporterModal() {
     });
     const skin = selectSkin(seed);
     const avatarUri = avatarModRef.current
-      ? avatarModRef.current.buildPassportAvatar(seed, identity.avatarStyle)
+      ? avatarModRef.current.buildPassportAvatar(seed, skin.avatarStyle)
       : "";
     return {
       html: (renderPassportChip as (opts: Record<string, unknown>) => string)({
