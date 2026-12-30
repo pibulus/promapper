@@ -12,6 +12,7 @@
  */
 
 import { Handlers } from "$fresh/server.ts";
+import { isProductionRuntime } from "@services/http.ts";
 import { guardRequest } from "@services/requestGuard.ts";
 
 const VOICE_RELAY_URL = (Deno.env.get("VOICE_RELAY_URL") ?? "").trim();
@@ -57,7 +58,7 @@ export const handler: Handlers = {
     // missing relay URL is a deploy misconfig — fail closed instead of
     // silently minting tokens that point nowhere.
     if (!VOICE_RELAY_URL) {
-      if (Deno.env.get("DENO_DEPLOYMENT_ID")) {
+      if (isProductionRuntime()) {
         return new Response(
           JSON.stringify({ error: "Voice relay not configured" }),
           { status: 503, headers: { "Content-Type": "application/json" } },
@@ -141,7 +142,7 @@ export const handler: Handlers = {
       return new Response(
         JSON.stringify({
           ...session,
-          rtcEndpoint: VOICE_RTC_ENDPOINT || undefined,
+          rtcEndpoint: session.rtcEndpoint || VOICE_RTC_ENDPOINT || undefined,
         }),
         {
           headers: { "Content-Type": "application/json" },

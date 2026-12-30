@@ -7,7 +7,12 @@
  */
 
 import { FreshContext } from "$fresh/server.ts";
-import { getByoKey, guardRequest } from "@services/requestGuard.ts";
+import { jsonError, jsonResponse, withTimeout } from "@services/http.ts";
+import {
+  getByoKey,
+  guardRequest,
+  rejectOversizedBody,
+} from "@services/requestGuard.ts";
 import { getAIService } from "@services/ai.ts";
 import { buildExportContext } from "@core/export/exportContext.ts";
 import { SHARE_ROOM_LIMITS } from "@core/realtime/shareProtocol.ts";
@@ -29,13 +34,12 @@ export const handler = async (req: Request, _ctx: FreshContext) => {
     return guardResponse;
   }
 
-  const cl = Number(req.headers.get("content-length") || 0);
-  if (Number.isFinite(cl) && cl > 2 * 1024 * 1024) {
-    return new Response(
-      JSON.stringify({ error: "Prompt or text is too large." }),
-      { status: 413, headers: { "Content-Type": "application/json" } },
-    );
-  }
+  const oversized = rejectOversizedBody(
+    req,
+    2 * 1024 * 1024,
+    "Prompt or text is too large.",
+  );
+  if (oversized) return oversized;
 
   try {
     const { prompt, text, conversation } = await req.json();
@@ -46,17 +50,11 @@ export const handler = async (req: Request, _ctx: FreshContext) => {
       typeof prompt !== "string" || !prompt ||
       typeof text !== "string" || !text
     ) {
-      return new Response(
-        JSON.stringify({ error: "Missing prompt or text" }),
-        { status: 400, headers: { "Content-Type": "application/json" } },
-      );
+      return jsonError("Missing prompt or text", 400);
     }
 
     if (prompt.length > MAX_PROMPT_LENGTH || text.length > MAX_TEXT_LENGTH) {
-      return new Response(
-        JSON.stringify({ error: "Prompt or text is too large." }),
-        { status: 413, headers: { "Content-Type": "application/json" } },
-      );
+      return jsonError("Prompt or text is too large.", 413);
     }
 
     const aiService = getAIService(getByoKey(req));
@@ -69,10 +67,7 @@ export const handler = async (req: Request, _ctx: FreshContext) => {
     // built context so an oversized object can't become an unbounded AI
     // call (same hole Rex found in /api/ask).
     if (context.length > MAX_TEXT_LENGTH * 2) {
-      return new Response(
-        JSON.stringify({ error: "Conversation is too large to export." }),
-        { status: 413, headers: { "Content-Type": "application/json" } },
-      );
+      return jsonError("Conversation is too large to export.", 413);
     }
 
     // Server-side so presets AND custom prompts both carry it: the export is
@@ -80,33 +75,14 @@ export const handler = async (req: Request, _ctx: FreshContext) => {
     const guardedPrompt = `${prompt}\n\n` +
       `If the material is hateful or demeaning toward people or groups, decline in one warm sentence instead of producing the document.`;
 
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), MARKDOWN_TIMEOUT_MS);
-    let markdown: string;
-    try {
-      markdown = await aiService.generateMarkdown(
-        guardedPrompt,
-        context,
-        ctrl.signal,
-      );
-    } finally {
-      clearTimeout(timer);
-    }
-
-    return new Response(
-      JSON.stringify({ markdown }),
-      {
-        status: 200,
-        headers: { "Content-Type": "application/json" },
-      },
+    const markdown = await withTimeout(
+      MARKDOWN_TIMEOUT_MS,
+      (signal) => aiService.generateMarkdown(guardedPrompt, context, signal),
     );
+
+    return jsonResponse({ markdown });
   } catch (error) {
     console.error("❌ Error in markdown API:", error);
-    return new Response(
-      JSON.stringify({
-        error: "Failed to generate markdown — please try again.",
-      }),
-      { status: 500, headers: { "Content-Type": "application/json" } },
-    );
+    return jsonError("Failed to generate markdown — please try again.", 500);
   }
 };

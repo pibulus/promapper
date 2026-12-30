@@ -131,7 +131,11 @@ export function restoreSnapshots(list: ExportSnapshot[]): boolean {
 /** Wipe the store. Part of "clear all conversations" — clear must mean clear. */
 export function clearAllSnapshots(): void {
   if (typeof window === "undefined") return;
-  localStorage.removeItem(SNAPSHOTS_KEY);
+  try {
+    localStorage.removeItem(SNAPSHOTS_KEY);
+  } catch (err) {
+    console.error("Failed to clear export snapshots:", err);
+  }
 }
 
 /**

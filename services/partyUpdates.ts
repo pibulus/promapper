@@ -13,6 +13,7 @@ import {
   collabHost as partyHost,
   collabUpdateToken,
 } from "@services/collabHost.ts";
+import { withTimeout } from "@services/http.ts";
 
 /** Map a flow result into the conversation-snapshot shape the room sanitizes. */
 function toSnapshot(result: ConversationFlowResult) {
@@ -61,22 +62,23 @@ export async function pushSnapshotToRoom(
     ? Number(baseRev)
     : null;
 
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 5_000);
-
   try {
-    const res = await fetch(url, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        ...(token ? { "x-partykit-token": token } : {}),
-        ...(expectedRev !== null && Number.isSafeInteger(expectedRev)
-          ? { "If-Match": String(expectedRev) }
-          : {}),
-      },
-      body: JSON.stringify(snapshot),
-      signal: controller.signal,
-    });
+    const res = await withTimeout(
+      5_000,
+      (signal) =>
+        fetch(url, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...(token ? { "x-partykit-token": token } : {}),
+            ...(expectedRev !== null && Number.isSafeInteger(expectedRev)
+              ? { "If-Match": String(expectedRev) }
+              : {}),
+          },
+          body: JSON.stringify(snapshot),
+          signal,
+        }),
+    );
     if (!res.ok) {
       console.error(`[party] push failed (${res.status}) for room ${roomId}`);
     }
@@ -88,8 +90,6 @@ export async function pushSnapshotToRoom(
       console.error("[party] push error:", error);
     }
     return false;
-  } finally {
-    clearTimeout(timeout);
   }
 }
 

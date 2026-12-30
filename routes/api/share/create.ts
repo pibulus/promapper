@@ -1,7 +1,8 @@
 import { Handlers } from "$fresh/server.ts";
 import { getShareStore } from "@core/realtime/shareStore.ts";
 import { SHARE_ROOM_LIMITS } from "@core/realtime/shareProtocol.ts";
-import { guardRequest } from "@services/requestGuard.ts";
+import { jsonError, jsonResponse } from "@services/http.ts";
+import { guardRequest, rejectOversizedBody } from "@services/requestGuard.ts";
 
 // Sanitized share payloads top out well under 1MB (160KB transcript + capped
 // nodes/edges/items), so 5MB of raw JSON is already generous. Reject bigger
@@ -14,10 +15,12 @@ export const handler: Handlers = {
       const guardResponse = await guardRequest(req);
       if (guardResponse) return guardResponse;
 
-      const cl = req.headers.get("content-length");
-      if (cl && parseInt(cl, 10) > MAX_SHARE_BODY_BYTES) {
-        return jsonResponse({ error: "Share payload too large." }, 413);
-      }
+      const oversized = rejectOversizedBody(
+        req,
+        MAX_SHARE_BODY_BYTES,
+        "Share payload too large.",
+      );
+      if (oversized) return oversized;
 
       const body = await req.json();
       const data = body?.data;
@@ -41,16 +44,9 @@ export const handler: Handlers = {
         error instanceof Error &&
         error.message === "Invalid conversation share payload."
       ) {
-        return jsonResponse({ error: error.message }, 400);
+        return jsonError(error.message, 400);
       }
-      return jsonResponse({ error: "Could not create share." }, 500);
+      return jsonError("Could not create share.", 500);
     }
   },
 };
-
-function jsonResponse(body: Record<string, unknown>, status = 200) {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { "Content-Type": "application/json" },
-  });
-}

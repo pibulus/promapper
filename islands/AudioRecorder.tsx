@@ -112,10 +112,14 @@ export default function AudioRecorder(
   const closedJournalsRef = useRef<TakeJournal[]>([]);
   const silenceMonitorRef = useRef<number | null>(null);
   const monitorAudioCtxRef = useRef<AudioContext | null>(null);
+  const audioMonitorUnavailableRef = useRef<boolean>(false);
+  const chunkCreatedAtRef = useRef<number>(0);
   const chunkStartRef = useRef<number>(0);
   const lastSpeechRef = useRef<number>(0);
   const chunkHadSpeechRef = useRef<boolean>(false);
   const liveLimitNotifiedRef = useRef<boolean>(false);
+  const liveChunkErrorNotifiedRef = useRef<boolean>(false);
+  const liveFailedChunksRef = useRef<number>(0);
   const recordingUsedSystemAudioRef = useRef<boolean>(false);
   const canCaptureSystemAudio = supportsSystemAudioCapture();
 
@@ -235,6 +239,20 @@ export default function AudioRecorder(
         }
         await liveChunkQueueRef.current.catch(() => {});
         await flushLiveAnalysis();
+        const failedChunks = liveFailedChunksRef.current;
+        liveFailedChunksRef.current = 0;
+        liveChunkErrorNotifiedRef.current = false;
+        if (failedChunks > 0) {
+          if (onRecordingComplete) onRecordingComplete();
+          showToast(
+            failedChunks === 1
+              ? "Live session wrapped — 1 segment couldn't be transcribed."
+              : `Live session wrapped — ${failedChunks} segments couldn't be transcribed.`,
+            "warning",
+            7000,
+          );
+          return;
+        }
         soundBloom();
         if (onRecordingComplete) onRecordingComplete();
         showToast("Live session wrapped — board is up to date", "success");
@@ -279,6 +297,8 @@ export default function AudioRecorder(
   async function startRecording() {
     liveChunkedModeRef.current = false;
     liveLimitNotifiedRef.current = false;
+    liveChunkErrorNotifiedRef.current = false;
+    liveFailedChunksRef.current = 0;
     closedJournalsRef.current = [];
     const mode = captureModeSignal.value;
     recordingUsedSystemAudioRef.current = mode === "mic+system";
@@ -326,13 +346,25 @@ export default function AudioRecorder(
           if (canRescueLocally) {
             text = await transcribeWithOfflineWhisper(blob);
           } else {
-            if (res.status === 429 && !liveLimitNotifiedRef.current) {
-              liveLimitNotifiedRef.current = true;
+            liveFailedChunksRef.current++;
+            if (res.status === 429) {
+              if (!liveLimitNotifiedRef.current) {
+                liveLimitNotifiedRef.current = true;
+                showToast(
+                  typeof errBody?.error === "string" && errBody.error.trim()
+                    ? errBody.error
+                    : "Today's cloud audio allowance is reached — the map keeps everything so far.",
+                  "warning",
+                  7000,
+                );
+              }
+            } else if (!liveChunkErrorNotifiedRef.current) {
+              liveChunkErrorNotifiedRef.current = true;
               showToast(
                 typeof errBody?.error === "string" && errBody.error.trim()
                   ? errBody.error
-                  : "Today's cloud audio allowance is reached — the map keeps everything so far.",
-                "warning",
+                  : "A live audio segment couldn't be transcribed — keeping what we caught so far.",
+                "error",
                 7000,
               );
             }
@@ -340,6 +372,7 @@ export default function AudioRecorder(
           }
         } else {
           liveLimitNotifiedRef.current = false;
+          liveChunkErrorNotifiedRef.current = false;
           const payload = await res.json().catch(() => null);
           text = typeof payload?.text === "string" ? payload.text : "";
           speakers = Array.isArray(payload?.speakers)
@@ -363,6 +396,15 @@ export default function AudioRecorder(
       }
     } catch (err) {
       console.warn("[AudioRecorder] Live chunk transcription failed:", err);
+      liveFailedChunksRef.current++;
+      if (!liveChunkErrorNotifiedRef.current) {
+        liveChunkErrorNotifiedRef.current = true;
+        showToast(
+          "Couldn't reach transcription for a live segment — keeping what we caught so far.",
+          "error",
+          7000,
+        );
+      }
     }
   }
 
@@ -375,9 +417,14 @@ export default function AudioRecorder(
   async function flushLiveRollingChunk() {
     if (!isRecording.value) return;
     liveChunkedModeRef.current = true;
-    chunkHadSpeechRef.current = false;
-    chunkStartRef.current = Date.now();
-    lastSpeechRef.current = Date.now();
+    // In fixed-cadence fallback mode (no AudioContext), keep speech-bearing
+    // armed across rotations so stopping before the next 15m boundary never
+    // silently drops trailing audio.
+    chunkHadSpeechRef.current = audioMonitorUnavailableRef.current;
+    const now = Date.now();
+    chunkCreatedAtRef.current = now;
+    chunkStartRef.current = now;
+    lastSpeechRef.current = now;
 
     const blob = await rotateRecording();
     const rawJournal = closedJournalsRef.current.shift() ?? null;
@@ -397,6 +444,8 @@ export default function AudioRecorder(
     if (handoff) {
       liveChunkedModeRef.current = true;
       liveLimitNotifiedRef.current = false;
+      liveChunkErrorNotifiedRef.current = false;
+      liveFailedChunksRef.current = 0;
       adoptRecording(handoff);
     }
     return () => teardownSilenceMonitor();
@@ -410,6 +459,8 @@ export default function AudioRecorder(
     if (!isRecording.value || !streamRef.current) return;
 
     const nowInit = Date.now();
+    audioMonitorUnavailableRef.current = false;
+    chunkCreatedAtRef.current = nowInit;
     chunkStartRef.current = nowInit;
     lastSpeechRef.current = nowInit;
     chunkHadSpeechRef.current = liveChunkedModeRef.current;
@@ -445,14 +496,17 @@ export default function AudioRecorder(
           lastSpeechRef.current = now;
         }
 
+        const totalChunkAge = now - chunkCreatedAtRef.current;
+
         if (!chunkHadSpeechRef.current) {
           // Pure silence since last flush: rotate & discard every 45s so a long
           // silent reading stretch doesn't prepend 45s of dead air to the next sentence.
           if (
             liveChunkedModeRef.current &&
-            now - chunkStartRef.current >= 45_000 &&
+            totalChunkAge >= 45_000 &&
             chunksRef.current.length > 0
           ) {
+            chunkCreatedAtRef.current = now;
             chunkStartRef.current = now;
             void rotateRecording().then(async () => {
               const silentJ = closedJournalsRef.current.shift();
@@ -461,23 +515,35 @@ export default function AudioRecorder(
                 await clearTake(silentJ.takeId);
               }
             });
+          } else if (
+            !liveChunkedModeRef.current &&
+            totalChunkAge >= MARATHON_CHUNK_MAX_MS &&
+            chunksRef.current.length > 0
+          ) {
+            // Even if initial speech stayed quiet or below RMS threshold, cap
+            // unrotated elapsed bytes at MARATHON_CHUNK_MAX_MS so marathon takes
+            // can never grow past the upload size limit.
+            void flushLiveRollingChunk();
           }
           return;
         }
 
-        const chunkAge = now - chunkStartRef.current;
         const silenceDuration = now - lastSpeechRef.current;
         if (
           chunksRef.current.length > 0 &&
-          ((chunkAge >= MARATHON_CHUNK_MIN_MS &&
+          ((totalChunkAge >= MARATHON_CHUNK_MIN_MS &&
             silenceDuration >= MARATHON_SILENCE_FLUSH_MS) ||
-            chunkAge >= MARATHON_CHUNK_MAX_MS)
+            totalChunkAge >= MARATHON_CHUNK_MAX_MS)
         ) {
           void flushLiveRollingChunk();
         }
       }, 200) as unknown as number;
     } catch {
       // Fallback fixed-cadence marathon checkpoint if AudioContext is blocked.
+      // Keep chunkHadSpeechRef armed so stopping before the next 15-minute
+      // boundary never silently drops trailing audio.
+      audioMonitorUnavailableRef.current = true;
+      chunkHadSpeechRef.current = true;
       silenceMonitorRef.current = setInterval(() => {
         if (isRecording.value && chunksRef.current.length > 0) {
           chunkHadSpeechRef.current = true;

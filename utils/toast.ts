@@ -5,6 +5,8 @@
  * Ported from SvelteKit version with improvements
  */
 
+import { soundError } from "./sound.ts";
+
 export type ToastType = "success" | "error" | "info" | "warning";
 
 interface ToastOptions {
@@ -22,6 +24,8 @@ export function showToast(
   duration: number = 3000,
 ): HTMLElement | null {
   if (typeof window === "undefined") return null;
+
+  if (type === "error") soundError();
 
   // Soft Neo Toybrut palette: luminous warm paper surfaces + warm near-black
   // ink + chunky 2px ink border (zero muddy brown/ochre, zero stark #fff/#000).

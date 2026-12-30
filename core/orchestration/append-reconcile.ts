@@ -403,12 +403,18 @@ export function reconcileAppendResult(
     ]),
   ];
 
+  const mapLens = mine.mapLens !== base.mapLens
+    ? mine.mapLens
+    : (withSpeakers.mapLens ?? mine.mapLens);
+  const { mapLens: _withSpeakersMapLens, ...withSpeakersBase } = withSpeakers;
+
   return {
-    ...withSpeakers,
+    ...withSpeakersBase,
     transcript: { ...withSpeakers.transcript, speakers },
     nodes,
     edges,
     actionItems,
+    ...(mapLens !== undefined ? { mapLens } : {}),
     // Delete memory rides MINE (the server never saw it) — carry it forward
     // or every append would amnesia the tombstones.
     ...(mine.deletedTopicLabels?.length

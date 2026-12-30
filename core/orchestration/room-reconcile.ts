@@ -24,11 +24,27 @@
  *    - Topic merges (aliases) are preserved; absorbed nodes stay deleted.
  *    - User dragging a node wins if MINE moved it; otherwise THEIRS position is kept.
  *    - Action item status toggle wins if MINE changed it; otherwise THEIRS status is kept.
- * 3. Client-only fields (notes, magpie, whiteboardScene, warnings) belong to MINE and are preserved.
+ * 3. Client-only fields (notes, noteTabs, magpie, whiteboardScene, mapAnnotations,
+ *    detectiveSnapshots, activeDetectiveSnapshotId, warnings) belong to MINE
+ *    and are preserved.
  */
 
 import type { ConversationData } from "../types/conversation-data.ts";
 import { normalizeDescription } from "./append-merge.ts";
+
+export const CLIENT_ONLY_CONVERSATION_KEYS = [
+  "whiteboardScene",
+  "notes",
+  "noteTabs",
+  "magpie",
+  "mapAnnotations",
+  "detectiveSnapshots",
+  "activeDetectiveSnapshotId",
+  "warnings",
+] as const;
+
+export type ClientOnlyConversationKey =
+  (typeof CLIENT_ONLY_CONVERSATION_KEYS)[number];
 
 type Node = ConversationData["nodes"][number];
 type Edge = ConversationData["edges"][number];
@@ -55,15 +71,19 @@ function edgeKey(edge: Edge): string {
   return `${edge.source_topic_id}->${edge.target_topic_id}`;
 }
 
-function stripClientFields(data: ConversationData): Record<string, unknown> {
+export function stripClientFields(data: ConversationData): ConversationData {
   const {
-    whiteboardScene: _s,
+    whiteboardScene: _whiteboardScene,
     notes: _notes,
-    magpie: _m,
-    warnings: _w,
+    noteTabs: _noteTabs,
+    magpie: _magpie,
+    mapAnnotations: _mapAnnotations,
+    detectiveSnapshots: _detectiveSnapshots,
+    activeDetectiveSnapshotId: _activeDetectiveSnapshotId,
+    warnings: _warnings,
     ...rest
   } = data;
-  return rest as Record<string, unknown>;
+  return rest as ConversationData;
 }
 
 export function isQuietPeer(
@@ -439,12 +459,14 @@ export function reconcileRoomUpdate(
     ]),
   ].slice(0, 100);
 
-  // Summary & title:
+  // Summary, title & mapLens:
   const title = mine.conversation?.title !== base.conversation?.title
     ? mine.conversation?.title
     : theirs.conversation?.title;
 
   const summary = mine.summary !== base.summary ? mine.summary : theirs.summary;
+
+  const mapLens = mine.mapLens !== base.mapLens ? mine.mapLens : theirs.mapLens;
 
   // Transcript: longest / union of speakers:
   const transcriptText = (mine.transcript?.text?.length ?? 0) >
@@ -459,8 +481,10 @@ export function reconcileRoomUpdate(
     ]),
   ];
 
+  const { mapLens: _theirsMapLens, ...theirsWithoutLens } = theirs;
+
   return {
-    ...theirs,
+    ...theirsWithoutLens,
     conversation: {
       ...theirs.conversation,
       ...(title !== undefined ? { title } : {}),
@@ -474,6 +498,7 @@ export function reconcileRoomUpdate(
     edges,
     actionItems,
     summary,
+    ...(mapLens !== undefined ? { mapLens } : {}),
     ...(deletedTopicLabels.length ? { deletedTopicLabels } : {}),
     ...(deletedActionDescriptions.length ? { deletedActionDescriptions } : {}),
     // Client-only fields from MINE:

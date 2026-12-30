@@ -29,6 +29,15 @@ const CORRUPT_BACKUP_KEY = "project_mapper_conversations__corrupt_backup";
  * persisted). Returns whether the write succeeded so callers can warn if needed.
  * saveConversation has its own richer handling; this is for the smaller writes.
  */
+function safeGetItem(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch (err) {
+    console.error(`localStorage read failed for ${key}:`, err);
+    return null;
+  }
+}
+
 function safeSetItem(key: string, value: string): boolean {
   try {
     localStorage.setItem(key, value);
@@ -36,6 +45,14 @@ function safeSetItem(key: string, value: string): boolean {
   } catch (err) {
     console.error(`localStorage write failed for ${key}:`, err);
     return false;
+  }
+}
+
+function safeRemoveItem(key: string): void {
+  try {
+    localStorage.removeItem(key);
+  } catch (err) {
+    console.error(`localStorage remove failed for ${key}:`, err);
   }
 }
 
@@ -121,9 +138,12 @@ export function toggleConversationStarred(
   id: string,
 ): { starred: boolean; ok: boolean } {
   if (typeof window === "undefined") return { starred: false, ok: false };
-  const conversations = getAllConversations();
+  const { map: conversations, corrupt } = loadConversationsRaw();
+  if (corrupt) return { starred: false, ok: false };
   const conv = conversations[id];
-  if (!conv) return { starred: false, ok: false };
+  if (!conv || typeof conv !== "object" || Array.isArray(conv)) {
+    return { starred: false, ok: false };
+  }
   conv.starred = !conv.starred;
   conversations[id] = conv;
   const ok = safeSetItem(CONVERSATIONS_KEY, JSON.stringify(conversations));
@@ -152,23 +172,67 @@ export function replaceAllConversations(
 export function normalizeStored(
   record: StoredConversation,
 ): StoredConversation {
+  const safe = record && typeof record === "object" && !Array.isArray(record)
+    ? record
+    : ({} as StoredConversation);
+  const rawConv = safe.conversation && typeof safe.conversation === "object" &&
+      !Array.isArray(safe.conversation)
+    ? safe.conversation
+    : null;
+  const id = typeof safe.id === "string" && safe.id
+    ? safe.id
+    : (typeof rawConv?.id === "string" ? rawConv.id : "");
+  const rawTranscript =
+    safe.transcript && typeof safe.transcript === "object" &&
+      !Array.isArray(safe.transcript)
+      ? safe.transcript
+      : null;
+
   return {
-    ...record,
-    conversation: record.conversation ?? {
-      id: record.id,
-      source: "text",
-      transcript: "",
-    },
-    transcript: record.transcript ?? { text: "", speakers: [] },
-    nodes: Array.isArray(record.nodes) ? record.nodes : [],
-    edges: Array.isArray(record.edges) ? record.edges : [],
+    ...safe,
+    id,
+    createdAt: typeof safe.createdAt === "string" ? safe.createdAt : "",
+    updatedAt: typeof safe.updatedAt === "string" ? safe.updatedAt : "",
+    conversation: rawConv
+      ? {
+        ...rawConv,
+        id: typeof rawConv.id === "string" && rawConv.id ? rawConv.id : id,
+        source: typeof rawConv.source === "string" ? rawConv.source : "text",
+        transcript: typeof rawConv.transcript === "string"
+          ? rawConv.transcript
+          : "",
+      }
+      : {
+        id,
+        source: "text",
+        transcript: "",
+      },
+    transcript: rawTranscript
+      ? {
+        text: typeof rawTranscript.text === "string" ? rawTranscript.text : "",
+        speakers: Array.isArray(rawTranscript.speakers)
+          ? rawTranscript.speakers.filter((s): s is string =>
+            typeof s === "string"
+          )
+          : [],
+      }
+      : { text: "", speakers: [] },
+    nodes: Array.isArray(safe.nodes)
+      ? safe.nodes.filter((n) => Boolean(n && typeof n === "object"))
+      : [],
+    edges: Array.isArray(safe.edges)
+      ? safe.edges.filter((e) => Boolean(e && typeof e === "object"))
+      : [],
     // Sweep `temp-` ghosts: the old inline-create published its draft row into
     // the store, so a reload mid-draft persisted an empty item forever.
-    actionItems: Array.isArray(record.actionItems)
-      ? record.actionItems.filter((item) => !item?.id?.startsWith?.("temp-"))
+    actionItems: Array.isArray(safe.actionItems)
+      ? safe.actionItems.filter((item) =>
+        Boolean(item && typeof item === "object") &&
+        !item?.id?.startsWith?.("temp-")
+      )
       : [],
-    statusUpdates: Array.isArray(record.statusUpdates)
-      ? record.statusUpdates
+    statusUpdates: Array.isArray(safe.statusUpdates)
+      ? safe.statusUpdates.filter((u) => Boolean(u && typeof u === "object"))
       : [],
   };
 }
@@ -181,7 +245,9 @@ export function loadConversation(id: string): StoredConversation | null {
 
   const conversations = getAllConversations();
   const record = conversations[id];
-  return record ? normalizeStored(record) : null;
+  return record && typeof record === "object" && !Array.isArray(record)
+    ? normalizeStored(record)
+    : null;
 }
 
 /**
@@ -192,15 +258,23 @@ export function loadConversation(id: string): StoredConversation | null {
  * with a one-entry map, destroying every other saved conversation forever.
  *
  * - null/empty input  → { map:{}, corrupt:false }  (genuinely empty store)
- * - valid JSON        → { map, corrupt:false }
- * - invalid JSON      → { map:{}, corrupt:true }    (caller preserves the bytes)
+ * - valid JSON object → { map, corrupt:false }
+ * - invalid / non-obj → { map:{}, corrupt:true }   (caller preserves the bytes)
  */
 export function classifyConversationsRaw(
   data: string | null,
 ): { map: Record<string, StoredConversation>; corrupt: boolean } {
   if (!data) return { map: {}, corrupt: false };
   try {
-    return { map: JSON.parse(data), corrupt: false };
+    const parsed = JSON.parse(data);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      console.error("Conversations store is corrupt: expected JSON object");
+      return { map: {}, corrupt: true };
+    }
+    return {
+      map: parsed as Record<string, StoredConversation>,
+      corrupt: false,
+    };
   } catch (error) {
     console.error("Conversations store is corrupt:", error);
     return { map: {}, corrupt: true };
@@ -218,23 +292,21 @@ function loadConversationsRaw(): {
 } {
   if (typeof window === "undefined") return { map: {}, corrupt: false };
 
-  const data = localStorage.getItem(CONVERSATIONS_KEY) ??
-    localStorage.getItem(LEGACY_CONVERSATIONS_KEY);
+  const currentRaw = safeGetItem(CONVERSATIONS_KEY);
+  const data = currentRaw ?? safeGetItem(LEGACY_CONVERSATIONS_KEY);
   if (!data) return { map: {}, corrupt: false };
 
   // Migrate legacy bytes to the current key on first read.
-  if (!localStorage.getItem(CONVERSATIONS_KEY)) {
+  if (!currentRaw) {
     safeSetItem(CONVERSATIONS_KEY, data);
   }
 
   const result = classifyConversationsRaw(data);
-  if (result.corrupt && !localStorage.getItem(CORRUPT_BACKUP_KEY)) {
+  if (result.corrupt && !safeGetItem(CORRUPT_BACKUP_KEY)) {
     // Preserve the corrupt bytes once. Don't clobber an existing backup with a
     // later (possibly already-shrunk) read.
-    try {
-      localStorage.setItem(CORRUPT_BACKUP_KEY, data);
-    } catch (backupErr) {
-      console.error("Failed to back up corrupt conversations:", backupErr);
+    if (!safeSetItem(CORRUPT_BACKUP_KEY, data)) {
+      console.error("Failed to back up corrupt conversations");
     }
   }
   return result;
@@ -262,9 +334,12 @@ export function getAllConversations(): Record<string, StoredConversation> {
  */
 export function getConversationList(): StoredConversation[] {
   const conversations = getAllConversations();
-  return Object.values(conversations).map(normalizeStored).sort(
-    (a, b) => ts(b.updatedAt) - ts(a.updatedAt),
-  );
+  return Object.values(conversations)
+    .filter((item): item is StoredConversation =>
+      Boolean(item && typeof item === "object" && !Array.isArray(item))
+    )
+    .map(normalizeStored)
+    .sort((a, b) => ts(b.updatedAt) - ts(a.updatedAt));
 }
 
 /**
@@ -278,7 +353,8 @@ export function deleteConversation(
 ): { snapshots: ExportSnapshot[]; ok: boolean } {
   if (typeof window === "undefined") return { snapshots: [], ok: false };
 
-  const conversations = getAllConversations();
+  const { map: conversations, corrupt } = loadConversationsRaw();
+  if (corrupt) return { snapshots: [], ok: false };
   delete conversations[id];
 
   const ok = safeSetItem(CONVERSATIONS_KEY, JSON.stringify(conversations));
@@ -292,7 +368,7 @@ export function deleteConversation(
   // Clear active ID if it was this conversation
   const activeId = getActiveConversationId();
   if (activeId === id) {
-    localStorage.removeItem(ACTIVE_ID_KEY);
+    safeRemoveItem(ACTIVE_ID_KEY);
   }
 
   return { snapshots: removedSnapshots, ok };
@@ -317,7 +393,8 @@ export function restoreConversation(
   snapshots: ExportSnapshot[],
 ): boolean {
   if (typeof window === "undefined" || !stored?.id) return false;
-  const conversations = getAllConversations();
+  const { map: conversations, corrupt } = loadConversationsRaw();
+  if (corrupt) return false;
   conversations[stored.id] = stored;
   const ok = safeSetItem(CONVERSATIONS_KEY, JSON.stringify(conversations));
   return restoreSnapshots(snapshots) && ok;
@@ -328,9 +405,9 @@ export function restoreConversation(
  */
 export function getActiveConversationId(): string | null {
   if (typeof window === "undefined") return null;
-  const activeId = localStorage.getItem(ACTIVE_ID_KEY) ??
-    localStorage.getItem(LEGACY_ACTIVE_ID_KEY);
-  if (activeId && !localStorage.getItem(ACTIVE_ID_KEY)) {
+  const current = safeGetItem(ACTIVE_ID_KEY);
+  const activeId = current ?? safeGetItem(LEGACY_ACTIVE_ID_KEY);
+  if (activeId && !current) {
     safeSetItem(ACTIVE_ID_KEY, activeId);
   }
   return activeId;
@@ -342,10 +419,10 @@ export function getActiveConversationId(): string | null {
 export function clearAllConversations(): void {
   if (typeof window === "undefined") return;
 
-  localStorage.removeItem(CONVERSATIONS_KEY);
-  localStorage.removeItem(ACTIVE_ID_KEY);
-  localStorage.removeItem(LEGACY_CONVERSATIONS_KEY);
-  localStorage.removeItem(LEGACY_ACTIVE_ID_KEY);
+  safeRemoveItem(CONVERSATIONS_KEY);
+  safeRemoveItem(ACTIVE_ID_KEY);
+  safeRemoveItem(LEGACY_CONVERSATIONS_KEY);
+  safeRemoveItem(LEGACY_ACTIVE_ID_KEY);
   // Saved exports are conversation data too — leaving them behind made
   // "clear everything" a lie, and left documents on the device after the
   // user believed they'd wiped it.

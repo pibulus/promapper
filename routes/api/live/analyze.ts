@@ -38,7 +38,12 @@ import {
   mergeAppendSummary,
   remapExtractedByAlias,
 } from "@core/orchestration/append-merge.ts";
-import { getByoKey, guardRequest } from "@services/requestGuard.ts";
+import { jsonError, jsonResponse, withTimeout } from "@services/http.ts";
+import {
+  getByoKey,
+  guardRequest,
+  rejectOversizedBody,
+} from "@services/requestGuard.ts";
 import { getAIService } from "@services/ai.ts";
 import { pushResultToRoom } from "@services/partyUpdates.ts";
 import {
@@ -56,22 +61,18 @@ const MAX_NEW_TEXT = 100_000;
 const MAX_BODY_BYTES = 2_097_152;
 const ANALYZE_TIMEOUT_MS = 60_000;
 
-const jsonError = (error: string, status: number) =>
-  new Response(JSON.stringify({ error }), {
-    status,
-    headers: { "Content-Type": "application/json" },
-  });
-
 export const handler: Handlers = {
   async POST(req) {
     try {
       const guardResponse = await guardRequest(req);
       if (guardResponse) return guardResponse;
 
-      const cl = req.headers.get("content-length");
-      if (cl && parseInt(cl, 10) > MAX_BODY_BYTES) {
-        return jsonError("Request body too large", 413);
-      }
+      const oversized = rejectOversizedBody(
+        req,
+        MAX_BODY_BYTES,
+        "Request body too large",
+      );
+      if (oversized) return oversized;
 
       let body: Record<string, unknown>;
       try {
@@ -128,28 +129,26 @@ export const handler: Handlers = {
       );
 
       const aiService = getAIService(getByoKey(req));
-      const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), ANALYZE_TIMEOUT_MS);
-      let result: ConversationFlowResult;
-      try {
-        result = await processLiveText(
-          aiService,
-          newText,
-          conversationId,
-          speakers,
-          existingTitle || "Live session",
-          {
-            existingActionItems,
-            existingNodes,
-            existingEdges,
-            existingSummary: existingSummary?.slice(0, MAX_EXISTING_SUMMARY) ||
-              undefined,
-            signal: ctrl.signal,
-          },
-        );
-      } finally {
-        clearTimeout(timer);
-      }
+      const result: ConversationFlowResult = await withTimeout(
+        ANALYZE_TIMEOUT_MS,
+        (signal) =>
+          processLiveText(
+            aiService,
+            newText,
+            conversationId,
+            speakers,
+            existingTitle || "Live session",
+            {
+              existingActionItems,
+              existingNodes,
+              existingEdges,
+              existingSummary:
+                existingSummary?.slice(0, MAX_EXISTING_SUMMARY) ||
+                undefined,
+              signal,
+            },
+          ),
+      );
 
       // Same merge steps as /api/append, minus the "--- New Recording ---"
       // marker — a rolling loop would stamp one every 30s and shred the
@@ -207,10 +206,7 @@ export const handler: Handlers = {
         body.roomRev as number | string | null,
       );
 
-      return new Response(
-        JSON.stringify({ ...finalResult, analyzedAt: Date.now() }),
-        { headers: { "Content-Type": "application/json" } },
-      );
+      return jsonResponse({ ...finalResult, analyzedAt: Date.now() });
     } catch (error) {
       console.error("❌ Live analysis error:", error);
       return jsonError("Analysis failed — please try again.", 500);

@@ -73,6 +73,9 @@ export function applyRemoteConversation(data: ConversationData): void {
     const merged: ConversationData = mine
       ? {
         ...data,
+        ...(data.mapLens === undefined && mine.mapLens !== undefined
+          ? { mapLens: mine.mapLens }
+          : {}),
         ...(mine.notes !== undefined ? { notes: mine.notes } : {}),
         ...(mine.noteTabs !== undefined ? { noteTabs: mine.noteTabs } : {}),
         ...(mine.magpie !== undefined ? { magpie: mine.magpie } : {}),

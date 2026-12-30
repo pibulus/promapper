@@ -45,28 +45,13 @@
  *    ceiling are still underneath. `degraded` is returned so callers can see it.
  */
 
+import { getSharedKv } from "@services/kv.ts";
+
 const PREFIX = "budget";
 const SCHEMA = "v1";
 
-let kvPromise: Promise<Deno.Kv> | null = null;
-
-async function getKv(): Promise<Deno.Kv | null> {
-  try {
-    // Unset in production, where Deploy binds the provisioned database. Tests
-    // set ":memory:" so they never touch a developer's real local KV file.
-    const path = Deno.env.get("DENO_KV_PATH") || undefined;
-    if (!kvPromise) kvPromise = Deno.openKv(path);
-    return await kvPromise;
-  } catch (err) {
-    // Let the next request try again rather than latching off for the isolate's
-    // whole life — a missing KV binding and a transient blip look the same here.
-    kvPromise = null;
-    console.error(
-      "[durableBudget] KV unavailable, budgets are failing OPEN:",
-      err,
-    );
-    return null;
-  }
+function getKv(): Promise<Deno.Kv | null> {
+  return getSharedKv({ required: false, tag: "durableBudget" });
 }
 
 /** UTC calendar day, the window bucket. Exported for tests. */

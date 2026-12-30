@@ -23,6 +23,13 @@
  */
 
 import { planEviction } from "./recordingsDB.ts";
+import {
+  createIDB,
+  idbAvailable,
+  idbCollectMeta,
+  idbRequest,
+  idbTxComplete,
+} from "./idb.ts";
 
 const DB_NAME = "promapper-magpie";
 const DB_VERSION = 1;
@@ -47,10 +54,6 @@ export interface StoredMagpieFile {
   createdAt: string;
 }
 
-function idbAvailable(): boolean {
-  return typeof indexedDB !== "undefined";
-}
-
 /**
  * Whether the Blob store can be consulted at all. The shelf uses this before
  * pruning rows whose bytes are missing: with no IndexedDB every lookup
@@ -61,90 +64,12 @@ export function magpieFilesAvailable(): boolean {
   return idbAvailable();
 }
 
-let dbPromise: Promise<IDBDatabase> | null = null;
-
-function openDB(): Promise<IDBDatabase> {
-  if (!dbPromise) {
-    dbPromise = new Promise<IDBDatabase>((resolve, reject) => {
-      const req = indexedDB.open(DB_NAME, DB_VERSION);
-      req.onupgradeneeded = () => {
-        const db = req.result;
-        if (!db.objectStoreNames.contains(STORE)) {
-          const store = db.createObjectStore(STORE, { keyPath: "id" });
-          store.createIndex("by-conversation", "conversationId");
-        }
-      };
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () =>
-        reject(req.error ?? new Error("IndexedDB open failed"));
-      req.onblocked = () => reject(new Error("IndexedDB open blocked"));
-    });
-    // A failed open must not poison every later call — allow a retry.
-    dbPromise.catch(() => {
-      dbPromise = null;
-    });
+const magpieDB = createIDB(DB_NAME, DB_VERSION, (db) => {
+  if (!db.objectStoreNames.contains(STORE)) {
+    const store = db.createObjectStore(STORE, { keyPath: "id" });
+    store.createIndex("by-conversation", "conversationId");
   }
-  return dbPromise;
-}
-
-function requestToPromise<T>(req: IDBRequest<T>): Promise<T> {
-  return new Promise((resolve, reject) => {
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () =>
-      reject(req.error ?? new Error("IndexedDB request failed"));
-  });
-}
-
-/** Resolve on COMMIT, not on request success — same durability rule as takes. */
-function txComplete(tx: IDBTransaction): Promise<void> {
-  return new Promise((resolve, reject) => {
-    tx.oncomplete = () => resolve();
-    tx.onerror = () =>
-      reject(tx.error ?? new Error("IndexedDB transaction failed"));
-    tx.onabort = () =>
-      reject(tx.error ?? new Error("IndexedDB transaction aborted"));
-  });
-}
-
-/**
- * Just the numbers eviction needs, walked with a cursor.
- *
- * `getAll()` would structured-clone every record — Blobs included — to work
- * out three fields per file, so a near-full shelf meant allocating the whole
- * 60MB on every drop, on a phone, right after the user handed us a 12MB
- * screenshot. The cursor holds one record at a time instead.
- *
- * ponytail: still deserialises each record in turn; a sibling metadata store
- * would make it genuinely free, worth doing if the cap ever grows.
- */
-function getAllMeta(
-  db: IDBDatabase,
-): Promise<{ id: string; bytes: number; createdAt: string; mapped: true }[]> {
-  return new Promise((resolve, reject) => {
-    const out: {
-      id: string;
-      bytes: number;
-      createdAt: string;
-      mapped: true;
-    }[] = [];
-    const req = db.transaction(STORE, "readonly").objectStore(STORE)
-      .openCursor();
-    req.onsuccess = () => {
-      const cursor = req.result;
-      if (!cursor) return resolve(out);
-      const v = cursor.value as StoredMagpieFile;
-      out.push({
-        id: v.id,
-        bytes: v.data?.size ?? 0,
-        createdAt: v.createdAt,
-        mapped: true,
-      });
-      cursor.continue();
-    };
-    req.onerror = () =>
-      reject(req.error ?? new Error("IndexedDB cursor failed"));
-  });
-}
+});
 
 /**
  * Save a file, then trim the oldest until the caps hold. Returns how many
@@ -155,17 +80,30 @@ function getAllMeta(
 export async function saveMagpieFile(
   rec: StoredMagpieFile,
 ): Promise<{ evicted: number } | null> {
-  if (!idbAvailable()) return null;
+  const db = await magpieDB.open();
+  if (!db) return null;
   try {
-    const db = await openDB();
     const tx = db.transaction(STORE, "readwrite");
     tx.objectStore(STORE).put(rec);
-    await txComplete(tx);
+    await idbTxComplete(tx);
 
     // planEviction sorts unmapped-last then oldest-first; with everything
     // marked mapped it degrades to pure oldest-first, which is the whole
     // policy here. Reused rather than re-derived.
-    const drop = planEviction(await getAllMeta(db), MAGPIE_FILE_CAPS)
+    const metaTx = db.transaction(STORE, "readonly");
+    const metas = await idbCollectMeta<
+      { id: string; bytes: number; createdAt: string; mapped: true },
+      StoredMagpieFile
+    >(
+      metaTx.objectStore(STORE),
+      (v) => ({
+        id: v.id,
+        bytes: v.data?.size ?? 0,
+        createdAt: v.createdAt,
+        mapped: true,
+      }),
+    );
+    const drop = planEviction(metas, MAGPIE_FILE_CAPS)
       .filter((id) => id !== rec.id);
     for (const id of drop) await deleteMagpieFile(id);
     return { evicted: drop.length };
@@ -178,11 +116,11 @@ export async function saveMagpieFile(
 export async function getMagpieFile(
   id: string,
 ): Promise<StoredMagpieFile | null> {
-  if (!idbAvailable()) return null;
+  const db = await magpieDB.open();
+  if (!db) return null;
   try {
-    const db = await openDB();
     const tx = db.transaction(STORE, "readonly");
-    const rec = await requestToPromise(
+    const rec = await idbRequest(
       tx.objectStore(STORE).get(id) as IDBRequest<StoredMagpieFile | undefined>,
     );
     return rec ?? null;
@@ -193,11 +131,12 @@ export async function getMagpieFile(
 }
 
 export async function deleteMagpieFile(id: string): Promise<void> {
-  if (!idbAvailable()) return;
+  const db = await magpieDB.open();
+  if (!db) return;
   try {
-    const db = await openDB();
     const tx = db.transaction(STORE, "readwrite");
-    await requestToPromise(tx.objectStore(STORE).delete(id));
+    tx.objectStore(STORE).delete(id);
+    await idbTxComplete(tx);
   } catch (err) {
     console.warn("magpieFilesDB: delete failed", err);
   }

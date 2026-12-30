@@ -6,6 +6,7 @@
  */
 
 import type { AIService, AudioPart } from "../ai/types.ts";
+import { extractSpeakers } from "../ai/helpers.ts";
 import { analyzeText, buildWarnings } from "./parallel-analysis.ts";
 import { MAX_LABEL_LENGTH } from "./conversation-ops.ts";
 
@@ -362,10 +363,14 @@ export async function processLiveText(
     signal,
   } = options;
 
+  const resolvedSpeakers = speakers.length > 0
+    ? speakers
+    : extractSpeakers(text);
+
   const analysis = await analyzeText(
     aiService,
     text,
-    speakers,
+    resolvedSpeakers,
     existingActionItems,
     existingNodes,
     existingEdges,
@@ -384,7 +389,7 @@ export async function processLiveText(
       id: crypto.randomUUID(),
       conversation_id: conversationId,
       text,
-      speakers,
+      speakers: resolvedSpeakers,
       source: "audio",
       created_at: new Date().toISOString(),
     },
@@ -409,13 +414,17 @@ export async function processText(
   existingSummary?: string,
   signal?: AbortSignal,
 ): Promise<ConversationFlowResult> {
+  const resolvedSpeakers = speakers.length > 0
+    ? speakers
+    : extractSpeakers(text);
+
   // Run title generation in parallel with analysis — it only needs the
   // transcript text and used to add 2-4s of sequential wait after summary.
   const [analysis, title] = await Promise.all([
     analyzeText(
       aiService,
       text,
-      speakers,
+      resolvedSpeakers,
       existingActionItems,
       existingNodes,
       existingEdges,
@@ -437,7 +446,7 @@ export async function processText(
       id: crypto.randomUUID(),
       conversation_id: conversationId,
       text,
-      speakers,
+      speakers: resolvedSpeakers,
       source: "text",
       created_at: new Date().toISOString(),
     },

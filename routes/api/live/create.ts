@@ -7,7 +7,12 @@
  */
 
 import { Handlers } from "$fresh/server.ts";
-import { guardLiveRoomAccess, guardRequest } from "@services/requestGuard.ts";
+import { jsonError, jsonResponse } from "@services/http.ts";
+import {
+  guardLiveRoomAccess,
+  guardRequest,
+  rejectOversizedBody,
+} from "@services/requestGuard.ts";
 import { pushSnapshotToRoom } from "@services/partyUpdates.ts";
 import { collabHost as publicHost } from "@services/collabHost.ts";
 import { generateShareRoomId } from "@core/realtime/shareProtocol.ts";
@@ -22,32 +27,25 @@ export const handler: Handlers = {
 
     const host = publicHost();
     if (!host) {
-      return new Response(
-        JSON.stringify({ error: "Live collaboration is not configured" }),
-        { status: 503, headers: { "Content-Type": "application/json" } },
-      );
+      return jsonError("Live collaboration is not configured", 503);
     }
 
     // Same content-length precheck every other JSON POST route does — this
     // was the one that skipped it. Non-AI route, so the stake is memory, not
     // billing; the worker's sanitizer bounds the snapshot downstream.
     const MAX_CREATE_BODY = 5 * 1024 * 1024;
-    const contentLength = Number(req.headers.get("content-length") ?? "0");
-    if (contentLength > MAX_CREATE_BODY) {
-      return new Response(JSON.stringify({ error: "Payload too large" }), {
-        status: 413,
-        headers: { "Content-Type": "application/json" },
-      });
-    }
+    const oversized = rejectOversizedBody(
+      req,
+      MAX_CREATE_BODY,
+      "Payload too large",
+    );
+    if (oversized) return oversized;
 
     let body: unknown;
     try {
       body = await req.json();
     } catch {
-      return new Response(JSON.stringify({ error: "Invalid JSON" }), {
-        status: 400,
-        headers: { "Content-Type": "application/json" },
-      });
+      return jsonError("Invalid JSON", 400);
     }
 
     // Push the WHOLE body, not body.conversation. The room sanitizes a full
@@ -85,14 +83,9 @@ export const handler: Handlers = {
     // Seed the room with the current snapshot so the first joiner sees it.
     const pushed = await pushSnapshotToRoom(roomId, snapshot);
     if (!pushed) {
-      return new Response(
-        JSON.stringify({ error: "Could not create live room" }),
-        { status: 502, headers: { "Content-Type": "application/json" } },
-      );
+      return jsonError("Could not create live room", 502);
     }
 
-    return new Response(JSON.stringify({ roomId, host }), {
-      headers: { "Content-Type": "application/json" },
-    });
+    return jsonResponse({ roomId, host });
   },
 };

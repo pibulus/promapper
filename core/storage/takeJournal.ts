@@ -20,6 +20,8 @@
 // Fleet pattern: _shared-modules/crash-recovery (canonical Pass 4.6).
 // ===================================================================
 
+import { createIDB, idbTxComplete } from "./idb.ts";
+
 const DB_NAME = "promapper-take-journal";
 const CHUNKS = "chunks"; // key [takeId, seq]
 const TAKES = "takes"; // key takeId
@@ -86,37 +88,14 @@ export function assembleTakes(
   return { ready, junk };
 }
 
-let dbPromise: Promise<IDBDatabase | null> | null = null;
-
-function openDB(): Promise<IDBDatabase | null> {
-  if (typeof indexedDB === "undefined") return Promise.resolve(null);
-  dbPromise ??= new Promise((resolve) => {
-    try {
-      const req = indexedDB.open(DB_NAME, 1);
-      req.onupgradeneeded = () => {
-        req.result.createObjectStore(CHUNKS, { keyPath: ["takeId", "seq"] });
-        req.result.createObjectStore(TAKES, { keyPath: "takeId" });
-      };
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => {
-        dbPromise = null; // private mode and friends — the next call retries
-        resolve(null);
-      };
-    } catch {
-      dbPromise = null;
-      resolve(null);
-    }
-  });
-  return dbPromise;
-}
-
-function txDone(tx: IDBTransaction): Promise<void> {
-  return new Promise((resolve, reject) => {
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
-    tx.onabort = () => reject(tx.error);
-  });
-}
+const takeJournalDB = createIDB(DB_NAME, 1, (db) => {
+  if (!db.objectStoreNames.contains(CHUNKS)) {
+    db.createObjectStore(CHUNKS, { keyPath: ["takeId", "seq"] });
+  }
+  if (!db.objectStoreNames.contains(TAKES)) {
+    db.createObjectStore(TAKES, { keyPath: "takeId" });
+  }
+});
 
 export interface TakeJournal {
   takeId: string;
@@ -158,7 +137,7 @@ export function startJournal(
     const n = seq++;
     const data = e.data;
     lastWrite = lastWrite.then(async () => {
-      const db = await openDB();
+      const db = await takeJournalDB.open();
       if (!db) {
         reportFailure();
         return;
@@ -175,7 +154,7 @@ export function startJournal(
         );
       }
       tx.objectStore(CHUNKS).put({ takeId, seq: n, data } satisfies JournalRow);
-      await txDone(tx);
+      await idbTxComplete(tx);
     }).catch(reportFailure);
   };
   recorder.addEventListener("dataavailable", onData);
@@ -209,7 +188,7 @@ export function startJournal(
 
 /** The take is safe elsewhere (mapped, kept as a take) or was let go. */
 export async function clearTake(takeId: string): Promise<void> {
-  const db = await openDB();
+  const db = await takeJournalDB.open();
   if (!db) return;
   try {
     const tx = db.transaction([CHUNKS, TAKES], "readwrite");
@@ -217,7 +196,7 @@ export async function clearTake(takeId: string): Promise<void> {
       IDBKeyRange.bound([takeId, 0], [takeId, Infinity]),
     );
     tx.objectStore(TAKES).delete(takeId);
-    await txDone(tx);
+    await idbTxComplete(tx);
   } catch {
     // best effort
   }
@@ -228,13 +207,13 @@ export async function clearTake(takeId: string): Promise<void> {
 export async function readJournal(): Promise<
   { ready: JournaledTake[]; junk: string[] }
 > {
-  const db = await openDB();
+  const db = await takeJournalDB.open();
   if (!db) return { ready: [], junk: [] };
   try {
     const tx = db.transaction([CHUNKS, TAKES], "readonly");
     const metas = tx.objectStore(TAKES).getAll();
     const rows = tx.objectStore(CHUNKS).getAll();
-    await txDone(tx);
+    await idbTxComplete(tx);
     return assembleTakes(
       metas.result as TakeMeta[],
       rows.result as JournalRow[],

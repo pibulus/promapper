@@ -215,28 +215,31 @@ export class ThemeSystem {
     if (typeof window === "undefined") return this.currentTheme;
 
     const storageKey = this.config.storageKey || "app-theme";
-    const saved = localStorage.getItem(storageKey);
-    if (saved) {
-      try {
-        const parsed = JSON.parse(saved);
-        // A shuffled theme isn't in the named list — rebuild it from storage.
-        // Rolls from an older generator schema are dropped (default applies).
-        if (
-          parsed.name === "SHUFFLE" &&
-          parsed.v === SHUFFLE_SCHEMA_VERSION &&
-          parsed.custom?.theme?.accent
-        ) {
-          this.currentTheme = parsed.custom.theme as Theme;
-          return this.currentTheme;
-        }
-        const theme = this.config.themes.find((t) => t.name === parsed.name);
-        if (theme) {
-          this.currentTheme = theme;
-          return theme;
-        }
-      } catch {
-        // Fall through to default
+    try {
+      const saved = localStorage.getItem(storageKey);
+      if (!saved) return this.currentTheme;
+      const parsed = JSON.parse(saved);
+      if (!parsed || typeof parsed !== "object") return this.currentTheme;
+      // A shuffled theme isn't in the named list — rebuild it from storage.
+      // Rolls from an older generator schema or missing required theme tokens
+      // are dropped (default applies).
+      const customTheme = parsed.custom?.theme;
+      if (
+        parsed.name === "SHUFFLE" &&
+        parsed.v === SHUFFLE_SCHEMA_VERSION &&
+        typeof customTheme?.base === "string" &&
+        typeof customTheme?.accent === "string"
+      ) {
+        this.currentTheme = customTheme as Theme;
+        return this.currentTheme;
       }
+      const theme = this.config.themes.find((t) => t.name === parsed.name);
+      if (theme) {
+        this.currentTheme = theme;
+        return theme;
+      }
+    } catch {
+      // Blocked storage or corrupt JSON — fall through to default
     }
 
     return this.currentTheme;

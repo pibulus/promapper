@@ -3,6 +3,7 @@
 // Never logs or stores the email address.
 
 import { Handlers } from "$fresh/server.ts";
+import { jsonError, jsonResponse } from "@services/http.ts";
 import {
   getClientToken,
   guardPublicRequest,
@@ -87,15 +88,7 @@ async function tokenBudgetKey(token: string): Promise<string> {
   ).join("");
 }
 
-function json(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: {
-      "Content-Type": "application/json",
-      "Cache-Control": "no-store",
-    },
-  });
-}
+const NO_STORE = { "Cache-Control": "no-store" };
 
 export const handler: Handlers = {
   async POST(req) {
@@ -107,14 +100,13 @@ export const handler: Handlers = {
 
     const rawBody = await readBoundedText(req, MAX_BODY_BYTES);
     if (!rawBody.ok) {
-      return json(
-        {
-          sent: false,
-          error: rawBody.status === 413
-            ? "Request payload too large."
-            : "Invalid JSON body",
-        },
-        rawBody.status,
+      return jsonError(
+        rawBody.status === 413
+          ? "Request payload too large."
+          : "Invalid JSON body",
+        rawBody.status ?? 400,
+        { sent: false },
+        NO_STORE,
       );
     }
 
@@ -122,7 +114,7 @@ export const handler: Handlers = {
     try {
       body = JSON.parse(rawBody.text);
     } catch {
-      return json({ sent: false, error: "Invalid JSON body" }, 400);
+      return jsonError("Invalid JSON body", 400, { sent: false }, NO_STORE);
     }
 
     const email = typeof body.email === "string" ? body.email.trim() : "";
@@ -132,9 +124,11 @@ export const handler: Handlers = {
       /[\r\n]/.test(email) ||
       !EMAIL_RE.test(email)
     ) {
-      return json(
-        { sent: false, error: "That email address looks off." },
+      return jsonError(
+        "That email address looks off.",
         400,
+        { sent: false },
+        NO_STORE,
       );
     }
 
@@ -143,35 +137,40 @@ export const handler: Handlers = {
       (typeof body.pass === "string" ? body.pass.trim() : "");
 
     if (!rawToken || rawToken.length > MAX_TOKEN_LEN) {
-      return json(
-        { sent: false, error: "Active Passport required." },
+      return jsonError(
+        "Active Passport required.",
         401,
+        { sent: false },
+        NO_STORE,
       );
     }
 
     const verified = await verifySupporterPass(rawToken);
     if (!verified) {
-      return json(
-        { sent: false, error: "That Passport could not be verified." },
+      return jsonError(
+        "That Passport could not be verified.",
         401,
+        { sent: false },
+        NO_STORE,
       );
     }
 
     if (!isSupporterEmailConfigured()) {
-      return json(
-        {
-          sent: false,
-          error: "Passport email needs server setup first.",
-        },
+      return jsonError(
+        "Passport email needs server setup first.",
         503,
+        { sent: false },
+        NO_STORE,
       );
     }
 
     const details = await passportFromPayload(verified);
     if (!details) {
-      return json(
-        { sent: false, error: "Passport details unavailable." },
+      return jsonError(
+        "Passport details unavailable.",
         400,
+        { sent: false },
+        NO_STORE,
       );
     }
 
@@ -184,12 +183,11 @@ export const handler: Handlers = {
       now,
     );
     if (!ipVerdict.ok) {
-      return json(
-        {
-          sent: false,
-          error: "Too many Passport emails today — try again tomorrow.",
-        },
+      return jsonError(
+        "Too many Passport emails today — try again tomorrow.",
         429,
+        { sent: false },
+        NO_STORE,
       );
     }
     const tokVerdict = await consumeCallBudgets(
@@ -199,9 +197,11 @@ export const handler: Handlers = {
       now,
     );
     if (!tokVerdict.ok) {
-      return json(
-        { sent: false, error: "Too many Passport emails for this pass today." },
+      return jsonError(
+        "Too many Passport emails for this pass today.",
         429,
+        { sent: false },
+        NO_STORE,
       );
     }
 
@@ -215,15 +215,14 @@ export const handler: Handlers = {
     });
 
     if (!result.sent) {
-      return json(
-        {
-          sent: false,
-          error: result.error || "The email did not send. Try again.",
-        },
+      return jsonError(
+        result.error || "The email did not send. Try again.",
         502,
+        { sent: false },
+        NO_STORE,
       );
     }
 
-    return json({ ok: true, sent: true });
+    return jsonResponse({ ok: true, sent: true }, 200, NO_STORE);
   },
 };

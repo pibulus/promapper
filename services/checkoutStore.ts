@@ -3,6 +3,8 @@
 
 import { mintSupporterPassport } from "./supporterPass.ts";
 import { savePassportRecord } from "./passportStore.ts";
+import { getSharedKv } from "@services/kv.ts";
+import { escapeHtml } from "@utils/sanitize.ts";
 
 export interface CheckoutRecord {
   checkoutId: string;
@@ -21,25 +23,8 @@ export interface CheckoutRecord {
   paidAt?: number;
 }
 
-let kvPromise: Promise<Deno.Kv> | null = null;
-
-async function getKv(): Promise<Deno.Kv | null> {
-  try {
-    const path = Deno.env.get("DENO_KV_PATH") || undefined;
-    if (!kvPromise) kvPromise = Deno.openKv(path);
-    return await kvPromise;
-  } catch (err) {
-    kvPromise = null;
-    console.error("[CheckoutStore] Deno KV unavailable:", err);
-    if (Deno.env.get("DENO_DEPLOYMENT_ID")) {
-      throw new Error(
-        `Deno KV is required in production: ${
-          err instanceof Error ? err.message : String(err)
-        }`,
-      );
-    }
-    return null;
-  }
+function getKv(): Promise<Deno.Kv | null> {
+  return getSharedKv({ required: true, tag: "CheckoutStore" });
 }
 
 // In-memory fallback for local dev / tests when KV is not available
@@ -205,14 +190,6 @@ export async function markCheckoutPaid(options: {
   }
 
   return updated;
-}
-
-function escapeHtml(value: string): string {
-  return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
 }
 
 export function isSupporterEmailConfigured(): boolean {

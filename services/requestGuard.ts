@@ -4,6 +4,8 @@ import {
   consumeByteBudget,
   consumeCallBudgets,
 } from "@services/durableBudget.ts";
+import { isProductionRuntime, jsonResponse } from "@services/http.ts";
+import { verifySupporterPass } from "@services/supporterPass.ts";
 
 /**
  * Request guard: auth + origin allow-list + rate limiting + spend budgets.
@@ -23,16 +25,16 @@ import {
  * on its own — it costs a KV write per request to do so.
  */
 
-const allowedOrigins =
+// Origins and limits are read PER CALL, not captured at module load. Env never
+// changes under a running deploy, so this costs nothing in production — but it
+// means a test can configure env without the whole module's config being
+// decided by whichever test file happened to import it first.
+const getAllowedOrigins = (): string[] =>
   (Deno.env.get("ALLOWED_ORIGINS") ?? "http://localhost:8003")
     .split(",")
     .map((origin) => origin.trim())
     .filter(Boolean);
 
-// Limits are read PER CALL, not captured at module load. Env never changes
-// under a running deploy, so this costs nothing in production — but it means a
-// test can configure a limit without the whole module's config being decided by
-// whichever test file happened to import it first.
 const numEnv = (name: string, fallback: number): number => {
   const raw = Deno.env.get(name);
   if (raw === undefined || raw.trim() === "") return fallback;
@@ -90,53 +92,83 @@ export function isAuthGateEnabled(): boolean {
 }
 const SESSION_COOKIE_NAME = "cm_session";
 
-// Deno Deploy sets DENO_DEPLOYMENT_ID; CHONK sets DENO_DEPLOYMENT_ID or DENO_ENV=production.
-const isDeployed = Boolean(Deno.env.get("DENO_DEPLOYMENT_ID")) ||
-  Deno.env.get("DENO_ENV") === "production";
 const MAX_RATE_MAP = 10_000;
+
+interface MemoryDailyBucket {
+  perKey: Map<string, { day: string; count: number }>;
+  global: { day: string; count: number };
+  lastPrunedDay: string;
+}
+
+function createMemoryDailyBucket(): MemoryDailyBucket {
+  return {
+    perKey: new Map(),
+    global: { day: "", count: 0 },
+    lastPrunedDay: "",
+  };
+}
+
+/**
+ * Shared daily in-memory quota counter (per-client + global) with bounded Map
+ * size and O(1) steady-state eviction on same-day floods.
+ */
+function consumeMemoryDailyBucket(
+  bucket: MemoryDailyBucket,
+  key: string,
+  perKeyLimit: number,
+  globalLimit: number,
+  messages: { global: string; perKey: string },
+): Response | null {
+  if (perKeyLimit <= 0 && globalLimit <= 0) return null;
+
+  const day = new Date().toISOString().slice(0, 10);
+  if (bucket.global.day !== day) bucket.global = { day, count: 0 };
+  if (globalLimit > 0 && bucket.global.count >= globalLimit) {
+    return jsonResponse({ error: messages.global }, 429);
+  }
+
+  if (bucket.perKey.size >= MAX_RATE_MAP) {
+    // Prune stale days at most once per day so a same-day flood never turns
+    // every request into an O(N) scan of MAX_RATE_MAP entries.
+    if (bucket.lastPrunedDay !== day) {
+      for (const [k, v] of bucket.perKey) {
+        if (v.day !== day) bucket.perKey.delete(k);
+      }
+      bucket.lastPrunedDay = day;
+    }
+    if (bucket.perKey.size >= MAX_RATE_MAP && !bucket.perKey.has(key)) {
+      const oldest = bucket.perKey.keys().next().value;
+      if (oldest !== undefined) bucket.perKey.delete(oldest);
+    }
+  }
+
+  const cur = bucket.perKey.get(key);
+  const next = cur && cur.day === day ? cur.count + 1 : 1;
+  if (perKeyLimit > 0 && next > perKeyLimit) {
+    return jsonResponse({ error: messages.perKey }, 429);
+  }
+  bucket.perKey.set(key, { day, count: next });
+  bucket.global.count += 1;
+  return null;
+}
 
 /**
  * Dedicated daily ceiling for Deepgram live WS token minting so a single IP
  * cannot spend the full 1000/day general budget minting live streaming tokens.
  */
-const deepgramTokenBuckets = new Map<string, { day: string; count: number }>();
-let deepgramGlobal = { day: "", count: 0 };
+const deepgramTokenBucket = createMemoryDailyBucket();
 
 export function guardDeepgramToken(req: Request): Response | null {
-  const perIpLimit = numEnv("DEEPGRAM_TOKEN_DAILY_LIMIT", 30);
-  const globalLimit = numEnv("DEEPGRAM_TOKEN_GLOBAL_DAILY_LIMIT", 400);
-  if (perIpLimit <= 0 && globalLimit <= 0) return null;
-
-  const day = new Date().toISOString().slice(0, 10);
-  if (deepgramGlobal.day !== day) deepgramGlobal = { day, count: 0 };
-  if (globalLimit > 0 && deepgramGlobal.count >= globalLimit) {
-    return jsonResponse(
-      {
-        error: "Live preview quota reached for today — recording still works!",
-      },
-      429,
-    );
-  }
-
-  if (deepgramTokenBuckets.size > MAX_RATE_MAP) {
-    for (const [k, v] of deepgramTokenBuckets) {
-      if (v.day !== day) deepgramTokenBuckets.delete(k);
-    }
-  }
-  const key = getClientToken(req);
-  const cur = deepgramTokenBuckets.get(key);
-  const next = cur && cur.day === day ? cur.count + 1 : 1;
-  if (perIpLimit > 0 && next > perIpLimit) {
-    return jsonResponse(
-      {
-        error: "Daily live preview allowance reached — recording still works!",
-      },
-      429,
-    );
-  }
-  deepgramTokenBuckets.set(key, { day, count: next });
-  deepgramGlobal.count += 1;
-  return null;
+  return consumeMemoryDailyBucket(
+    deepgramTokenBucket,
+    getClientToken(req),
+    numEnv("DEEPGRAM_TOKEN_DAILY_LIMIT", 30),
+    numEnv("DEEPGRAM_TOKEN_GLOBAL_DAILY_LIMIT", 400),
+    {
+      global: "Live preview quota reached for today — recording still works!",
+      perKey: "Daily live preview allowance reached — recording still works!",
+    },
+  );
 }
 
 /** Reject oversized requests BEFORE buffering JSON or multipart bodies into RAM. */
@@ -154,7 +186,7 @@ export function rejectOversizedBody(
 
 // Warn on first deploy if ALLOWED_ORIGINS is still the default — without this,
 // every request from a non-localhost origin is blocked with 403.
-if (isDeployed && Deno.env.get("ALLOWED_ORIGINS") == null) {
+if (isProductionRuntime() && Deno.env.get("ALLOWED_ORIGINS") == null) {
   console.warn(
     "[requestGuard] ALLOWED_ORIGINS is not set in production — all cross-origin requests will be blocked. Set it to your deployed domain.",
   );
@@ -259,8 +291,6 @@ function byoRefusedResponse(): Response {
     401,
   );
 }
-
-import { verifySupporterPass } from "@services/supporterPass.ts";
 
 /**
  * Get Supporter pass token from request headers or cookie.
@@ -427,8 +457,7 @@ export async function guardAudioBudget(
  * and BYO-key users bypass this cap; `REQUIRE_SUPPORTER_LIVE=true` locks live
  * room creation strictly behind a Supporter Pass or BYOK.
  */
-const liveRoomBuckets = new Map<string, { day: string; count: number }>();
-let liveRoomGlobal = { day: "", count: 0 };
+const liveRoomBucket = createMemoryDailyBucket();
 
 /**
  * Guard for live multiplayer collab room creation (/api/live/create).
@@ -458,41 +487,17 @@ export async function guardLiveRoomAccess(
     );
   }
 
-  const perIpLimit = numEnv("LIVE_ROOM_DAILY_LIMIT", 10);
-  const globalLimit = numEnv("LIVE_ROOM_GLOBAL_DAILY_LIMIT", 200);
-  if (perIpLimit <= 0 && globalLimit <= 0) return null;
-
-  const day = new Date().toISOString().slice(0, 10);
-  if (liveRoomGlobal.day !== day) liveRoomGlobal = { day, count: 0 };
-  if (globalLimit > 0 && liveRoomGlobal.count >= globalLimit) {
-    return jsonResponse(
-      {
-        error: "Live rooms are full for today — try again tomorrow.",
-      },
-      429,
-    );
-  }
-
-  if (liveRoomBuckets.size > MAX_RATE_MAP) {
-    for (const [k, v] of liveRoomBuckets) {
-      if (v.day !== day) liveRoomBuckets.delete(k);
-    }
-  }
-  const key = getClientToken(req);
-  const cur = liveRoomBuckets.get(key);
-  const next = cur && cur.day === day ? cur.count + 1 : 1;
-  if (perIpLimit > 0 && next > perIpLimit) {
-    return jsonResponse(
-      {
-        error:
-          "Today's free live room allowance is used up — it refills tomorrow.",
-      },
-      429,
-    );
-  }
-  liveRoomBuckets.set(key, { day, count: next });
-  liveRoomGlobal.count += 1;
-  return null;
+  return consumeMemoryDailyBucket(
+    liveRoomBucket,
+    getClientToken(req),
+    numEnv("LIVE_ROOM_DAILY_LIMIT", 10),
+    numEnv("LIVE_ROOM_GLOBAL_DAILY_LIMIT", 200),
+    {
+      global: "Live rooms are full for today — try again tomorrow.",
+      perKey:
+        "Today's free live room allowance is used up — it refills tomorrow.",
+    },
+  );
 }
 
 /**
@@ -505,6 +510,7 @@ export function guardPublicRequest(req: Request): Response | null {
 }
 
 function enforceOrigin(req: Request): Response | null {
+  const allowedOrigins = getAllowedOrigins();
   if (allowedOrigins.length === 0) {
     return null;
   }
@@ -535,7 +541,7 @@ function enforceOrigin(req: Request): Response | null {
   if (fetchSite === "cross-site") {
     return jsonResponse({ error: "Origin not allowed" }, 403);
   }
-  if (!isDeployed) return null;
+  if (!isProductionRuntime()) return null;
   if (fetchSite === "same-origin") return null;
 
   const referer = req.headers.get("referer")?.trim() || "";
@@ -563,7 +569,7 @@ function enforceRateLimit(req: Request): Response | null {
   const now = Date.now();
 
   for (const [k, e] of rateMap) {
-    if (now - e.windowStart > windowMs) rateMap.delete(k);
+    if (now - e.windowStart >= windowMs) rateMap.delete(k);
   }
   if (rateMap.size >= MAX_RATE_MAP && !rateMap.has(key)) {
     const oldest = rateMap.keys().next().value;
@@ -590,11 +596,12 @@ function enforceRateLimit(req: Request): Response | null {
 
 async function enforceAuth(req: Request): Promise<Response | null> {
   const authToken = getAuthToken();
+  const deployed = isProductionRuntime();
   if (!isAuthGateEnabled()) {
     if (
       shouldBlockUnconfiguredAuth(
         Boolean(authToken),
-        isDeployed,
+        deployed,
         isDeclaredPublic(),
       )
     ) {
@@ -610,7 +617,7 @@ async function enforceAuth(req: Request): Promise<Response | null> {
     if (
       shouldBlockUnconfiguredAuth(
         false,
-        isDeployed,
+        deployed,
         isDeclaredPublic(),
       )
     ) {
@@ -680,11 +687,4 @@ export function getClientToken(req: Request) {
   }
 
   return "unknown";
-}
-
-function jsonResponse(body: Record<string, unknown>, status: number) {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { "Content-Type": "application/json" },
-  });
 }

@@ -14,7 +14,12 @@
  */
 
 import { FreshContext } from "$fresh/server.ts";
-import { getByoKey, guardRequest } from "@services/requestGuard.ts";
+import { jsonError, jsonResponse, withTimeout } from "@services/http.ts";
+import {
+  getByoKey,
+  guardRequest,
+  rejectOversizedBody,
+} from "@services/requestGuard.ts";
 import { getAIService, getAskModel } from "@services/ai.ts";
 import { buildExportContext } from "@core/export/exportContext.ts";
 import { SHARE_ROOM_LIMITS } from "@core/realtime/shareProtocol.ts";
@@ -58,13 +63,12 @@ export const handler = async (req: Request, _ctx: FreshContext) => {
     return guardResponse;
   }
 
-  const cl = Number(req.headers.get("content-length") || 0);
-  if (Number.isFinite(cl) && cl > 2 * 1024 * 1024) {
-    return new Response(
-      JSON.stringify({ error: "Question or context is too large." }),
-      { status: 413, headers: { "Content-Type": "application/json" } },
-    );
-  }
+  const oversized = rejectOversizedBody(
+    req,
+    2 * 1024 * 1024,
+    "Question or context is too large.",
+  );
+  if (oversized) return oversized;
 
   try {
     const { question, text, conversation, history, stream } = await req.json();
@@ -73,19 +77,13 @@ export const handler = async (req: Request, _ctx: FreshContext) => {
       typeof question !== "string" || !question.trim() ||
       typeof text !== "string"
     ) {
-      return new Response(
-        JSON.stringify({ error: "Missing question" }),
-        { status: 400, headers: { "Content-Type": "application/json" } },
-      );
+      return jsonError("Missing question", 400);
     }
 
     if (
       question.length > MAX_QUESTION_LENGTH || text.length > MAX_TEXT_LENGTH
     ) {
-      return new Response(
-        JSON.stringify({ error: "Question or context is too large." }),
-        { status: 413, headers: { "Content-Type": "application/json" } },
-      );
+      return jsonError("Question or context is too large.", 413);
     }
 
     const context = conversation && typeof conversation === "object"
@@ -96,10 +94,7 @@ export const handler = async (req: Request, _ctx: FreshContext) => {
     // without this, an oversized object sails past the 413 into a
     // pay-per-token AI call (Rex's finding).
     if (context.length > MAX_TEXT_LENGTH * 2) {
-      return new Response(
-        JSON.stringify({ error: "Conversation is too large to ask about." }),
-        { status: 413, headers: { "Content-Type": "application/json" } },
-      );
+      return jsonError("Conversation is too large to ask about.", 413);
     }
 
     const messages = buildAskMessages(
@@ -110,14 +105,14 @@ export const handler = async (req: Request, _ctx: FreshContext) => {
 
     const aiService = getAIService(getByoKey(req));
     const askModel = getAskModel();
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), ASK_TIMEOUT_MS);
 
     if (stream === true) {
       // Chunked plain text. An upstream failure BEFORE the first chunk
       // surfaces as a 502 so the client can fall back to the JSON path;
       // a failure mid-stream just ends the stream (the client keeps what
       // arrived — half an answer beats a vanished one).
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), ASK_TIMEOUT_MS);
       let iterator: AsyncIterator<string>;
       let first: IteratorResult<string>;
       try {
@@ -127,10 +122,7 @@ export const handler = async (req: Request, _ctx: FreshContext) => {
       } catch (error) {
         clearTimeout(timer);
         console.error("Ask stream failed to start:", error);
-        return new Response(
-          JSON.stringify({ error: "Couldn't reach the advisor — try again." }),
-          { status: 502, headers: { "Content-Type": "application/json" } },
-        );
+        return jsonError("Couldn't reach the advisor — try again.", 502);
       }
 
       const encoder = new TextEncoder();
@@ -170,22 +162,14 @@ export const handler = async (req: Request, _ctx: FreshContext) => {
       });
     }
 
-    let answer: string;
-    try {
-      answer = await aiService.chatMessages(messages, askModel, ctrl.signal);
-    } finally {
-      clearTimeout(timer);
-    }
-
-    return new Response(
-      JSON.stringify({ answer }),
-      { status: 200, headers: { "Content-Type": "application/json" } },
+    const answer = await withTimeout(
+      ASK_TIMEOUT_MS,
+      (signal) => aiService.chatMessages(messages, askModel, signal),
     );
+
+    return jsonResponse({ answer });
   } catch (error) {
     console.error("Ask generation failed:", error);
-    return new Response(
-      JSON.stringify({ error: "Couldn't reach the advisor — try again." }),
-      { status: 500, headers: { "Content-Type": "application/json" } },
-    );
+    return jsonError("Couldn't reach the advisor — try again.", 500);
   }
 };

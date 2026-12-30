@@ -80,19 +80,33 @@ const IDENTITY_KEY = "promapper-live-identity";
 /** A friendly auto-name like "MellowOtter", persisted per browser session. */
 export function getLocalIdentity(): string {
   if (typeof localStorage === "undefined") return "Guest";
-  const saved = localStorage.getItem(IDENTITY_KEY);
-  if (saved) return saved;
+  try {
+    const saved = localStorage.getItem(IDENTITY_KEY);
+    if (saved) return saved;
+  } catch {
+    // Storage blocked — fall through to ephemeral auto-name
+  }
   // Deterministic-ish without Math.random ban worries on client: time-seeded.
   const seed = Date.now();
   const name = `${ADJECTIVES[seed % ADJECTIVES.length]}${
     ANIMALS[Math.floor(seed / 7) % ANIMALS.length]
   }`;
-  localStorage.setItem(IDENTITY_KEY, name);
+  try {
+    localStorage.setItem(IDENTITY_KEY, name);
+  } catch {
+    // Storage blocked or full — keep in-memory auto-name
+  }
   return name;
 }
 
 export function setLocalIdentity(name: string): void {
   if (typeof localStorage === "undefined") return;
   const trimmed = name.trim().slice(0, 64);
-  if (trimmed) localStorage.setItem(IDENTITY_KEY, trimmed);
+  if (trimmed) {
+    try {
+      localStorage.setItem(IDENTITY_KEY, trimmed);
+    } catch {
+      // Ignore blocked or full storage
+    }
+  }
 }

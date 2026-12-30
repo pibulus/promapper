@@ -38,7 +38,10 @@ function decodeBase64Url(value: string): string | null {
 function parseJson(value: string | null): Record<string, unknown> | null {
   if (!value) return null;
   try {
-    return JSON.parse(value);
+    const parsed = JSON.parse(value);
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+      ? parsed as Record<string, unknown>
+      : null;
   } catch {
     return null;
   }
@@ -96,13 +99,24 @@ export function parseExpiry(pass: string): ParsedPass | null {
  */
 export function getSupporterPass(): string | null {
   if (typeof localStorage === "undefined") return null;
-  const pass = localStorage.getItem(STORAGE_KEY);
+  let pass: string | null = null;
+  try {
+    pass = localStorage.getItem(STORAGE_KEY);
+  } catch {
+    return null;
+  }
   if (!pass) return null;
 
   const parsed = parsePass(pass);
   if (!parsed || parsed.exp < Math.floor(Date.now() / 1000)) {
-    localStorage.removeItem(STORAGE_KEY);
-    document.cookie = "pm_supporter_pass=; path=/; max-age=0";
+    try {
+      localStorage.removeItem(STORAGE_KEY);
+    } catch {
+      // Ignore blocked storage
+    }
+    if (typeof document !== "undefined") {
+      document.cookie = "pm_supporter_pass=; path=/; max-age=0";
+    }
     return null;
   }
 
@@ -127,11 +141,17 @@ export function setSupporterPass(pass: string): boolean {
   const parsed = parsePass(trimmed);
   if (!parsed) return false;
 
-  localStorage.setItem(STORAGE_KEY, trimmed);
-  const maxAge = Math.max(0, parsed.exp - Math.floor(Date.now() / 1000));
-  document.cookie = `pm_supporter_pass=${
-    encodeURIComponent(trimmed)
-  }; path=/; max-age=${maxAge}; SameSite=Lax`;
+  try {
+    localStorage.setItem(STORAGE_KEY, trimmed);
+  } catch {
+    // Storage blocked or full — still attempt cookie sync for server auth.
+  }
+  if (typeof document !== "undefined") {
+    const maxAge = Math.max(0, parsed.exp - Math.floor(Date.now() / 1000));
+    document.cookie = `pm_supporter_pass=${
+      encodeURIComponent(trimmed)
+    }; path=/; max-age=${maxAge}; SameSite=Lax`;
+  }
   return true;
 }
 
@@ -140,8 +160,14 @@ export function setSupporterPass(pass: string): boolean {
  */
 export function clearSupporterPass() {
   if (typeof localStorage === "undefined") return;
-  localStorage.removeItem(STORAGE_KEY);
-  document.cookie = "pm_supporter_pass=; path=/; max-age=0";
+  try {
+    localStorage.removeItem(STORAGE_KEY);
+  } catch {
+    // Ignore blocked storage
+  }
+  if (typeof document !== "undefined") {
+    document.cookie = "pm_supporter_pass=; path=/; max-age=0";
+  }
 }
 
 /**
@@ -203,15 +229,27 @@ export function supporterPassTermLabel(
 
 export function setPendingCheckout(checkoutId: string) {
   if (typeof localStorage === "undefined") return;
-  localStorage.setItem(PENDING_CHECKOUT_KEY, checkoutId);
+  try {
+    localStorage.setItem(PENDING_CHECKOUT_KEY, checkoutId);
+  } catch {
+    // Ignore blocked or full storage
+  }
 }
 
 export function getPendingCheckout(): string | null {
   if (typeof localStorage === "undefined") return null;
-  return localStorage.getItem(PENDING_CHECKOUT_KEY);
+  try {
+    return localStorage.getItem(PENDING_CHECKOUT_KEY);
+  } catch {
+    return null;
+  }
 }
 
 export function clearPendingCheckout() {
   if (typeof localStorage === "undefined") return;
-  localStorage.removeItem(PENDING_CHECKOUT_KEY);
+  try {
+    localStorage.removeItem(PENDING_CHECKOUT_KEY);
+  } catch {
+    // Ignore blocked storage
+  }
 }

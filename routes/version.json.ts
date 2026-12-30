@@ -5,6 +5,13 @@
 import { Handlers } from "$fresh/server.ts";
 
 const BOOT_TIME = new Date().toISOString();
+const IGNORED_DIRS = new Set([
+  "fa-venv",
+  "node_modules",
+  "_fresh",
+  ".git",
+  "__pycache__",
+]);
 let cachedSourceHash: string | null = null;
 
 async function computeSourceHash(): Promise<string> {
@@ -12,6 +19,7 @@ async function computeSourceHash(): Promise<string> {
   const files: string[] = [];
   async function walk(path: string) {
     for await (const entry of Deno.readDir(path)) {
+      if (entry.isDirectory && IGNORED_DIRS.has(entry.name)) continue;
       const child = `${path}/${entry.name}`;
       if (child === "static/version.json") continue;
       if (entry.isDirectory) await walk(child);

@@ -5,6 +5,7 @@
  */
 
 import { Handlers } from "$fresh/server.ts";
+import { jsonError, jsonResponse, withTimeout } from "@services/http.ts";
 import {
   getByoKey,
   guardAudioBudget,
@@ -42,18 +43,12 @@ export const handler: Handlers = {
       const audioFile = formData.get("audio") as File | null;
 
       if (!audioFile || audioFile.size < LIVE_CHUNK_MIN_SIZE) {
-        return new Response(
-          JSON.stringify({ error: "No audio data in chunk" }),
-          { status: 400, headers: { "Content-Type": "application/json" } },
-        );
+        return jsonError("No audio data in chunk", 400);
       }
 
       // Prevent OOM — live chunks shouldn't exceed the general audio limit
       if (audioFile.size > MAX_AUDIO_SIZE) {
-        return new Response(
-          JSON.stringify({ error: "Chunk too large" }),
-          { status: 413, headers: { "Content-Type": "application/json" } },
-        );
+        return jsonError("Chunk too large", 413);
       }
 
       // Free-tier audio metering (no-op until AUDIO_BYTES_PER_DAY is set).
@@ -76,39 +71,26 @@ export const handler: Handlers = {
         Deno.env.get("PROMAPPER_LIVE_DIARIZE") === "true" ||
         reqUrl.searchParams.get("diarize") === "1";
 
-      const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), CHUNK_TRANSCRIBE_TIMEOUT_MS);
-      let transcription: { text: string; speakers: string[] };
-      try {
-        // House cascade: Groq whisper-large-v3-turbo (US$0.04/hr, ~320ms) →
-        // Deepgram nova-3 (language=multi, diarize=true) → OpenRouter audio.
-        transcription = await transcribeWithHouseCascade(
-          audioFile,
-          getAIService(byoKey),
-          {
+      // House cascade: Groq whisper-large-v3-turbo (US$0.04/hr, ~320ms) →
+      // Deepgram nova-3 (language=multi, diarize=true) → OpenRouter audio.
+      const transcription = await withTimeout(
+        CHUNK_TRANSCRIBE_TIMEOUT_MS,
+        (signal) =>
+          transcribeWithHouseCascade(audioFile, getAIService(byoKey), {
             byoKey,
             preferDiarization,
             expectedSpeakers,
-            signal: ctrl.signal,
-          },
-        );
-      } finally {
-        clearTimeout(timer);
-      }
-
-      return new Response(
-        JSON.stringify({
-          text: transcription.text,
-          speakers: transcription.speakers,
-        }),
-        { headers: { "Content-Type": "application/json" } },
+            signal,
+          }),
       );
+
+      return jsonResponse({
+        text: transcription.text,
+        speakers: transcription.speakers,
+      });
     } catch (error) {
       console.error("Live chunk transcription failed:", error);
-      return new Response(
-        JSON.stringify({ error: "Transcription failed" }),
-        { status: 500, headers: { "Content-Type": "application/json" } },
-      );
+      return jsonError("Transcription failed", 500);
     }
   },
 };

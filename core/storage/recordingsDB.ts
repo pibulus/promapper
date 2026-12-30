@@ -12,6 +12,7 @@
  */
 
 import type { AppendReceipt } from "../orchestration/append-receipt.ts";
+import { createIDB, idbCollectMeta, idbRequest, idbTxComplete } from "./idb.ts";
 
 const DB_NAME = "promapper";
 const DB_VERSION = 1;
@@ -72,77 +73,23 @@ export function planEviction(
   return drop;
 }
 
-function idbAvailable(): boolean {
-  return typeof indexedDB !== "undefined";
-}
-
-let dbPromise: Promise<IDBDatabase> | null = null;
-
-function openDB(): Promise<IDBDatabase> {
-  if (!dbPromise) {
-    dbPromise = new Promise<IDBDatabase>((resolve, reject) => {
-      const req = indexedDB.open(DB_NAME, DB_VERSION);
-      req.onupgradeneeded = () => {
-        const db = req.result;
-        if (!db.objectStoreNames.contains(STORE)) {
-          const store = db.createObjectStore(STORE, { keyPath: "id" });
-          store.createIndex("by-conversation", "conversationId");
-        }
-      };
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () =>
-        reject(req.error ?? new Error("IndexedDB open failed"));
-      req.onblocked = () => reject(new Error("IndexedDB open blocked"));
-    });
-    // A failed open should not poison every future call — allow a retry.
-    dbPromise.catch(() => {
-      dbPromise = null;
-    });
+const recordingsDB = createIDB(DB_NAME, DB_VERSION, (db) => {
+  if (!db.objectStoreNames.contains(STORE)) {
+    const store = db.createObjectStore(STORE, { keyPath: "id" });
+    store.createIndex("by-conversation", "conversationId");
   }
-  return dbPromise;
-}
-
-function requestToPromise<T>(req: IDBRequest<T>): Promise<T> {
-  return new Promise((resolve, reject) => {
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () =>
-      reject(req.error ?? new Error("IndexedDB request failed"));
-  });
-}
-
-async function getAll(db: IDBDatabase): Promise<StoredRecording[]> {
-  const tx = db.transaction(STORE, "readonly");
-  return await requestToPromise(
-    tx.objectStore(STORE).getAll() as IDBRequest<StoredRecording[]>,
-  );
-}
-
-/**
- * Resolve when the TRANSACTION commits, not when the request succeeds. Only
- * `oncomplete` means the bytes are durable; `request.onsuccess` fires while the
- * transaction is still open, so a tab killed in between loses the write. For a
- * take that is deliberately persisted BEFORE the AI pipeline runs, that gap is
- * the difference between the promise and the appearance of it.
- */
-function txComplete(tx: IDBTransaction): Promise<void> {
-  return new Promise((resolve, reject) => {
-    tx.oncomplete = () => resolve();
-    tx.onerror = () =>
-      reject(tx.error ?? new Error("IndexedDB transaction failed"));
-    tx.onabort = () =>
-      reject(tx.error ?? new Error("IndexedDB transaction aborted"));
-  });
-}
+});
 
 async function putRecord(db: IDBDatabase, rec: StoredRecording): Promise<void> {
   const tx = db.transaction(STORE, "readwrite");
   tx.objectStore(STORE).put(rec);
-  await txComplete(tx);
+  await idbTxComplete(tx);
 }
 
 async function deleteRecord(db: IDBDatabase, id: string): Promise<void> {
   const tx = db.transaction(STORE, "readwrite");
-  await requestToPromise(tx.objectStore(STORE).delete(id));
+  tx.objectStore(STORE).delete(id);
+  await idbTxComplete(tx);
 }
 
 export const RECORDINGS_CHANGED_EVENT = "promapper:recordings-changed";
@@ -162,19 +109,23 @@ function notifyRecordingsChanged(conversationId?: string): void {
 
 /** Persist a take, then enforce the caps (never evicting the take just saved). */
 export async function saveRecording(rec: StoredRecording): Promise<boolean> {
-  if (!idbAvailable()) return false;
+  const db = await recordingsDB.open();
+  if (!db) return false;
   try {
-    const db = await openDB();
     await putRecord(db, rec);
-    const all = await getAll(db);
-    const drop = planEviction(
-      all.map((r) => ({
+    // Walk with a cursor instead of getAll() so enforcing the 200 MB cap
+    // never clones 200 MB of audio Blobs into RAM on every save.
+    const metaTx = db.transaction(STORE, "readonly");
+    const metas = await idbCollectMeta<RecordingMeta, StoredRecording>(
+      metaTx.objectStore(STORE),
+      (r) => ({
         id: r.id,
         bytes: r.data?.size ?? 0,
         createdAt: r.createdAt,
         mapped: Boolean(r.receipt),
-      })),
-    ).filter((id) => id !== rec.id);
+      }),
+    );
+    const drop = planEviction(metas).filter((id) => id !== rec.id);
     for (const id of drop) {
       await deleteRecord(db, id);
     }
@@ -188,11 +139,11 @@ export async function saveRecording(rec: StoredRecording): Promise<boolean> {
 
 /** Whether a take with this id is kept — a key lookup, no Blob is read. */
 export async function hasRecording(id: string): Promise<boolean> {
-  if (!idbAvailable()) return false;
+  const db = await recordingsDB.open();
+  if (!db) return false;
   try {
-    const db = await openDB();
     const tx = db.transaction(STORE, "readonly");
-    const key = await requestToPromise(tx.objectStore(STORE).getKey(id));
+    const key = await idbRequest(tx.objectStore(STORE).getKey(id));
     return key !== undefined;
   } catch {
     return false;
@@ -203,12 +154,13 @@ export async function hasRecording(id: string): Promise<boolean> {
 export async function listRecordings(
   conversationId: string,
 ): Promise<StoredRecording[]> {
-  if (!idbAvailable() || !conversationId) return [];
+  if (!conversationId) return [];
+  const db = await recordingsDB.open();
+  if (!db) return [];
   try {
-    const db = await openDB();
     const tx = db.transaction(STORE, "readonly");
     const index = tx.objectStore(STORE).index("by-conversation");
-    const records = await requestToPromise(
+    const records = await idbRequest(
       index.getAll(conversationId) as IDBRequest<StoredRecording[]>,
     );
     return records.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
@@ -223,16 +175,17 @@ export async function updateRecording(
   id: string,
   patch: Partial<Pick<StoredRecording, "receipt" | "durationSec" | "fileName">>,
 ): Promise<boolean> {
-  if (!idbAvailable()) return false;
+  const db = await recordingsDB.open();
+  if (!db) return false;
   try {
-    const db = await openDB();
     const tx = db.transaction(STORE, "readwrite");
     const store = tx.objectStore(STORE);
-    const existing = await requestToPromise(
+    const existing = await idbRequest(
       store.get(id) as IDBRequest<StoredRecording | undefined>,
     );
     if (!existing) return false;
-    await requestToPromise(store.put({ ...existing, ...patch }));
+    store.put({ ...existing, ...patch });
+    await idbTxComplete(tx);
     notifyRecordingsChanged(existing.conversationId);
     return true;
   } catch (err) {
@@ -242,9 +195,9 @@ export async function updateRecording(
 }
 
 export async function deleteRecording(id: string): Promise<boolean> {
-  if (!idbAvailable()) return false;
+  const db = await recordingsDB.open();
+  if (!db) return false;
   try {
-    const db = await openDB();
     await deleteRecord(db, id);
     notifyRecordingsChanged();
     return true;
@@ -261,7 +214,6 @@ export async function deleteRecording(id: string): Promise<boolean> {
 export async function sweepOrphans(
   liveConversationIds: string[],
 ): Promise<void> {
-  if (!idbAvailable()) return;
   // An empty live-list is never a real sweep request: it means either a brand
   // new user (who has no takes to reap anyway) or a corrupt/unreadable
   // conversations store (getAllConversations returns {} on corruption — and
@@ -269,11 +221,19 @@ export async function sweepOrphans(
   // the day the corruption quarantine was built for). Refuse; a later load
   // with a healthy store sweeps.
   if (liveConversationIds.length === 0) return;
+  const db = await recordingsDB.open();
+  if (!db) return;
   try {
     const live = new Set(liveConversationIds);
-    const db = await openDB();
-    const all = await getAll(db);
-    for (const rec of all) {
+    const tx = db.transaction(STORE, "readonly");
+    const entries = await idbCollectMeta<
+      { id: string; conversationId: string },
+      StoredRecording
+    >(
+      tx.objectStore(STORE),
+      (r) => ({ id: r.id, conversationId: r.conversationId }),
+    );
+    for (const rec of entries) {
       if (!live.has(rec.conversationId)) {
         await deleteRecord(db, rec.id);
       }

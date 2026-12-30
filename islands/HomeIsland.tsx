@@ -78,7 +78,11 @@ import {
 } from "@utils/sound.ts";
 import { formatTime, useRecorder } from "@utils/useRecorder.ts";
 import { cancelLiveStreamHandoff } from "@utils/liveStreamHandoff.ts";
-import { captureModeSignal } from "@signals/recorderSettingsStore.ts";
+import {
+  captureModeSignal,
+  expectedSpeakersSignal,
+  shouldPreferDiarization,
+} from "@signals/recorderSettingsStore.ts";
 import UploadIsland from "./UploadIsland.tsx";
 import DashboardIsland from "./DashboardIsland.tsx";
 import MobileHistoryMenu from "./MobileHistoryMenu.tsx";
@@ -341,6 +345,7 @@ export default function HomeIsland({ lang }: HomeIslandProps = {}) {
     isRecording,
     recordingTime,
     isProcessing,
+    hasSystemAudio,
     streamRef,
     chunksRef,
     startRecording: _startRecording,
@@ -753,10 +758,18 @@ export default function HomeIsland({ lang }: HomeIslandProps = {}) {
       }
     }
 
+    // Pause one slot before MAX_PENDING_CHUNKS while recording so the final
+    // stopRecording() tail lands cleanly at <= MAX_PENDING_CHUNKS instead of
+    // overshooting to MAX_PENDING_CHUNKS + 1. Clear the silence monitor
+    // immediately so no extra rotation queues before stopRecording() runs.
     if (
-      pendingChunksRef.current.length >= MAX_PENDING_CHUNKS &&
+      pendingChunksRef.current.length >= MAX_PENDING_CHUNKS - 1 &&
       isRecording.value
     ) {
+      if (silenceMonitorRef.current) {
+        clearInterval(silenceMonitorRef.current);
+        silenceMonitorRef.current = null;
+      }
       showToast(
         "The room isn't saving speech right now. Recording has paused; your audio is kept here for retry.",
         "warning",
@@ -785,7 +798,19 @@ export default function HomeIsland({ lang }: HomeIslandProps = {}) {
           : "webm";
         const form = new FormData();
         form.append("audio", blob, `chunk.${ext}`);
-        const res = await fetch("/api/live/chunk", {
+        const speakerCount = expectedSpeakersSignal.value;
+        form.append("speakerCount", speakerCount);
+        const hadSystemAudio = isRecording.value
+          ? hasSystemAudio.value
+          : captureModeSignal.value === "mic+system";
+        const wantsDiarize = shouldPreferDiarization(
+          hadSystemAudio,
+          speakerCount,
+        );
+        const chunkUrl = wantsDiarize
+          ? "/api/live/chunk?diarize=1"
+          : "/api/live/chunk";
+        const res = await fetch(chunkUrl, {
           method: "POST",
           body: form,
         });

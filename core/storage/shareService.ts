@@ -462,12 +462,16 @@ function getAllShares(): Record<string, SharedConversation> {
   if (typeof window === "undefined") return {};
 
   try {
-    const data = localStorage.getItem(SHARES_KEY) ??
-      localStorage.getItem(LEGACY_SHARES_KEY);
-    if (data && !localStorage.getItem(SHARES_KEY)) {
+    const current = localStorage.getItem(SHARES_KEY);
+    const data = current ?? localStorage.getItem(LEGACY_SHARES_KEY);
+    if (data && !current) {
       localStorage.setItem(SHARES_KEY, data);
     }
-    return data ? JSON.parse(data) : {};
+    if (!data) return {};
+    const parsed = JSON.parse(data);
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+      ? parsed as Record<string, SharedConversation>
+      : {};
   } catch (error) {
     console.error("Failed to load shares:", error);
     return {};
@@ -483,5 +487,9 @@ function deleteShare(shareId: string): void {
   const shares = getAllShares();
   delete shares[shareId];
 
-  localStorage.setItem(SHARES_KEY, JSON.stringify(shares));
+  try {
+    localStorage.setItem(SHARES_KEY, JSON.stringify(shares));
+  } catch (error) {
+    console.error("Failed to delete share:", error);
+  }
 }

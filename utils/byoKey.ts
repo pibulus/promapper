@@ -9,11 +9,17 @@ const COOKIE = "pm_byok";
 const YEAR_S = 31_536_000;
 
 export function getByoKey(): string | null {
+  if (typeof document === "undefined") return null;
   const match = document.cookie.split("; ").find((c) =>
     c.startsWith(`${COOKIE}=`)
   );
   const value = match?.slice(COOKIE.length + 1);
-  return value ? decodeURIComponent(value) : null;
+  if (!value) return null;
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return null;
+  }
 }
 
 export function setByoKey(key: string): void {

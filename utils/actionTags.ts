@@ -124,14 +124,18 @@ const TINTS_PREFIX = "promapper-tag-tints:";
 export function sweepOrphanTints(liveConversationIds: Set<string>): number {
   if (typeof localStorage === "undefined") return 0;
   if (liveConversationIds.size === 0) return 0;
-  const doomed: string[] = [];
-  for (let i = 0; i < localStorage.length; i++) {
-    const key = localStorage.key(i);
-    if (!key?.startsWith(TINTS_PREFIX)) continue;
-    if (!liveConversationIds.has(key.slice(TINTS_PREFIX.length))) {
-      doomed.push(key);
+  try {
+    const doomed: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (!key?.startsWith(TINTS_PREFIX)) continue;
+      if (!liveConversationIds.has(key.slice(TINTS_PREFIX.length))) {
+        doomed.push(key);
+      }
     }
+    for (const key of doomed) localStorage.removeItem(key);
+    return doomed.length;
+  } catch {
+    return 0;
   }
-  for (const key of doomed) localStorage.removeItem(key);
-  return doomed.length;
 }

@@ -40,7 +40,11 @@ function prefersReducedMotion(): boolean {
 
 let muted = false;
 if (typeof localStorage !== "undefined") {
-  muted = localStorage.getItem(MUTE_KEY) === "1";
+  try {
+    muted = localStorage.getItem(MUTE_KEY) === "1";
+  } catch {
+    muted = false;
+  }
 }
 if (prefersReducedMotion()) muted = true;
 
@@ -679,7 +683,11 @@ export function isSoundMuted(): boolean {
 export function setSoundMuted(next: boolean): void {
   muted = next;
   if (typeof localStorage !== "undefined") {
-    localStorage.setItem(MUTE_KEY, next ? "1" : "0");
+    try {
+      localStorage.setItem(MUTE_KEY, next ? "1" : "0");
+    } catch {
+      // Blocked or full storage — keep in-memory mute toggle working.
+    }
   }
   if (next && audioCtx && audioCtx.state === "running") {
     audioCtx.suspend().catch(() => {});

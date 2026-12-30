@@ -39,6 +39,7 @@ export const LIMITS = Object.freeze({
   MAX_TRANSCRIPT_LENGTH: 160_000,
   MAX_SUMMARY_LENGTH: 24_000,
   MAX_TITLE_LENGTH: 140,
+  MAX_MAP_LENS_LENGTH: 80,
   MAX_SOURCE_LENGTH: 40,
   MAX_SPEAKERS: 40,
   MAX_SPEAKER_LENGTH: 80,
@@ -375,6 +376,10 @@ export function sanitizeConversationData(input: unknown) {
   const transcriptText = transcript.text || convTranscript;
   if (!transcriptText) return null;
 
+  const mapLens = typeof input.mapLens === "string"
+    ? normalizeOptionalString(input.mapLens, LIMITS.MAX_MAP_LENS_LENGTH)
+    : undefined;
+
   return {
     conversation: {
       id: conversationId,
@@ -410,6 +415,7 @@ export function sanitizeConversationData(input: unknown) {
         )
       : [],
     summary: normalizeOptionalString(input.summary, LIMITS.MAX_SUMMARY_LENGTH),
+    ...(mapLens ? { mapLens } : {}),
     ...(Array.isArray(input.deletedTopicLabels) &&
         input.deletedTopicLabels.length
       ? {

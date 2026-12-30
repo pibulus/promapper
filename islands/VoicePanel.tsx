@@ -11,6 +11,7 @@
 import { useEffect, useRef } from "preact/hooks";
 import { useSignal } from "@preact/signals";
 import { IS_BROWSER } from "$fresh/runtime.ts";
+import { getLocalIdentity } from "@signals/presenceStore.ts";
 import { ensureApiSession } from "@utils/apiAuth.ts";
 import { showToast } from "@utils/toast.ts";
 
@@ -68,10 +69,14 @@ export default function VoicePanel(
   async function getSession(): Promise<VoiceSession | null> {
     try {
       await ensureApiSession();
+      const resolvedDisplayName = (displayName || getLocalIdentity()).trim();
       const res = await fetch("/api/live/voice-token", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ roomId }),
+        body: JSON.stringify({
+          roomId,
+          ...(resolvedDisplayName ? { displayName: resolvedDisplayName } : {}),
+        }),
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));

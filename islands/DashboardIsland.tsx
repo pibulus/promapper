@@ -233,12 +233,11 @@ export default function DashboardIsland() {
   useEffect(() => {
     let first = true;
     const unsubscribe = remoteWhiteboardUpdate.subscribe(() => {
-      // subscribe() fires immediately with the current value — that's
-      // history, not news.
-      if (first) {
-        first = false;
-        return;
-      }
+      // subscribe() fires immediately with the current value — persist it for
+      // late joiners without echoing back to liveSync (stripClientFields omits
+      // whiteboardScene), while only raising the news dot on live updates.
+      const isInitial = first;
+      first = false;
       const scene = remoteWhiteboardUpdate.value;
       const current = conversationData.value;
       if (scene && current) {
@@ -246,9 +245,11 @@ export default function DashboardIsland() {
         const merged = local
           ? mergeWhiteboardScenes(scene, local) ?? scene
           : scene;
-        conversationData.value = { ...current, whiteboardScene: merged };
+        if (merged !== local) {
+          conversationData.value = { ...current, whiteboardScene: merged };
+        }
       }
-      if (!canvasShowing.value) canvasNews.value = true;
+      if (!isInitial && scene && !canvasShowing.value) canvasNews.value = true;
     });
     return unsubscribe;
   }, []);

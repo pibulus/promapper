@@ -8,6 +8,7 @@ import {
   hashPasskeyPhrase,
   passportForSeed,
 } from "./supporterPass.ts";
+import { getSharedKv } from "@services/kv.ts";
 import { parseFourWordPasskey } from "../utils/softstack-passport/index.js";
 
 export interface PassportRecord {
@@ -34,25 +35,8 @@ const KEY_PREFIX_LOCKOUT = "promapper_passkey_lockout";
 const LOCKOUT_MAX_MISSES = 5;
 const LOCKOUT_WINDOW_MS = 15 * 60 * 1000;
 
-let kvPromise: Promise<Deno.Kv> | null = null;
-
-async function getKv(): Promise<Deno.Kv | null> {
-  try {
-    const path = Deno.env.get("DENO_KV_PATH") || undefined;
-    if (!kvPromise) kvPromise = Deno.openKv(path);
-    return await kvPromise;
-  } catch (err) {
-    kvPromise = null;
-    console.error("[PassportStore] Deno KV unavailable:", err);
-    if (Deno.env.get("DENO_DEPLOYMENT_ID")) {
-      throw new Error(
-        `Deno KV is required in production: ${
-          err instanceof Error ? err.message : String(err)
-        }`,
-      );
-    }
-    return null;
-  }
+function getKv(): Promise<Deno.Kv | null> {
+  return getSharedKv({ required: true, tag: "PassportStore" });
 }
 
 const memStore = new Map<string, PassportRecord>();

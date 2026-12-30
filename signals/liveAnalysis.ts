@@ -44,6 +44,7 @@ let lastRunAt = 0;
 let oldestPendingAt = 0;
 let inFlight = false;
 let ticker: ReturnType<typeof setInterval> | null = null;
+let sessionGen = 0;
 
 function currentState(): LiveAnalysisState {
   return {
@@ -137,12 +138,18 @@ export async function flushLiveAnalysis(): Promise<void> {
   while (inFlight && Date.now() - waitStart < 20_000) {
     await new Promise((r) => setTimeout(r, 150));
   }
-  if (!shouldFlushLiveAnalysis(currentState())) return;
-  await runAnalysis();
+  if (shouldFlushLiveAnalysis(currentState())) {
+    await runAnalysis();
+  }
+  if (!inFlight && !shouldFlushLiveAnalysis(currentState()) && ticker) {
+    clearInterval(ticker);
+    ticker = null;
+  }
 }
 
 /** Session teardown — drop the buffer and stop the ticker. */
 export function resetLiveAnalysis(): void {
+  sessionGen++;
   pendingText = "";
   pendingSpeakers = [];
   chunkCount = 0;
@@ -161,6 +168,7 @@ async function runAnalysis(): Promise<void> {
   const base = conversationData.value;
   if (!base) return;
 
+  const gen = sessionGen;
   // Splice the buffer out; restore it on failure so nothing said is lost.
   const text = pendingText;
   const speakers = pendingSpeakers;
@@ -206,6 +214,12 @@ async function runAnalysis(): Promise<void> {
       throw new Error("live analysis returned an unexpected shape");
     }
 
+    // Drop stale response if resetLiveAnalysis() bumped the session generation
+    // while this request was in flight.
+    if (gen !== sessionGen) {
+      return;
+    }
+
     // The round trip runs up to 65s, and the conversation can be closed or
     // swapped in that time — clicking the wordmark nulls it, History swaps it.
     // Without this the result landed wherever it happened to be: a null signal
@@ -244,6 +258,11 @@ async function runAnalysis(): Promise<void> {
     clearUndo();
   } catch (error) {
     console.error("Live analysis round failed:", error);
+    // Do not prepend old meeting text into a new session if resetLiveAnalysis()
+    // ran while this request was in flight.
+    if (gen !== sessionGen) {
+      return;
+    }
     // Put the un-analyzed text back at the FRONT of the buffer so the next
     // round (or the flush) retries it in order.
     pendingText = pendingText ? `${text}\n${pendingText}` : text;

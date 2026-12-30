@@ -98,7 +98,7 @@ export default function App({ Component, url }: PageProps) {
 var saved=localStorage.getItem("promapper-theme");
 if(!saved)return;
 var parsed=JSON.parse(saved);
-if(!parsed||parsed.v!==18)return;
+if(!parsed||typeof parsed!=="object"||parsed.v!==18)return;
 var cv=null;
 if(parsed.name==="SHUFFLE"){
 if(!parsed.custom||!parsed.custom.vars)return;
@@ -106,8 +106,8 @@ cv=parsed.custom.vars;
 }else if(parsed.vars){
 cv=parsed.vars;
 }
-if(!cv)return;
-for(var ck in cv){document.documentElement.style.setProperty(ck,cv[ck]);}
+if(!cv||typeof cv!=="object"||Array.isArray(cv))return;
+for(var ck in cv){if(Object.prototype.hasOwnProperty.call(cv,ck)&&ck.indexOf("--")===0&&typeof cv[ck]==="string"){document.documentElement.style.setProperty(ck,cv[ck]);}}
 }catch(e){}})();`,
           }}
         />

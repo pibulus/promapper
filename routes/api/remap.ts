@@ -8,7 +8,12 @@
  */
 
 import { Handlers } from "$fresh/server.ts";
-import { getByoKey, guardRequest } from "@services/requestGuard.ts";
+import { jsonError, jsonResponse, withTimeout } from "@services/http.ts";
+import {
+  getByoKey,
+  guardRequest,
+  rejectOversizedBody,
+} from "@services/requestGuard.ts";
 import { getAIService } from "@services/ai.ts";
 import { SHARE_ROOM_LIMITS } from "@core/realtime/shareProtocol.ts";
 import { normalizeTopicMapLens, TOPIC_MAP_LENSES } from "@core/ai/prompts.ts";
@@ -26,13 +31,12 @@ export const handler: Handlers = {
       const guardResponse = await guardRequest(req);
       if (guardResponse) return guardResponse;
 
-      const cl = Number(req.headers.get("content-length") || 0);
-      if (Number.isFinite(cl) && cl > 2 * 1024 * 1024) {
-        return new Response(
-          JSON.stringify({ error: "Payload too large" }),
-          { status: 413, headers: { "Content-Type": "application/json" } },
-        );
-      }
+      const oversized = rejectOversizedBody(
+        req,
+        2 * 1024 * 1024,
+        "Payload too large",
+      );
+      if (oversized) return oversized;
 
       const body = await req.json();
       const text = typeof body?.text === "string" ? body.text.trim() : "";
@@ -48,39 +52,30 @@ export const handler: Handlers = {
         : "";
 
       if (!text) {
-        return new Response(
-          JSON.stringify({ error: "No conversation text to map" }),
-          { status: 400, headers: { "Content-Type": "application/json" } },
-        );
+        return jsonError("No conversation text to map", 400);
       }
 
       if (text.length > MAX_TEXT_LENGTH) {
-        return new Response(
-          JSON.stringify({ error: "Conversation text is too long to remap" }),
-          { status: 413, headers: { "Content-Type": "application/json" } },
-        );
+        return jsonError("Conversation text is too long to remap", 413);
       }
 
       const byoKey = getByoKey(req);
       const aiService = getAIService(byoKey);
 
-      const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), REMAP_TIMEOUT_MS);
       const garbled = new Set<string>();
-      let graph;
-      try {
-        graph = await aiService.extractTopics(
-          text,
-          [],
-          [],
-          summary,
-          (what) => garbled.add(what),
-          ctrl.signal,
-          { lens, customFocus: customFocus || undefined, fresh: true },
-        );
-      } finally {
-        clearTimeout(timer);
-      }
+      const graph = await withTimeout(
+        REMAP_TIMEOUT_MS,
+        (signal) =>
+          aiService.extractTopics(
+            text,
+            [],
+            [],
+            summary,
+            (what) => garbled.add(what),
+            signal,
+            { lens, customFocus: customFocus || undefined, fresh: true },
+          ),
+      );
 
       const now = new Date().toISOString();
       const nodes = graph.nodes.map((node) => ({
@@ -102,12 +97,9 @@ export const handler: Handlers = {
       }));
 
       if (nodes.length === 0) {
-        return new Response(
-          JSON.stringify({
-            error:
-              "Couldn't shape a new map from this — try another lens or focus.",
-          }),
-          { status: 422, headers: { "Content-Type": "application/json" } },
+        return jsonError(
+          "Couldn't shape a new map from this — try another lens or focus.",
+          422,
         );
       }
 
@@ -115,25 +107,20 @@ export const handler: Handlers = {
         TOPIC_MAP_LENSES[0];
       const lensLabel = customFocus ? customFocus.slice(0, 40) : lensMeta.label;
 
-      return new Response(
-        JSON.stringify({
-          nodes,
-          edges,
-          lens,
-          lensLabel,
-          warnings: garbled.size > 0
-            ? ["Map response was slightly messy — some links may be missing."]
-            : [],
-        }),
-        { headers: { "Content-Type": "application/json" } },
-      );
+      return jsonResponse({
+        nodes,
+        edges,
+        lens,
+        lensLabel,
+        warnings: garbled.size > 0
+          ? ["Map response was slightly messy — some links may be missing."]
+          : [],
+      });
     } catch (error) {
       console.error("❌ Topic remap error:", error);
-      return new Response(
-        JSON.stringify({
-          error: "Couldn't remap topics right now — please try again.",
-        }),
-        { status: 500, headers: { "Content-Type": "application/json" } },
+      return jsonError(
+        "Couldn't remap topics right now — please try again.",
+        500,
       );
     }
   },

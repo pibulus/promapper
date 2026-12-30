@@ -214,6 +214,8 @@ export function useRecorder(opts: RecorderOptions = {}): RecorderHandle {
   const chunksRef = useRef<Blob[]>([]);
   const timerRef = useRef<number | null>(null);
   const isStartingRecording = useRef(false);
+  const rotatingRef = useRef<Promise<Blob | null> | null>(null);
+  const stoppingRef = useRef<Promise<void> | null>(null);
   const silenced = useRef(false); // track if we've already shown the warning
   const wakeLockRef = useRef<WakeLockSentinel | null>(null);
 
@@ -413,47 +415,74 @@ export function useRecorder(opts: RecorderOptions = {}): RecorderHandle {
   }
 
   async function stopRecording(): Promise<void> {
+    if (stoppingRef.current) return stoppingRef.current;
+
     isStartingRecording.current = false;
     clearTimer();
-    if (!mediaRecorderRef.current || !isRecording.value) return;
+    if (
+      (!mediaRecorderRef.current && !rotatingRef.current) ||
+      (!isRecording.value && !rotatingRef.current)
+    ) {
+      return;
+    }
 
     isProcessing.value = true;
     isRecording.value = false;
 
-    const recorder = mediaRecorderRef.current;
-    if (recorder.state !== "inactive") {
-      await Promise.race([
-        new Promise<void>((resolve) => {
-          recorder.onstop = () => resolve();
-          recorder.stop();
-        }),
-        new Promise<void>((resolve) => setTimeout(resolve, 5_000)),
-      ]);
-    }
+    const run = (async (): Promise<void> => {
+      try {
+        // Coordinate with an in-flight rotateRecording() so we never overwrite
+        // its recorder.onstop handler or double-capture the same audio chunks.
+        const pendingRotate = rotatingRef.current;
+        if (pendingRotate) {
+          await pendingRotate.catch(() => null);
+        }
 
-    const blob = new Blob(chunksRef.current, {
-      type: recorder.mimeType || "audio/webm",
-    });
-    chunksRef.current = [];
+        const recorder = mediaRecorderRef.current;
+        if (recorder && recorder.state !== "inactive") {
+          await Promise.race([
+            new Promise<void>((resolve) => {
+              recorder.onstop = () => resolve();
+              recorder.stop();
+            }),
+            new Promise<void>((resolve) => setTimeout(resolve, 5_000)),
+          ]);
+        }
 
-    // Blink-tap gate: mirror the server's kind copy without the round-trip.
-    if (minBlobBytes > 0 && blob.size < minBlobBytes) {
-      showToast(
-        "That recording came through empty — we didn't catch any audio. Give it another go.",
-        "info",
-      );
-      cleanupMedia();
-      isProcessing.value = false;
-      return;
-    }
+        const blob = new Blob(chunksRef.current, {
+          type: recorder?.mimeType || "audio/webm",
+        });
+        chunksRef.current = [];
 
+        // Blink-tap gate: mirror the server's kind copy without the round-trip.
+        // Skip the empty-blink toast if an overlapping rotation just claimed
+        // and returned the captured chunks to its caller.
+        if (minBlobBytes > 0 && blob.size < minBlobBytes) {
+          if (!pendingRotate) {
+            showToast(
+              "That recording came through empty — we didn't catch any audio. Give it another go.",
+              "info",
+            );
+          }
+          return;
+        }
+
+        try {
+          await onStop?.(blob);
+        } catch (err) {
+          console.error("useRecorder onStop failed:", err);
+        }
+      } finally {
+        cleanupMedia();
+        isProcessing.value = false;
+      }
+    })();
+
+    stoppingRef.current = run;
     try {
-      await onStop?.(blob);
-    } catch (err) {
-      console.error("useRecorder onStop failed:", err);
+      await run;
     } finally {
-      cleanupMedia();
-      isProcessing.value = false;
+      if (stoppingRef.current === run) stoppingRef.current = null;
     }
   }
 
@@ -477,39 +506,58 @@ export function useRecorder(opts: RecorderOptions = {}): RecorderHandle {
    * there's no permission re-prompt and no gap beyond the swap itself.
    */
   async function rotateRecording(): Promise<Blob | null> {
-    const recorder = mediaRecorderRef.current;
-    const stream = streamRef.current;
-    if (!recorder || !stream || recorder.state === "inactive") return null;
-
-    await new Promise<void>((resolve) => {
-      recorder.onstop = () => resolve();
-      recorder.stop();
-    });
-
-    const captured = chunksRef.current;
-    const mimeType = recorder.mimeType;
-    const blob = captured.length
-      ? new Blob(captured, { type: mimeType || "audio/webm" })
-      : null;
-
-    // If the user hit Stop while we were rotating, don't resurrect the mic.
-    if (!isRecording.value || streamRef.current !== stream) {
-      mediaRecorderRef.current = null;
-      return blob;
+    if (rotatingRef.current || stoppingRef.current || !isRecording.value) {
+      return null;
     }
 
-    const next = createMediaRecorder(stream, mimeType);
-    mediaRecorderRef.current = next;
-    chunksRef.current = [];
-    next.ondataavailable = (e) => {
-      if (e.data.size > 0) {
-        chunksRef.current.push(e.data);
-        onChunk?.(e.data);
+    const run = (async (): Promise<Blob | null> => {
+      const recorder = mediaRecorderRef.current;
+      const stream = streamRef.current;
+      if (!recorder || !stream || recorder.state === "inactive") return null;
+
+      await Promise.race([
+        new Promise<void>((resolve) => {
+          recorder.onstop = () => resolve();
+          recorder.stop();
+        }),
+        new Promise<void>((resolve) => setTimeout(resolve, 5_000)),
+      ]);
+
+      const captured = chunksRef.current;
+      chunksRef.current = [];
+      const mimeType = recorder.mimeType;
+      const blob = captured.length
+        ? new Blob(captured, { type: mimeType || "audio/webm" })
+        : null;
+
+      // If the user hit Stop while we were rotating, don't resurrect the mic.
+      if (
+        !isRecording.value || stoppingRef.current ||
+        streamRef.current !== stream
+      ) {
+        mediaRecorderRef.current = null;
+        return blob;
       }
-    };
-    onTakeStart?.(next);
-    next.start(timesliceMs);
-    return blob;
+
+      const next = createMediaRecorder(stream, mimeType);
+      mediaRecorderRef.current = next;
+      next.ondataavailable = (e) => {
+        if (e.data.size > 0) {
+          chunksRef.current.push(e.data);
+          onChunk?.(e.data);
+        }
+      };
+      onTakeStart?.(next);
+      next.start(timesliceMs);
+      return blob;
+    })();
+
+    rotatingRef.current = run;
+    try {
+      return await run;
+    } finally {
+      if (rotatingRef.current === run) rotatingRef.current = null;
+    }
   }
 
   function adoptRecording(handoff: {
@@ -569,6 +617,7 @@ export function useRecorder(opts: RecorderOptions = {}): RecorderHandle {
 
   function cleanup(): void {
     isStartingRecording.current = false;
+    isRecording.value = false;
     clearTimer();
     releaseWakeLock();
     if (mediaRecorderRef.current) {

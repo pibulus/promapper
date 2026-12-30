@@ -90,13 +90,14 @@ export default function MobileHistoryMenu() {
   // This Week / Older. Each group is { label, items }.
   const groupedConversations = useComputed(() => {
     const now = new Date();
-    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    const yesterday = new Date(today.getTime() - 86400000);
-    // This Monday (or today if it's Monday)
+    const y = now.getFullYear();
+    const m = now.getMonth();
+    const day = now.getDate();
+    const today = new Date(y, m, day);
+    const yesterday = new Date(y, m, day - 1);
+    // This Monday (or today if it's Monday) — calendar arithmetic stays DST-safe.
     const dow = today.getDay(); // 0=Sun
-    const monday = new Date(
-      today.getTime() - (dow === 0 ? 6 : dow - 1) * 86400000,
-    );
+    const monday = new Date(y, m, day - (dow === 0 ? 6 : dow - 1));
 
     const groups: { label: string; items: StoredConversation[] }[] = [
       { label: "Today", items: [] },
@@ -107,6 +108,10 @@ export default function MobileHistoryMenu() {
 
     for (const conv of visibleConversations.value) {
       const d = new Date(conv.updatedAt);
+      if (!Number.isFinite(d.getTime())) {
+        groups[3].items.push(conv);
+        continue;
+      }
       const dateOnly = new Date(d.getFullYear(), d.getMonth(), d.getDate());
       if (dateOnly.getTime() >= today.getTime()) {
         groups[0].items.push(conv);
@@ -576,9 +581,10 @@ export default function MobileHistoryMenu() {
                         ? `${fullTitle.substring(0, 35)}…`
                         : fullTitle;
                       // Use cached date formatter for better performance
-                      const dateStr = dateFormatter.format(
-                        new Date(conv.updatedAt),
-                      );
+                      const updatedDate = new Date(conv.updatedAt);
+                      const dateStr = Number.isFinite(updatedDate.getTime())
+                        ? dateFormatter.format(updatedDate)
+                        : "";
 
                       return (
                         <div
@@ -700,7 +706,9 @@ export default function MobileHistoryMenu() {
                 }`}
                 style={{
                   width: `${
-                    Math.min(100, Math.max(2, storage.value.percentage))
+                    storage.value.used > 0
+                      ? Math.min(100, Math.max(2, storage.value.percentage))
+                      : 0
                   }%`,
                 }}
               />

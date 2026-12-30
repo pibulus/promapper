@@ -8,6 +8,7 @@
 // Old `promapper-pass-v1.<payload>.<sig>` tokens still verify with
 // PROMAPPER_LICENSE_SECRET and are upgraded in place on the next redeem/load.
 
+import { isProductionRuntime } from "@services/http.ts";
 import {
   codeInput,
   formatCode,
@@ -90,7 +91,7 @@ export function getLegacySecret(): string {
   const secret = Deno.env.get("PROMAPPER_LICENSE_SECRET")?.trim() ||
     Deno.env.get("SUPPORTER_LICENSE_SECRET")?.trim();
   if (secret) return secret;
-  if (Deno.env.get("DENO_DEPLOYMENT_ID")) {
+  if (isProductionRuntime()) {
     throw new Error(
       "PROMAPPER_LICENSE_SECRET or SUPPORTER_LICENSE_SECRET must be configured in production",
     );
@@ -108,7 +109,7 @@ const MIN_SECRET_LENGTH = 32;
 export function getPassportSecret(): string {
   const secret = Deno.env.get("SOFTSTACK_PASSPORT_SECRET")?.trim();
   if (secret && secret.length >= MIN_SECRET_LENGTH) return secret;
-  if (Deno.env.get("DENO_DEPLOYMENT_ID")) {
+  if (isProductionRuntime()) {
     throw new Error(
       `SOFTSTACK_PASSPORT_SECRET must be set to at least ${MIN_SECRET_LENGTH} characters in production`,
     );

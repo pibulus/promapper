@@ -77,15 +77,23 @@ const pendingRequests = new Map<
 
 export function getLocalWhisperPreference(): boolean {
   if (typeof localStorage === "undefined") return false;
-  return localStorage.getItem(LOCAL_WHISPER_STORAGE_KEY) === "1";
+  try {
+    return localStorage.getItem(LOCAL_WHISPER_STORAGE_KEY) === "1";
+  } catch {
+    return false;
+  }
 }
 
 export function setLocalWhisperPreference(enabled: boolean): void {
   if (typeof localStorage === "undefined") return;
-  if (enabled) {
-    localStorage.setItem(LOCAL_WHISPER_STORAGE_KEY, "1");
-  } else {
-    localStorage.removeItem(LOCAL_WHISPER_STORAGE_KEY);
+  try {
+    if (enabled) {
+      localStorage.setItem(LOCAL_WHISPER_STORAGE_KEY, "1");
+    } else {
+      localStorage.removeItem(LOCAL_WHISPER_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore blocked or full storage
   }
 }
 
@@ -95,7 +103,11 @@ export function getLocalWhisperModel(): WhisperModelTier {
 
 export function setLocalWhisperModel(tier: WhisperModelTier): void {
   if (typeof localStorage === "undefined") return;
-  localStorage.setItem(LOCAL_WHISPER_MODEL_KEY, tier);
+  try {
+    localStorage.setItem(LOCAL_WHISPER_MODEL_KEY, tier);
+  } catch {
+    // Ignore blocked or full storage
+  }
 }
 
 function getWorker(): Worker {
@@ -124,6 +136,17 @@ function getWorker(): Worker {
   };
   workerInstance.onerror = (err) => {
     console.error("[OfflineWhisper] Worker error:", err);
+    const message = err?.message || "On-device Whisper worker failed";
+    for (const [id, entry] of pendingRequests.entries()) {
+      pendingRequests.delete(id);
+      entry.reject(new Error(message));
+    }
+    try {
+      workerInstance?.terminate();
+    } catch {
+      // Ignore termination errors on an already-dead worker
+    }
+    workerInstance = null;
   };
   return workerInstance;
 }

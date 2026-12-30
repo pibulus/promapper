@@ -333,7 +333,10 @@ export default function PorchHistoryPanel(
           <div class="porch-history-grid">
             {visibleConversations.value.map((conv) => {
               const title = conv.conversation.title || "Untitled";
-              const dateStr = dateFormatter.format(new Date(conv.updatedAt));
+              const updatedDate = new Date(conv.updatedAt);
+              const dateStr = Number.isFinite(updatedDate.getTime())
+                ? dateFormatter.format(updatedDate)
+                : "";
               const speakerCount = conv.transcript?.speakers?.length ?? 0;
               return (
                 <article

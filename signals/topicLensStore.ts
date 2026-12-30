@@ -48,18 +48,20 @@ let lastConversationId: string | null = null;
 
 // Automatically clear active lens when switching to a different conversation
 // (keeps selection alive during in-place edits/appends on the SAME board).
-effect(() => {
-  const nextId = conversationData.value?.conversation.id ?? null;
-  if (nextId !== lastConversationId) {
-    lastConversationId = nextId;
-    activeTopicId.value = null;
-    activeSpeakerFilter.value = null;
-    jumpToTranscriptTurn.value = null;
-    pendingAskPrompt.value = null;
-    mapAnnotateLocked.value = false;
-    mapAnnotationsVisible.value = true;
-  }
-});
+if (typeof window !== "undefined") {
+  effect(() => {
+    const nextId = conversationData.value?.conversation.id ?? null;
+    if (nextId !== lastConversationId) {
+      lastConversationId = nextId;
+      activeTopicId.value = null;
+      activeSpeakerFilter.value = null;
+      jumpToTranscriptTurn.value = null;
+      pendingAskPrompt.value = null;
+      mapAnnotateLocked.value = false;
+      mapAnnotationsVisible.value = true;
+    }
+  });
+}
 
 export function setActiveTopic(topicId: string | null): void {
   activeTopicId.value = topicId;

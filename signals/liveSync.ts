@@ -46,7 +46,10 @@ import {
 } from "../core/storage/localStorage.ts";
 
 import { showToast } from "@utils/toast.ts";
-import { reconcileRoomUpdate } from "@core/orchestration/room-reconcile.ts";
+import {
+  reconcileRoomUpdate,
+  stripClientFields,
+} from "@core/orchestration/room-reconcile.ts";
 
 const PENDING_TIMEOUT_MS = 5000;
 let stopBroadcast: (() => void) | null = null;
@@ -76,7 +79,7 @@ function flushLocal(): void {
   const current = conversationData.value;
   if (!current || headRev < 0) return;
   const id = crypto.randomUUID();
-  if (!sendConversationUpdate(stripWhiteboard(current), headRev, id)) return;
+  if (!sendConversationUpdate(stripClientFields(current), headRev, id)) return;
   pending = { id, base: headData ?? current, sent: current };
   liveSyncStatus.value = "syncing";
   if (pendingTimer) clearTimeout(pendingTimer);
@@ -102,8 +105,8 @@ function receiveHead(data: ConversationData, rev: number): void {
   applyRemoteConversation(merged);
   lastObservedJSON = sentKey();
   if (
-    JSON.stringify(stripWhiteboard(merged)) !==
-      JSON.stringify(stripWhiteboard(data))
+    JSON.stringify(stripClientFields(merged)) !==
+      JSON.stringify(stripClientFields(data))
   ) queuedLocal = true;
   liveSyncStatus.value = queuedLocal || pending ? "syncing" : "synced";
   if (!pending) flushLocal();
@@ -118,11 +121,20 @@ export function startLiveSync(
   extra: PartyCallbacks = {},
 ): void {
   if (!IS_BROWSER) return;
+  stopBroadcast?.();
+  stopBroadcast = null;
+  lastObservedJSON = "";
+  queuedLocal = false;
+  roomReady = false;
+  headRev = -1;
+  headData = null;
+  clearPending();
   connectBaseline = conversationData.value;
 
-  // Reset chat state for the new room.
+  // Reset room UI state for the new room.
   chatMessages.value = [];
   unreadChatCount.value = 0;
+  remoteWhiteboardUpdate.value = null;
 
   connectToRoom(options, {
     ...extra,
@@ -138,8 +150,8 @@ export function startLiveSync(
           const mine = conversationData.value;
           const editedWhileConnecting = mine && connectBaseline &&
             mine.conversation.id === incoming.conversation.id &&
-            JSON.stringify(stripWhiteboard(mine)) !==
-              JSON.stringify(stripWhiteboard(connectBaseline));
+            JSON.stringify(stripClientFields(mine)) !==
+              JSON.stringify(stripClientFields(connectBaseline));
           const merged = editedWhileConnecting
             ? reconcileRoomUpdate(connectBaseline, mine, incoming)
             : incoming;
@@ -157,8 +169,8 @@ export function startLiveSync(
           headRev = rev ?? 0;
           applyRemoteConversation(merged);
           lastObservedJSON = sentKey();
-          queuedLocal = JSON.stringify(stripWhiteboard(merged)) !==
-            JSON.stringify(stripWhiteboard(incoming));
+          queuedLocal = JSON.stringify(stripClientFields(merged)) !==
+            JSON.stringify(stripClientFields(incoming));
           liveSyncStatus.value = queuedLocal ? "syncing" : "synced";
           flushLocal();
         } else if (rev !== null && rev >= headRev) {
@@ -173,8 +185,8 @@ export function startLiveSync(
           clearPending();
           applyRemoteConversation(merged);
           lastObservedJSON = sentKey();
-          queuedLocal = JSON.stringify(stripWhiteboard(merged)) !==
-            JSON.stringify(stripWhiteboard(incoming));
+          queuedLocal = JSON.stringify(stripClientFields(merged)) !==
+            JSON.stringify(stripClientFields(incoming));
           liveSyncStatus.value = queuedLocal ? "syncing" : "synced";
           flushLocal();
         }
@@ -226,8 +238,8 @@ export function startLiveSync(
       liveSyncStatus.value = "conflict";
       applyRemoteConversation(merged);
       lastObservedJSON = sentKey();
-      queuedLocal = JSON.stringify(stripWhiteboard(merged)) !==
-        JSON.stringify(stripWhiteboard(incoming));
+      queuedLocal = JSON.stringify(stripClientFields(merged)) !==
+        JSON.stringify(stripClientFields(incoming));
       flushLocal();
     },
     onChat: (text, sender: RemoteUser, at) => {
@@ -251,11 +263,11 @@ export function startLiveSync(
     const data = conversationData.value;
     if (!data) return;
     if (applyingRemoteUpdate.current) return; // remote apply — don't echo
-    // Exclude whiteboardScene — the lightweight sendWhiteboardUpdate channel
-    // handles live whiteboard sync. It must be stripped from the SENT payload
-    // too (not just the dedup key): a big scene riding on every conversation
-    // edit could trip the room's 1MB message cap and close the socket.
-    const rest = stripWhiteboard(data);
+    // Exclude all client-only fields (whiteboardScene, notes, noteTabs,
+    // magpie, Detective overlay/snapshots, warnings) — whiteboard sync rides
+    // its own lightweight channel and local-only fields must never leak into
+    // CONVERSATION_UPDATE or ping-pong between peers.
+    const rest = stripClientFields(data);
     const json = JSON.stringify(rest);
     if (json === lastObservedJSON) return;
     lastObservedJSON = json;
@@ -264,21 +276,9 @@ export function startLiveSync(
   });
 }
 
-/** The conversation without its (heavy, separately-synced) whiteboard scene. */
-function stripWhiteboard(data: ConversationData): ConversationData {
-  const {
-    whiteboardScene: _s,
-    notes: _notes,
-    magpie: _magpie,
-    warnings: _warnings,
-    ...rest
-  } = data;
-  return rest as ConversationData;
-}
-
-/** The outbound JSON shape (whiteboardScene excluded) for echo-dedup. */
+/** The outbound JSON shape (client-only fields excluded) for echo-dedup. */
 function localJSON(data: ConversationData): string {
-  return JSON.stringify(stripWhiteboard(data));
+  return JSON.stringify(stripClientFields(data));
 }
 
 /**

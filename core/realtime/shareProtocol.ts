@@ -9,6 +9,7 @@ export const SHARE_ROOM_LIMITS = {
   MAX_TRANSCRIPT_LENGTH: 160_000,
   MAX_SUMMARY_LENGTH: 24_000,
   MAX_TITLE_LENGTH: 140,
+  MAX_MAP_LENS_LENGTH: 80,
   MAX_SOURCE_LENGTH: 40,
   MAX_SPEAKERS: 40,
   MAX_SPEAKER_LENGTH: 80,
@@ -346,6 +347,12 @@ export function sanitizeShareConversation(
     input.whiteboardScene,
     SHARE_ROOM_LIMITS.MAX_WHITEBOARD_LENGTH,
   );
+  const mapLens = typeof input.mapLens === "string"
+    ? normalizeOptionalString(
+      input.mapLens,
+      SHARE_ROOM_LIMITS.MAX_MAP_LENS_LENGTH,
+    )
+    : undefined;
 
   return {
     ...(live ? { live } : {}),
@@ -410,6 +417,7 @@ export function sanitizeShareConversation(
       input.summary,
       SHARE_ROOM_LIMITS.MAX_SUMMARY_LENGTH,
     ),
+    ...(mapLens ? { mapLens } : {}),
     ...(Array.isArray(input.deletedTopicLabels) &&
         input.deletedTopicLabels.length
       ? {
