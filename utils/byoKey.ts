@@ -32,7 +32,3 @@ export function setByoKey(key: string): void {
 export function clearByoKey(): void {
   document.cookie = `${COOKIE}=; Max-Age=0; Path=/; SameSite=Strict`;
 }
-
-export function looksLikeOpenRouterKey(key: string): boolean {
-  return /^sk-or-[\x21-\x7e]{8,}$/.test(key.trim());
-}

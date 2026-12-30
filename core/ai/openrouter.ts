@@ -121,7 +121,7 @@ function isOpenRouterAudioPart(
   );
 }
 
-function inferAudioFormat(
+export function inferAudioFormat(
   mimeType: string,
   fileName = "",
 ): OpenRouterAudioFormat {

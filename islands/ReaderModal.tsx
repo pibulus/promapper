@@ -8,9 +8,11 @@
 
 import { useEffect } from "preact/hooks";
 import { closeReader, reader } from "@signals/readerStore.ts";
+import { useBodyScrollLock } from "@utils/useOverlay.ts";
 
 export default function ReaderModal() {
   const content = reader.value;
+  useBodyScrollLock(Boolean(content));
 
   useEffect(() => {
     if (!content) return;
@@ -18,12 +20,8 @@ export default function ReaderModal() {
       if (e.key === "Escape") closeReader();
     }
     document.addEventListener("keydown", onKey);
-    // Lock background scroll while the reader is open.
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
     return () => {
       document.removeEventListener("keydown", onKey);
-      document.body.style.overflow = prev;
     };
   }, [content]);
 

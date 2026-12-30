@@ -14,6 +14,7 @@ import { generateThemeParts } from "@core/theme/randomTheme.ts";
 import { hexToOklch } from "@core/theme/oklch.ts";
 import { soundToggle } from "@utils/sound.ts";
 import { isSpanish } from "@utils/i18n.ts";
+import { useDismissableLayer } from "@utils/useOverlay.ts";
 
 // Instantiated once per hydration root so it isn't re-created on render.
 const themeSystem = createThemeSystem({
@@ -83,23 +84,9 @@ export default function ThemeSwitcher() {
     syncActiveState(theme);
   }, []);
 
-  useEffect(() => {
-    if (!isOpen.value) return;
-    function onDocPointerDown(e: PointerEvent) {
-      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
-        isOpen.value = false;
-      }
-    }
-    function onKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") isOpen.value = false;
-    }
-    document.addEventListener("pointerdown", onDocPointerDown);
-    document.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("pointerdown", onDocPointerDown);
-      document.removeEventListener("keydown", onKeyDown);
-    };
-  }, [isOpen.value]);
+  useDismissableLayer(isOpen.value, wrapRef, () => {
+    isOpen.value = false;
+  });
 
   const es = isSpanish();
   const themes = themeSystem.getThemes();

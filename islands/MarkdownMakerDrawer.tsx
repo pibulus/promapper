@@ -8,7 +8,7 @@
  */
 
 import { useComputed, useSignal } from "@preact/signals";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useRef } from "preact/hooks";
 import {
   buildExportPrompt,
   DECK_PROMPT_ID,
@@ -27,7 +27,9 @@ import {
 } from "@utils/sound.ts";
 import { conversationData } from "@signals/conversationStore.ts";
 import { markdownService } from "../utils/markdownService.ts";
-import { formatMarkdownSafe } from "../utils/sanitize.ts";
+import { escapeHtml, formatMarkdownSafe } from "../utils/sanitize.ts";
+import { downloadBlob } from "../utils/download.ts";
+import { useBodyScrollLock } from "../utils/useOverlay.ts";
 import { showToast, showUndoToast } from "../utils/toast.ts";
 import { resampleIntoFreshMap } from "@utils/resample.ts";
 import { isSpanish } from "../utils/i18n.ts";
@@ -71,8 +73,8 @@ export default function MarkdownMakerDrawer(
 
   const drawerRef = useRef<HTMLDivElement>(null);
   const lastFocused = useRef<HTMLElement | null>(null);
-  const [shouldRender, setShouldRender] = useState(false);
-  const [isAnimating, setIsAnimating] = useState(false);
+  const shouldRender = useSignal(false);
+  const isAnimating = useSignal(false);
 
   const spanish = isSpanish();
 
@@ -153,13 +155,20 @@ export default function MarkdownMakerDrawer(
     }
   }, [isOpen, conversationId]);
 
+  useBodyScrollLock(isOpen);
+
   useEffect(() => {
     if (isOpen) {
-      setShouldRender(true);
-      setTimeout(() => setIsAnimating(true), 50);
+      shouldRender.value = true;
+      const timer = setTimeout(() => {
+        isAnimating.value = true;
+      }, 50);
+      return () => clearTimeout(timer);
     } else {
-      setIsAnimating(false);
-      const timeout = setTimeout(() => setShouldRender(false), 450);
+      isAnimating.value = false;
+      const timeout = setTimeout(() => {
+        shouldRender.value = false;
+      }, 450);
       return () => clearTimeout(timeout);
     }
   }, [isOpen]);
@@ -168,11 +177,8 @@ export default function MarkdownMakerDrawer(
     if (!isOpen) return;
     lastFocused.current = document.activeElement as HTMLElement | null;
     const focusTimer = setTimeout(() => drawerRef.current?.focus(), 80);
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
     return () => {
       clearTimeout(focusTimer);
-      document.body.style.overflow = prevOverflow;
       lastFocused.current?.focus?.();
     };
   }, [isOpen]);
@@ -506,10 +512,6 @@ export default function MarkdownMakerDrawer(
       const blob = new Blob([markdown.value], {
         type: asJson ? "application/json" : "text/markdown",
       });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-
       const promptLabel = currentFormatLabel();
       const titleSlug = (conversationData.value?.conversation?.title ?? "")
         .toLowerCase()
@@ -518,15 +520,11 @@ export default function MarkdownMakerDrawer(
         .slice(0, 40);
       const timestamp = new Date().toISOString().split("T")[0];
       const ext = asJson ? "json" : "md";
-      a.download = `${
+      const filename = `${
         titleSlug ? titleSlug + "-" : ""
       }${promptLabel}-${timestamp}.${ext}`;
 
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-
+      downloadBlob(blob, filename);
       showToast(`Downloaded .${ext} file`, "success");
     } catch (_err) {
       showToast("Failed to download", "error");
@@ -544,158 +542,7 @@ export default function MarkdownMakerDrawer(
       }
 
       const promptLabel = currentFormatLabel();
-
-      const escapeHtml = (s: string) =>
-        s
-          .replace(/&/g, "&amp;")
-          .replace(/</g, "&lt;")
-          .replace(/>/g, "&gt;")
-          .replace(/"/g, "&quot;")
-          .replace(/'/g, "&#39;");
-
-      const inline = (s: string) =>
-        s
-          .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
-          .replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<em>$2</em>")
-          .replace(/`([^`]+)`/g, "<code>$1</code>");
-
-      const renderPrintHtml = (md: string): string => {
-        const out: string[] = [];
-        let para: string[] = [];
-        let code: string[] = [];
-        let list: "ul" | "ol" | null = null;
-        let inCode = false;
-        let table: string[][] = [];
-        let sawTableSep = false;
-        let quote: string[] = [];
-        const closeList = () => {
-          if (list) out.push(`</${list}>`);
-          list = null;
-        };
-        const flushPara = () => {
-          if (para.length) out.push(`<p>${inline(para.join("<br>"))}</p>`);
-          para = [];
-        };
-        const flushQuote = () => {
-          if (quote.length) {
-            out.push(`<blockquote>${inline(quote.join("<br>"))}</blockquote>`);
-          }
-          quote = [];
-        };
-        const flushTable = () => {
-          if (table.length) {
-            const width = Math.max(...table.map((r) => r.length));
-            const pad = (
-              r: string[],
-            ) => [...r, ...Array(Math.max(0, width - r.length)).fill("")];
-            const cells = (r: string[], tag: string) =>
-              pad(r).map((c) => `<${tag}>${inline(c)}</${tag}>`).join("");
-            const head = sawTableSep && table.length > 1 ? table[0] : null;
-            const rows = head ? table.slice(1) : table;
-            out.push(
-              `<table>` +
-                (head ? `<thead><tr>${cells(head, "th")}</tr></thead>` : "") +
-                `<tbody>` +
-                rows.map((r) => `<tr>${cells(r, "td")}</tr>`).join("") +
-                `</tbody></table>`,
-            );
-          }
-          table = [];
-          sawTableSep = false;
-        };
-        for (const line of escapeHtml(md).split("\n")) {
-          if (/^\s*\|.*\|\s*$/.test(line) && !inCode) {
-            flushPara();
-            flushQuote();
-            closeList();
-            if (/^\s*\|[\s\-:|]+\|\s*$/.test(line)) {
-              sawTableSep = true;
-            } else {
-              table.push(
-                line.trim().replace(/^\||\|$/g, "").split("|").map((c) =>
-                  c.trim()
-                ),
-              );
-            }
-            continue;
-          }
-          flushTable();
-          const quoted = line.match(/^\s*&gt;\s?(.*)$/);
-          if (quoted && !inCode) {
-            flushPara();
-            closeList();
-            quote.push(quoted[1]);
-            continue;
-          }
-          flushQuote();
-          if (line.trim().startsWith("```")) {
-            flushPara();
-            closeList();
-            if (inCode) {
-              out.push(`<pre>${code.join("\n")}</pre>`);
-              code = [];
-            }
-            inCode = !inCode;
-            continue;
-          }
-          if (inCode) {
-            code.push(line);
-            continue;
-          }
-          const heading = line.match(/^(#{1,4})\s+(.*)$/);
-          if (heading) {
-            flushPara();
-            closeList();
-            const level = heading[1].length;
-            out.push(`<h${level}>${inline(heading[2])}</h${level}>`);
-            continue;
-          }
-          const checkbox = line.match(/^\s*[-*•]\s+\[([ xX])\]\s+(.*)$/);
-          if (checkbox) {
-            flushPara();
-            if (list !== "ul") {
-              closeList();
-              out.push(`<ul class="task-list">`);
-              list = "ul";
-            }
-            const checked = checkbox[1].toLowerCase() === "x";
-            out.push(
-              `<li class="task-item${
-                checked ? " is-done" : ""
-              }"><span class="task-box">${checked ? "☑" : "☐"}</span> ${
-                inline(checkbox[2])
-              }</li>`,
-            );
-            continue;
-          }
-          const bullet = line.match(/^\s*[-*•]\s+(.*)$/);
-          const numbered = line.match(/^\s*\d+[.)]\s+(.*)$/);
-          if (bullet || numbered) {
-            flushPara();
-            const want = bullet ? "ul" : "ol";
-            if (list !== want) {
-              closeList();
-              out.push(`<${want}>`);
-              list = want;
-            }
-            out.push(`<li>${inline((bullet ?? numbered)![1])}</li>`);
-            continue;
-          }
-          if (!line.trim()) {
-            flushPara();
-            closeList();
-            continue;
-          }
-          para.push(line);
-        }
-        if (inCode && code.length) out.push(`<pre>${code.join("\n")}</pre>`);
-        flushPara();
-        flushQuote();
-        flushTable();
-        closeList();
-        return out.join("\n");
-      };
-      const htmlContent = renderPrintHtml(markdown.value);
+      const htmlContent = formatMarkdownSafe(markdown.value);
 
       const INK = "#1e1714";
       const RULE = "#d8cbbb";
@@ -775,17 +622,16 @@ export default function MarkdownMakerDrawer(
               li {
                 margin: 0.35em 0;
               }
-              li.task-item {
-                display: flex;
-                align-items: baseline;
-                gap: 0.5em;
+              a {
+                color: ${INK};
+                text-decoration: underline;
               }
-              li.task-item.is-done {
+              del {
                 color: #6b5d53;
               }
-              .task-box {
-                font-size: 1.08em;
-                font-weight: 700;
+              input[type="checkbox"] {
+                margin-right: 0.45em;
+                accent-color: ${INK};
               }
               .header {
                 margin-bottom: 1.8em;
@@ -833,7 +679,7 @@ export default function MarkdownMakerDrawer(
     }
   }
 
-  if (!shouldRender) return null;
+  if (!shouldRender.value) return null;
 
   const renderedPreviewHtml =
     markdown.value && previewMode.value === "rendered" &&
@@ -851,7 +697,9 @@ export default function MarkdownMakerDrawer(
       <div
         onClick={onClose}
         aria-hidden="true"
-        class={`export-drawer-backdrop ${isAnimating ? "is-visible" : ""}`}
+        class={`export-drawer-backdrop ${
+          isAnimating.value ? "is-visible" : ""
+        }`}
       />
 
       {/* Export Studio Drawer */}
@@ -862,7 +710,7 @@ export default function MarkdownMakerDrawer(
         aria-label={spanish ? "Exportar conversación" : "Export conversation"}
         tabIndex={-1}
         class={`markdown-maker-drawer export-drawer ${
-          isAnimating ? "is-open" : ""
+          isAnimating.value ? "is-open" : ""
         }`}
       >
         {/* Header — unified Soft Neo Toybrut card-header grammar */}

@@ -1,5 +1,5 @@
 import VerticalLandingHead from "../../components/VerticalLandingHead.tsx";
-import VerticalStudioIsland from "../../islands/VerticalStudioIsland.tsx";
+import VerticalLandingPage from "../../components/VerticalLandingPage.tsx";
 
 export default function IdeasLandingPage() {
   return (
@@ -11,7 +11,7 @@ export default function IdeasLandingPage() {
         description="Convierte notas de voz largas, lluvia de ideas y apuntes sueltos en constelaciones visuales de temas, siguientes pasos y planes en Markdown."
         breadcrumbLabel="Notas de Voz y Lluvia de Ideas"
       />
-      <VerticalStudioIsland kind="brainstorming" lang="es" />
+      <VerticalLandingPage kind="brainstorming" lang="es" />
     </>
   );
 }

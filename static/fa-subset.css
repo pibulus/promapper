@@ -1,5 +1,5 @@
-/* Font Awesome Free 6.5.2 — self-hosted subset, 95 icons.
- * Generated, do not hand-edit: scratch/fa-subset.py rebuilds it.
+/* Font Awesome Free 6.5.2 — self-hosted subset, 90 icons.
+ * Generated, do not hand-edit: scripts/build-fa-subset.py rebuilds it.
  * Replaces the cdnjs stylesheet (103KB) + full solid font (156KB). Adding a
  * NEW fa-* icon to the app means re-running the generator, otherwise the
  * glyph is missing from the subset and renders as a blank box.
@@ -45,7 +45,6 @@
 .fa-download::before{content:"\f019"}
 .fa-exclamation-circle::before{content:"\f06a"}
 .fa-exclamation-triangle::before{content:"\f071"}
-.fa-expand::before{content:"\f065"}
 .fa-feather::before{content:"\f52d"}
 .fa-file-export::before{content:"\f56e"}
 .fa-file-lines::before{content:"\f15c"}
@@ -55,12 +54,10 @@
 .fa-flask::before{content:"\f0c3"}
 .fa-forward-step::before{content:"\f051"}
 .fa-gem::before{content:"\f3a5"}
-.fa-grip::before{content:"\f58d"}
 .fa-grip-vertical::before{content:"\f58e"}
 .fa-headphones::before{content:"\f025"}
 .fa-heart::before{content:"\f004"}
 .fa-history::before{content:"\f1da"}
-.fa-hourglass-half::before{content:"\f252"}
 .fa-image::before{content:"\f03e"}
 .fa-info-circle::before{content:"\f05a"}
 .fa-keyboard::before{content:"\f11c"}
@@ -70,7 +67,6 @@
 .fa-link-slash::before{content:"\f127"}
 .fa-list-check::before{content:"\f0ae"}
 .fa-magnifying-glass::before{content:"\f002"}
-.fa-maximize::before{content:"\f31e"}
 .fa-microphone::before{content:"\f130"}
 .fa-microphone-slash::before{content:"\f131"}
 .fa-music::before{content:"\f001"}
@@ -91,7 +87,6 @@
 .fa-rotate::before{content:"\f2f1"}
 .fa-rotate-left::before{content:"\f2ea"}
 .fa-save::before{content:"\f0c7"}
-.fa-search::before{content:"\f002"}
 .fa-share-nodes::before{content:"\f1e0"}
 .fa-spinner::before{content:"\f110"}
 .fa-star::before{content:"\f005"}

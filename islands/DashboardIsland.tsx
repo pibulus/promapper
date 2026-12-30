@@ -41,12 +41,9 @@ import {
   RECORDINGS_CHANGED_EVENT,
   type StoredRecording,
 } from "@core/storage/recordingsDB.ts";
-import {
-  getAllConversations,
-  saveConversation,
-} from "../core/storage/localStorage.ts";
-import { serializeBackup } from "../core/storage/backup.ts";
-import { getAllSnapshots } from "../core/storage/exportSnapshots.ts";
+import { saveConversation } from "../core/storage/localStorage.ts";
+import { exportFullBackup } from "@utils/backupActions.ts";
+import { downloadBlob } from "@utils/download.ts";
 import TopicVisualizationsCard from "./TopicVisualizationsCard.tsx";
 import SharedWhiteboard, { type SketchPadHandle } from "./SharedWhiteboard.tsx";
 import BodyPortal from "../components/BodyPortal.tsx";
@@ -362,29 +359,7 @@ export default function DashboardIsland() {
   // Same backup as the history drawer — surfaced on the Pulse back so the
   // saving story lives next to the growing story.
   function downloadBackup() {
-    try {
-      const json = serializeBackup(
-        getAllConversations(),
-        new Date().toISOString(),
-        // The saved exports. Omitting them still produced a file stamped
-        // version 2, so it LOOKED complete while carrying "snapshots": [] —
-        // the exact loss BACKUP_VERSION 2 was created to stop. The comment
-        // above says "same backup as the history drawer"; now it is one.
-        getAllSnapshots(),
-      );
-      const blob = new Blob([json], { type: "application/json" });
-      const url = URL.createObjectURL(blob);
-      const anchor = document.createElement("a");
-      anchor.href = url;
-      const dateTag = new Date().toISOString().slice(0, 10);
-      anchor.download = `promapper-backup-${dateTag}.json`;
-      anchor.click();
-      URL.revokeObjectURL(url);
-      showToast("Backup downloaded — keep it somewhere safe", "success");
-    } catch (error) {
-      console.error("Backup failed:", error);
-      showToast("Couldn't build the backup", "error");
-    }
+    exportFullBackup("Backup downloaded — keep it somewhere safe");
   }
 
   async function downloadBoard() {
@@ -394,12 +369,10 @@ export default function DashboardIsland() {
       showToast("Couldn't export the board", "warning");
       return;
     }
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `sketch-pad-${new Date().toISOString().slice(0, 10)}.png`;
-    a.click();
-    URL.revokeObjectURL(url);
+    downloadBlob(
+      blob,
+      `sketch-pad-${new Date().toISOString().slice(0, 10)}.png`,
+    );
   }
 
   const gridRef = useRef<HTMLDivElement>(null);

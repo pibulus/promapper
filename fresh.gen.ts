@@ -55,8 +55,6 @@ import * as $AuthModalIsland from "./islands/AuthModalIsland.tsx";
 import * as $ColorLabIsland from "./islands/ColorLabIsland.tsx";
 import * as $DashboardIsland from "./islands/DashboardIsland.tsx";
 import * as $DemoSeedIsland from "./islands/DemoSeedIsland.tsx";
-import * as $DndStudioIsland from "./islands/DndStudioIsland.tsx";
-import * as $EmojimapViz from "./islands/EmojimapViz.tsx";
 import * as $FlipCard from "./islands/FlipCard.tsx";
 import * as $ForceDirectedGraph from "./islands/ForceDirectedGraph.tsx";
 import * as $HomeIsland from "./islands/HomeIsland.tsx";
@@ -74,8 +72,7 @@ import * as $ThemeSwitcher from "./islands/ThemeSwitcher.tsx";
 import * as $TopicThreadsViz from "./islands/TopicThreadsViz.tsx";
 import * as $TopicVisualizationsCard from "./islands/TopicVisualizationsCard.tsx";
 import * as $UploadIsland from "./islands/UploadIsland.tsx";
-import * as $VerticalStudioIsland from "./islands/VerticalStudioIsland.tsx";
-import * as $VisualizationSelector from "./islands/VisualizationSelector.tsx";
+import * as $VerticalDemoCta from "./islands/VerticalDemoCta.tsx";
 import * as $VoicePanel from "./islands/VoicePanel.tsx";
 import * as $modules_AskModule from "./islands/modules/AskModule.tsx";
 import * as $modules_DiceModule from "./islands/modules/DiceModule.tsx";
@@ -143,8 +140,6 @@ const manifest = {
     "./islands/ColorLabIsland.tsx": $ColorLabIsland,
     "./islands/DashboardIsland.tsx": $DashboardIsland,
     "./islands/DemoSeedIsland.tsx": $DemoSeedIsland,
-    "./islands/DndStudioIsland.tsx": $DndStudioIsland,
-    "./islands/EmojimapViz.tsx": $EmojimapViz,
     "./islands/FlipCard.tsx": $FlipCard,
     "./islands/ForceDirectedGraph.tsx": $ForceDirectedGraph,
     "./islands/HomeIsland.tsx": $HomeIsland,
@@ -162,8 +157,7 @@ const manifest = {
     "./islands/TopicThreadsViz.tsx": $TopicThreadsViz,
     "./islands/TopicVisualizationsCard.tsx": $TopicVisualizationsCard,
     "./islands/UploadIsland.tsx": $UploadIsland,
-    "./islands/VerticalStudioIsland.tsx": $VerticalStudioIsland,
-    "./islands/VisualizationSelector.tsx": $VisualizationSelector,
+    "./islands/VerticalDemoCta.tsx": $VerticalDemoCta,
     "./islands/VoicePanel.tsx": $VoicePanel,
     "./islands/modules/AskModule.tsx": $modules_AskModule,
     "./islands/modules/DiceModule.tsx": $modules_DiceModule,

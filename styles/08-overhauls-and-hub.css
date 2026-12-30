@@ -1,0 +1,1708 @@
+/* ===================================================================
+   CONSISTENCY AUDIT - Layout, Typographic, and Padding Overhauls
+   ================================================================ */
+
+.dashboard-section {
+  padding-top: clamp(1rem, 2vh, 1.5rem);
+}
+
+/* App Header styling - integration of inline styles */
+.app-header-glass {
+  border-bottom: 1px solid color-mix(in srgb, var(--line-ink) 14%, transparent);
+  background: color-mix(in srgb, var(--paper-cream) 80%, transparent);
+  backdrop-filter: blur(18px) saturate(1.2);
+  -webkit-backdrop-filter: blur(18px) saturate(1.2);
+  box-shadow: 0 4px 20px -12px color-mix(in srgb, var(--glow-primary,
+    var(--color-accent)) 20%, rgba(30, 23, 20, 0.1));
+  height: var(--header-height);
+  display: flex;
+  align-items: center;
+  position: sticky;
+  top: 0;
+  z-index: var(--z-header);
+}
+
+.app-header__container {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  height: 100%;
+  /* 4px clears the fixed 4px rainbow scroll-progress rule cleanly while
+     keeping the wordmark, title, and action plates vertically centered. */
+  padding-top: 4px;
+  padding-bottom: 0;
+}
+
+/* Live session header elements */
+.live-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  flex-shrink: 0;
+  font-size: var(--tiny-size);
+  font-weight: 600;
+  color: #0f7a4c;
+}
+
+.live-badge__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #15a362;
+  display: inline-block;
+}
+
+.live-badge--syncing .live-badge__dot {
+  background: var(--color-accent-orange, #e0833a);
+  animation: pulse-subtle 1.2s ease-in-out infinite;
+}
+
+.live-badge__sync-indicator {
+  opacity: 0.85;
+  font-style: italic;
+}
+
+/* Phones: dot only — the "Live · N here" words ate header width in a bar
+   that's already carrying nine live controls. This block must live AFTER
+   the base rules above: an identical rule in the main ≤640 section (earlier
+   in the file, same specificity) silently lost the cascade — file order
+   decides between equal selectors, media queries add no weight. */
+@media (max-width: 640px) {
+  .dashboard-section {
+    padding-top: 1.25rem;
+  }
+
+  .live-badge {
+    font-size: 0;
+    gap: 0;
+  }
+  .live-badge__dot {
+    margin: 0;
+  }
+}
+
+/* Offline = warm amber "heads up", never alarm red (no-red law; the old
+   --color-accent-red token was never defined so its red fallback always won) */
+.live-badge--offline {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: var(--tiny-size);
+  font-weight: 600;
+  color: var(--soft-black);
+}
+
+.live-badge__dot--offline {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #f59e0b;
+  display: inline-block;
+}
+
+.live-status-connecting {
+  font-size: var(--tiny-size);
+  color: var(--color-text-secondary);
+}
+
+.recording-timer {
+  font-size: var(--tiny-size);
+  font-family: var(--font-mono);
+}
+
+/* Live transcript stream overlay */
+.live-transcript-stream {
+  padding: 0.5rem var(--card-padding);
+  border-bottom: 2px solid var(--color-border);
+  /* --surface-cream-dark never existed: the token is --soft-cream-dark. The
+     typo made this background invalid, so the live transcript band rendered
+     fully transparent over the dashboard. */
+  background: var(--soft-cream-dark);
+  max-height: 150px;
+  overflow-y: auto;
+  /* Don't chain scroll into the page behind on iOS. */
+  overscroll-behavior: contain;
+}
+
+@media (max-width: 640px) {
+  .live-transcript-stream {
+    /* 150px ate a third of a phone screen — keep it to a couple of lines. */
+    max-height: 84px;
+  }
+}
+
+.live-transcript-title {
+  font-size: var(--tiny-size);
+  font-weight: 700;
+  color: var(--accent-ink);
+  margin-bottom: 0.35rem;
+}
+
+.live-transcript-rescue {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-bottom: 0.4rem;
+}
+
+.live-transcript-rescue button {
+  border: 1px solid var(--color-border);
+  border-radius: 0.4rem;
+  padding: 0.25rem 0.55rem;
+  background: var(--surface-dawn);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--tiny-size);
+}
+
+.recording-hub__safety {
+  max-width: 12rem;
+  color: var(--accent-ink);
+  font-size: var(--tiny-size);
+  line-height: 1.2;
+}
+
+.live-transcript-item {
+  font-size: var(--small-size);
+  color: var(--color-text);
+  margin-bottom: 0.35rem;
+  line-height: 1.4;
+  padding: 0.15rem 0.5rem;
+  border-left: 3px solid var(--color-accent);
+}
+
+/* SummaryCard components */
+/* Same size + leading as .transcript-content — the two cards sit side by
+   side and must read as one system. The inner .markdown-body sets its own
+   --text-size (that was the visible mismatch), so it must inherit here. */
+.summary-content {
+  font-size: var(--small-size);
+  color: var(--color-text);
+  line-height: 1.55;
+}
+.summary-content > :first-child {
+  margin-top: 0;
+}
+.summary-content .markdown-body,
+.summary-content .markdown-body p {
+  font-size: inherit;
+  line-height: inherit;
+}
+
+/* Breathable prose: short paragraphs with real air between them (the
+   paragraphizer regroups wall-of-text summaries into 2-sentence beats). */
+.summary-content p {
+  margin: 0;
+}
+.summary-content p + p {
+  margin-top: 0.6rem;
+}
+
+/* The first paragraph is the takeaway — let it lead, gently (one step up
+   from the body, scaled with it). Paragraphs live inside .markdown-body,
+   so the old direct-child selector never matched. */
+.summary-content > p:first-child,
+.summary-content .markdown-body > p:first-child {
+  /* Lead paragraph: same size as everything (one recipe), weight carries
+     the hierarchy instead of a second font size. */
+  font-size: var(--small-size);
+  font-weight: 600;
+}
+
+.summary-key-points {
+  margin-top: 1rem;
+  padding-top: 0.75rem;
+  border-top: 1px dashed var(--color-border);
+  background: transparent;
+}
+
+.key-points-title {
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  font-weight: 700;
+  color: var(--ink-carbon);
+  margin-bottom: 0.5rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.key-point-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 2px;
+  min-width: 1rem;
+  height: 1rem;
+  background: var(--ink-carbon);
+  color: var(--surface-white-warm);
+  font-size: 0.55rem;
+  margin-top: 0.2rem;
+}
+
+.key-point-text {
+  font-size: var(--small-size);
+  color: var(--color-text);
+  flex: 1;
+}
+
+.summary-meta {
+  margin-top: 0.75rem;
+  padding-top: 0.5rem;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  border-top: 1px solid var(--color-border);
+  font-size: var(--tiny-size);
+  color: var(--color-text-secondary);
+}
+
+/* TranscriptCard components */
+.transcript-speaker {
+  cursor: pointer;
+  border-radius: 4px;
+  transition: background var(--transition-fast);
+}
+.transcript-speaker:hover {
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+
+/* Transcript + summary read as ONE prose system: same size (--small-size),
+   same leading. They had drifted (summary a step bigger) and the pair sit
+   side by side, so the mismatch showed. */
+.transcript-content {
+  font-family: var(--font-mono);
+  font-size: var(--small-size);
+  color: var(--color-text);
+  line-height: 1.5;
+}
+
+.speakers-label {
+  font-size: var(--tiny-size);
+  color: var(--color-text-secondary);
+  margin-bottom: 0.35rem;
+}
+
+.topic-visualizations-placeholder__inner {
+  text-align: center;
+  color: var(--color-text-secondary);
+  font-size: var(--text-size);
+}
+
+.topic-visualizations-placeholder__emoji {
+  margin-bottom: 0.5rem;
+  font-size: 2rem;
+}
+
+/* ===================================================================
+   DRAWER STYLE OVERHAULS - Export & History Drawer Polish
+   ================================================================ */
+
+/* App footer — a real bar (talktype-style): brand + heart left, ambient
+   controls right (theme dice, sound, shortcuts, backup live here now — the
+   header stays for verbs, the footer holds the dials). */
+.app-footer {
+  /* Grounded slim frosted-glass bar fixed to the viewport bottom. */
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: calc(var(--z-drawer) - 5);
+  padding: 0.36rem 0 calc(0.36rem + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid color-mix(in srgb, var(--line-ink) 14%, transparent);
+  background: color-mix(in srgb, var(--paper-cream) 82%, transparent);
+  backdrop-filter: blur(18px) saturate(1.2);
+  -webkit-backdrop-filter: blur(18px) saturate(1.2);
+  font-family: var(--font-mono);
+  font-size: var(--tiny-size);
+  color: var(--color-text-secondary);
+}
+
+.app-footer__container {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: nowrap;
+}
+
+.app-footer .soft-kicker-pill {
+  min-height: 2.1rem;
+  padding: 0.25rem 0.72rem;
+}
+
+.app-footer .header-icon-btn {
+  width: 1.7rem;
+  height: 1.7rem;
+  min-height: 0;
+  font-size: 0.78rem;
+}
+/* Footer tooltips must open UPWARD — the bar hugs the viewport bottom. */
+.app-footer [data-tip]::before {
+  top: auto;
+  bottom: calc(100% + 8px);
+}
+.app-footer__brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.app-footer__brand i {
+  color: var(--footer-heart);
+}
+
+/* The project slot. Takes the room the dials leave and truncates rather than
+   wrapping — the bar is one line at every width. The glyph is not the brand
+   heart: that one is a charm, this one is a label. */
+.app-footer__brand--project {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.app-footer__brand--project i {
+  color: var(--color-accent);
+  flex-shrink: 0;
+  font-size: 0.75rem;
+}
+
+.app-footer__project {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+/* The tagline yields entirely on narrow bars — never a mid-word ellipsis. */
+@media (max-width: 640px) {
+  .app-footer__tagline {
+    display: none;
+  }
+}
+.app-footer__controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: 2.1rem;
+  padding: 0.14rem 0.28rem;
+  border-radius: 999px;
+  border: 1.5px solid var(--line-ink);
+  background: var(--paper-cream);
+  box-shadow: none;
+  flex-shrink: 0;
+}
+
+/* Whisper-subtle secret bottom-right corner door to the tabletop studio. */
+.secret-dnd-door {
+  position: fixed;
+  right: 0.25rem;
+  bottom: calc(0.22rem + env(safe-area-inset-bottom, 0px));
+  width: 1rem;
+  height: 1rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.56rem;
+  color: var(--color-text-secondary);
+  opacity: 0.14;
+  text-decoration: none;
+  border-radius: 4px;
+  z-index: calc(var(--z-drawer) - 4);
+  transition: opacity 220ms ease, transform 220ms ease;
+}
+.secret-dnd-door:hover,
+.secret-dnd-door:focus-visible {
+  opacity: 0.62;
+  transform: scale(1.15);
+  color: var(--color-text);
+}
+
+@media (max-width: 360px) and (pointer: fine) {
+  .app-footer__controls {
+    gap: 0.45rem;
+    padding: 0.12rem 0.32rem;
+  }
+}
+
+@media (pointer: coarse) {
+  .app-footer__controls {
+    gap: 1.125rem;
+    padding: 0.14rem 0.48rem;
+  }
+}
+
+@media (max-width: 360px) and (pointer: coarse) {
+  .app-footer__controls {
+    gap: 0.78rem;
+    padding: 0.14rem 0.36rem;
+  }
+}
+
+/* Export drawer backdrop & container — Warm Stationery Folder */
+.export-drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: calc(var(--z-header) + 5);
+  background: var(--scrim-drawer);
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 280ms ease-out;
+}
+
+.export-drawer-backdrop.is-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.export-drawer {
+  position: fixed;
+  bottom: 0;
+  right: 0;
+  z-index: calc(var(--z-header) + 10);
+  display: flex;
+  width: min(480px, 100vw);
+  max-width: 100vw;
+  flex-direction: column;
+  overflow: hidden;
+  top: 0;
+  border-left: 2px solid var(--line-ink);
+  background: var(--paper-cream);
+  box-shadow: -8px 0 28px rgba(31, 28, 24, 0.12);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  transform: translateX(100%);
+  transition: transform 350ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.export-drawer.is-open {
+  transform: translateX(0);
+  transition-timing-function: cubic-bezier(
+    0.34,
+    1.56,
+    0.64,
+    1
+  ); /* bounce spring */
+}
+
+@media (max-width: 640px) {
+  .export-drawer {
+    width: 100vw;
+    max-width: 100vw;
+    border-left: none;
+  }
+}
+
+/* Supporter — a footer dial beside Keys, not a header plate. The two doors
+   (support / bring your own key) sit together, and both stay off the porch:
+   footer controls only render once a conversation exists, so the app never
+   asks for money before it has given anything. Active = accent wash, the
+   house "on" language — never a saturated slab, never a hardcoded hex. */
+.footer-supporter-btn.is-active {
+  color: var(--accent-ink);
+  background: color-mix(in srgb, var(--color-accent) 16%, transparent);
+}
+
+/* The header Export CTA — Tier 1 Luminous Enamel Gradient CTA */
+.header-export-btn {
+  color: var(--role-enamel-ink);
+  background: linear-gradient(
+    130deg,
+    var(--role-enamel) 0%,
+    color-mix(in srgb, var(--role-enamel) 58%, var(--glow-secondary, #ffe64d))
+    100%
+  );
+  border: 1.5px solid var(--cta-plate-border);
+  box-shadow: var(--elev-1-shadow-cta);
+}
+.header-export-btn:hover {
+  transform: translateY(-1.5px);
+  box-shadow: var(--elev-1-shadow-cta-hover);
+  filter: saturate(1.08) brightness(0.98);
+}
+.header-export-btn:active {
+  transform: translateY(0.5px);
+  box-shadow: var(--elev-1-shadow-cta-active);
+}
+
+/* Touch tap zone lives with the other two header actions further up (search
+   `pointer: coarse` near .header-action-btn) — one rule for all three. The
+   old version here was a 44px SQUARE centred on the plate, which is narrower
+   than the button itself, so the ends of "Export" weren't tappable. */
+
+/* "Start a live room" inside the share popover — the second way to bring
+   people in, living with the first. Divider above separates it from the
+   snapshot-link block. */
+.share-golive-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding-top: 0.6rem;
+  border-top: 1px solid var(--border-cream-medium);
+}
+.share-golive-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.5rem 0.8rem;
+  font-size: var(--font-size-sm);
+  font-weight: 700;
+  color: var(--role-enamel-ink);
+  background: var(--role-enamel);
+  border: 2px solid var(--cta-plate-border);
+  border-radius: 10px;
+  box-shadow: var(--elev-1-shadow-cta);
+  cursor: pointer;
+  transition:
+    transform var(--transition-fast),
+    box-shadow var(--transition-fast),
+    background var(--transition-fast);
+}
+.share-golive-btn:hover:not(:disabled) {
+  transform: translateY(-1.5px);
+  box-shadow: var(--elev-1-shadow-cta-hover);
+  background: var(--role-enamel-hover);
+}
+.share-golive-btn:active:not(:disabled) {
+  transform: translateY(0.5px);
+  box-shadow: var(--elev-1-shadow-cta-active);
+}
+.share-golive-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+/* Keyboard-shortcut help is meaningless on a touch screen — one less
+   mystery glyph in the footer there. */
+@media (pointer: coarse) {
+  .footer-shortcuts-btn {
+    display: none;
+  }
+}
+
+/* Export Studio — lead row + custom format pill */
+.export-studio-lead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.55rem;
+  font-family: var(--font-display);
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--ink-muted);
+}
+
+.export-custom-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.24rem 0.62rem;
+  border: 1.5px solid var(--line-ink-soft);
+  border-radius: 999px;
+  background: var(--paper-cream);
+  color: var(--ink-carbon);
+  box-shadow: none;
+  font-family: var(--font-display);
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 120ms ease, background 120ms ease;
+}
+
+.export-custom-pill:hover {
+  border-color: var(--line-ink);
+  background: var(--paper-recessed);
+  color: var(--ink-carbon);
+  transform: none;
+  box-shadow: none;
+}
+
+.export-custom-pill.is-open {
+  border-color: var(--line-ink);
+  background: var(--role-header-wash);
+  color: var(--ink-carbon);
+  transform: none;
+  box-shadow: none;
+}
+
+.export-custom-pill:focus-visible {
+  outline: 2px solid var(--line-ink);
+  outline-offset: 2px;
+}
+
+.export-custom-pill i {
+  font-size: 0.68rem;
+}
+
+.export-custom-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  margin-top: 0.65rem;
+  padding: 0.75rem;
+  border: var(--elev-2-border);
+  border-radius: 12px;
+  background: var(--paper-tile);
+  box-shadow: none;
+}
+
+/* Contextual six formats — Tier 2 flat recessed tiles, ONLY selected lifts */
+.export-format-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: 1fr;
+  gap: 0.5rem;
+}
+
+.export-chip {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-areas:
+    "icon label"
+    "icon desc";
+  align-items: center;
+  gap: 0.1rem 0.55rem;
+  padding: 0.6rem 0.72rem;
+  min-height: 3.6rem;
+  text-align: left;
+  border: var(--elev-2-border);
+  border-radius: 11px;
+  background: var(--paper-tile);
+  box-shadow: none;
+  color: var(--ink-carbon);
+  font-family: var(--font-display);
+  cursor: pointer;
+  transition:
+    background 130ms ease,
+    border-color 130ms ease,
+    box-shadow 130ms ease;
+}
+
+.export-chip__icon-box {
+  grid-area: icon;
+  width: 1.85rem;
+  height: 1.85rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  border: 1px solid var(--line-ink-soft);
+  background: var(--paper-cream);
+}
+
+.export-chip__icon {
+  font-size: 0.85rem;
+  color: var(--ink-carbon);
+  opacity: 0.9;
+}
+
+.export-chip__label {
+  grid-area: label;
+  font-size: 0.82rem;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+}
+
+.export-chip__desc {
+  grid-area: desc;
+  font-size: 0.72rem;
+  font-weight: 500;
+  line-height: 1.28;
+  color: var(--ink-secondary);
+}
+
+.export-chip:hover:not(:disabled):not(.is-selected) {
+  transform: none;
+  box-shadow: none;
+  border-color: rgba(28, 25, 23, 0.3);
+  background: color-mix(
+    in srgb,
+    var(--role-header-wash) 45%,
+    var(--paper-cream)
+  );
+}
+
+.export-chip:active:not(:disabled) {
+  transform: translate(1px, 1px);
+  box-shadow: none;
+}
+
+.export-chip:disabled {
+  opacity: 0.45;
+  cursor: default;
+  box-shadow: none;
+}
+
+.export-chip:focus-visible {
+  outline: 2px solid var(--line-ink);
+  outline-offset: 2px;
+}
+
+.export-chip.is-selected,
+.export-chip.is-selected:hover:not(:disabled) {
+  border: var(--elev-2-active-border);
+  background: var(--role-header-wash);
+  box-shadow: var(--elev-2-active-shadow);
+}
+
+.export-chip.is-selected .export-chip__icon-box {
+  background: var(--paper-cream);
+  border-color: var(--line-ink);
+}
+
+@media (max-width: 400px) {
+  .export-format-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .export-chip {
+    min-height: 3.1rem;
+  }
+}
+
+/* Loading card */
+.export-loading-card {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  padding: 1rem 1.05rem;
+  border: var(--elev-2-border);
+  border-radius: 12px;
+  background: var(--paper-recessed);
+  box-shadow: none;
+}
+
+.export-loading-spinner {
+  width: 2.4rem;
+  height: 2.4rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  border: 1.5px solid var(--line-ink);
+  background: var(--role-enamel);
+  color: var(--role-enamel-ink);
+  font-size: 1rem;
+  flex-shrink: 0;
+}
+
+.export-loading-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.export-loading-copy strong {
+  font-family: var(--font-display);
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--ink-carbon);
+}
+
+.export-loading-copy span {
+  font-size: 0.75rem;
+  color: var(--ink-secondary);
+}
+
+/* Inline note boxes — warm, never alarm-red */
+.export-note {
+  display: flex;
+  gap: 0.6rem;
+  align-items: flex-start;
+  padding: 0.65rem 0.85rem;
+  border-radius: 12px;
+  font-size: var(--font-size-sm);
+  border: 1.5px solid var(--line-ink-soft);
+  color: var(--ink-carbon);
+}
+.export-note--error {
+  background: var(--accent-rose-wash);
+  border-color: color-mix(in srgb, var(--color-accent) 35%, transparent);
+}
+.export-note--hint {
+  background: var(--paper-recessed);
+  border-color: var(--line-ink-soft);
+}
+.export-note i {
+  margin-top: 0.15rem;
+  color: var(--ink-carbon);
+}
+
+/* Preview & Markdown Studio Frame — Tier 2 inset paper sheet (zero shadow) */
+.export-preview {
+  border: var(--elev-2-border);
+  border-radius: 13px;
+  box-shadow: none;
+  overflow: hidden;
+  background: var(--paper-cream);
+}
+
+.export-preview-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.65rem;
+  background: var(--paper-recessed);
+  border-bottom: 1px solid var(--line-ink-soft);
+}
+
+.export-mode-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.16rem;
+  padding: 0.16rem;
+  border: 1px solid var(--line-ink-soft);
+  border-radius: 9999px;
+  background: var(--paper-track);
+  box-shadow: none;
+}
+
+.export-mode-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.24rem 0.68rem;
+  border: 1px solid transparent;
+  border-radius: 9999px;
+  background: transparent;
+  color: var(--ink-secondary);
+  font-family: var(--font-display);
+  font-size: 0.75rem;
+  font-weight: 700;
+  box-shadow: none;
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.export-mode-tab:hover {
+  color: var(--ink-carbon);
+}
+
+.export-mode-tab.is-active {
+  background: var(--paper-cream);
+  color: var(--ink-carbon);
+  border-color: var(--line-ink);
+  box-shadow: none;
+}
+
+.export-mode-tab:focus-visible {
+  outline: 2px solid var(--line-ink);
+  outline-offset: 2px;
+}
+
+.export-draft-pill {
+  padding: 0.16rem 0.5rem;
+  border-radius: 999px;
+  border: 1px solid var(--line-ink-soft);
+  background: var(--paper-cream);
+  font-family: var(--font-display);
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--ink-muted);
+}
+
+.export-actions-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.45rem 0.65rem;
+  background: var(--paper-cream);
+  border-bottom: 1px solid var(--line-ink-soft);
+}
+
+.export-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  min-height: 2.25rem;
+  padding: 0.3rem 0.72rem;
+  border: 1px solid var(--line-ink-soft);
+  border-radius: 9999px;
+  background: var(--paper-recessed);
+  color: var(--ink-carbon);
+  font-family: var(--font-display);
+  font-size: 0.76rem;
+  font-weight: 700;
+  box-shadow: none;
+  cursor: pointer;
+  text-decoration: none;
+  transition: border-color 120ms ease, background 120ms ease, transform 80ms
+    ease;
+}
+
+@media (pointer: coarse) {
+  .export-action-btn {
+    min-height: 2.75rem;
+    padding: 0.4rem 0.78rem;
+  }
+}
+
+/* Dedicated Slide-o-Matic presentation channel card */
+.export-deck-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.72rem 0.85rem;
+  border: var(--elev-2-border);
+  border-radius: 12px;
+  background: var(--paper-tile);
+  box-shadow: none;
+}
+
+.export-deck-banner.is-selected {
+  border: var(--elev-2-active-border);
+  background: var(--role-header-wash);
+  box-shadow: var(--elev-2-active-shadow);
+}
+
+.export-slide-card {
+  padding: 0.75rem 0.85rem;
+  border: var(--elev-2-border);
+  border-radius: 11px;
+  background: var(--paper-recessed);
+  box-shadow: none;
+}
+
+.export-action-btn:hover {
+  transform: none;
+  box-shadow: none;
+  background: color-mix(
+    in srgb,
+    var(--role-header-wash) 55%,
+    var(--paper-cream)
+  );
+  border-color: rgba(28, 25, 23, 0.32);
+}
+
+.export-action-btn:active {
+  transform: scale(0.97);
+  box-shadow: none;
+}
+
+.export-action-btn:focus-visible {
+  outline: 2px solid var(--line-ink);
+  outline-offset: 2px;
+}
+
+.export-action-btn--primary {
+  background: var(--role-enamel);
+  color: var(--role-enamel-ink);
+  border: 1.5px solid var(--line-ink);
+  box-shadow: var(--elev-1-shadow-cta);
+}
+
+.export-action-btn--primary:hover {
+  background: var(--role-enamel-hover);
+  border-color: var(--line-ink);
+  transform: translate(-1px, -1px);
+  box-shadow: var(--elev-1-shadow-cta-hover);
+}
+
+.export-action-btn--primary:active {
+  transform: translate(0.5px, 0.5px);
+  box-shadow: var(--elev-1-shadow-cta-active);
+}
+
+.export-preview-body {
+  padding: 0.9rem 1rem;
+  max-height: 25rem;
+  overflow-y: auto;
+  background: var(--paper-cream);
+  color: var(--ink-carbon);
+}
+
+.export-rendered-sheet .markdown-body {
+  font-family: var(--font-display);
+  font-size: 0.86rem;
+  line-height: 1.58;
+  color: var(--ink-carbon);
+}
+
+.export-rendered-sheet .markdown-body h1,
+.export-rendered-sheet .markdown-body h2,
+.export-rendered-sheet .markdown-body h3,
+.export-rendered-sheet .markdown-body h4,
+.export-rendered-sheet .markdown-body h5,
+.export-rendered-sheet .markdown-body h6,
+.export-rendered-sheet .markdown-body p,
+.export-rendered-sheet .markdown-body li,
+.export-rendered-sheet .markdown-body strong,
+.export-rendered-sheet .markdown-body td,
+.export-rendered-sheet .markdown-body th {
+  color: var(--ink-carbon);
+}
+
+.export-rendered-sheet .markdown-body h1,
+.export-rendered-sheet .markdown-body h2,
+.export-rendered-sheet .markdown-body h3 {
+  margin-top: 0.9rem;
+  margin-bottom: 0.4rem;
+  font-family: var(--font-display);
+  font-weight: 800;
+  letter-spacing: -0.015em;
+}
+
+.export-rendered-sheet .markdown-body h1:first-child,
+.export-rendered-sheet .markdown-body h2:first-child,
+.export-rendered-sheet .markdown-body h3:first-child {
+  margin-top: 0;
+}
+
+.export-rendered-sheet .markdown-body blockquote {
+  color: var(--ink-secondary);
+  border-left: 3px solid var(--line-ink);
+  background: var(--paper-recessed);
+  padding: 0.4rem 0.8rem;
+  border-radius: 0 8px 8px 0;
+}
+
+.export-rendered-sheet .markdown-body code {
+  background: var(--paper-recessed);
+  color: var(--ink-carbon);
+}
+
+.export-rendered-sheet .markdown-body pre {
+  background: var(--paper-recessed);
+  border: 1px solid var(--line-ink-soft);
+  color: var(--ink-carbon);
+}
+
+.export-rendered-sheet .markdown-body th {
+  background: var(--paper-recessed);
+}
+
+.export-rendered-sheet .markdown-body th,
+.export-rendered-sheet .markdown-body td {
+  border-color: var(--line-ink-soft);
+}
+
+.export-rendered-sheet .markdown-body hr {
+  border-top: 1px solid var(--line-ink-soft);
+}
+
+/* Shared textarea skin (custom prompt + editable Markdown view) */
+.export-textarea {
+  width: 100%;
+  border: 1.5px solid var(--line-ink-soft);
+  border-radius: 10px;
+  padding: 0.6rem 0.75rem;
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  line-height: 1.55;
+  background: var(--paper-recessed);
+  color: var(--ink-carbon);
+  box-shadow: none;
+  transition:
+    border-color var(--transition-fast),
+    background var(--transition-fast),
+    box-shadow var(--transition-fast);
+}
+.export-textarea:focus {
+  outline: none;
+  border-color: var(--line-ink);
+  background: var(--paper-cream);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--role-enamel) 38%, transparent);
+}
+.export-preview-editor {
+  font-family: var(--font-mono);
+  white-space: pre-wrap;
+  min-height: 14rem;
+  resize: vertical;
+  border-width: 1px;
+  background: var(--paper-recessed);
+  color: var(--ink-carbon);
+}
+
+/* Inviting empty state */
+.export-empty-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 0.4rem;
+  padding: 1.5rem 1.2rem;
+  border: 1.5px dashed var(--line-ink-soft);
+  border-radius: 13px;
+  background: var(--paper-tile);
+  box-shadow: none;
+}
+
+.export-empty-icon {
+  width: 2.5rem;
+  height: 2.5rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  border: 1px solid var(--line-ink-soft);
+  background: var(--role-header-wash);
+  color: var(--ink-carbon);
+  font-size: 1rem;
+  box-shadow: none;
+  margin-bottom: 0.2rem;
+}
+
+.export-empty-card h4 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 0.9rem;
+  font-weight: 800;
+  color: var(--ink-carbon);
+}
+
+.export-empty-card p {
+  margin: 0;
+  max-width: 22rem;
+  font-size: 0.78rem;
+  line-height: 1.45;
+  color: var(--ink-secondary);
+}
+
+/* Saved snapshots */
+.export-snaps {
+  border-top: 1.5px solid var(--line-ink-soft);
+}
+
+.export-snaps-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.55rem;
+  font-family: var(--font-display);
+  font-size: 0.8rem;
+  font-weight: 800;
+  color: var(--ink-carbon);
+}
+
+.export-snap {
+  background: var(--paper-tile);
+  border: var(--elev-2-border);
+  border-radius: 11px;
+  padding: 0.68rem 0.78rem;
+  box-shadow: none;
+}
+
+.export-snap.is-active {
+  border: var(--elev-2-active-border);
+  background: var(--role-header-wash);
+  box-shadow: var(--elev-2-active-shadow);
+}
+
+.export-snap-label {
+  color: var(--ink-carbon);
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 0.82rem;
+}
+
+.export-snap-date {
+  color: var(--ink-secondary);
+  font-size: 0.72rem;
+}
+
+.export-snap-body {
+  color: var(--ink-secondary);
+  font-size: 0.75rem;
+  line-height: 1.4;
+  text-align: left;
+  width: 100%;
+  cursor: pointer;
+}
+
+/* Tier 3 ghost icon buttons for snapshot actions (.card-header-actions button outranks on headers) */
+.card-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.85rem;
+  height: 1.85rem;
+  position: relative;
+  border-radius: 999px;
+  border: var(--elev-3-border);
+  background: var(--elev-3-bg);
+  color: var(--elev-3-ink);
+  box-shadow: var(--elev-3-shadow);
+  font-size: 0.78rem;
+  cursor: pointer;
+  transition: background 140ms ease, color 140ms ease, transform 80ms ease;
+}
+.card-icon-btn:hover {
+  background: var(--elev-3-hover-bg);
+  color: var(--elev-3-ink-hover);
+  box-shadow: none;
+}
+.card-icon-btn:active {
+  transform: scale(0.95);
+}
+.card-icon-btn:focus-visible {
+  outline: 2px solid var(--line-ink);
+  outline-offset: 2px;
+}
+.card-icon-btn--quiet:hover {
+  background: var(--accent-rose-wash);
+  color: var(--ink-carbon);
+}
+@media (pointer: coarse) {
+  .card-icon-btn::after {
+    content: "";
+    position: absolute;
+    inset: 50%;
+    width: 44px;
+    height: 44px;
+    transform: translate(-50%, -50%);
+  }
+}
+
+/* Live route fallback when no PartyKit host is configured */
+.live-unconfigured {
+  max-width: 480px;
+  margin: 20vh auto 0;
+  padding: 2rem;
+  text-align: center;
+}
+
+.live-unconfigured h1 {
+  font-size: 1.6rem;
+  font-weight: 700;
+  margin-bottom: 0.75rem;
+}
+
+.live-unconfigured a {
+  color: var(--accent-ink);
+  text-decoration: underline;
+}
+
+/* ═══════════════════════════════════════════════════════════════════
+   VIBE PASS — universal press feedback + micro-delight (2026-07-05)
+   Mobile has no hover: :active is the ONLY tactile channel there. Every
+   interactive control must visibly land when tapped. Transform-only
+   (compositor-friendly), guarded for reduced motion at the end.
+   ═══════════════════════════════════════════════════════════════════ */
+
+/* Kill the iOS double-tap-zoom delay on every control — instant taps. */
+button,
+[role="button"],
+a,
+input,
+select,
+textarea,
+label {
+  touch-action: manipulation;
+}
+
+/* The press: everything clickable that only had hover feedback. Quick dip +
+   slight shrink = physical. Release springs back on each button's own
+   transition (or snaps — imperceptible at this scale). */
+.card-back-btn:not(:disabled):active,
+.history-filter-btn:active,
+.history-action-btn:active,
+.flip-card-btn:active,
+.action-header-btn:active,
+.action-item-chip--btn:active,
+.action-item-icon-btn:active,
+.action-item-checkbox-button:active,
+.action-edit-chip--btn:active,
+.action-done-toggle:active,
+.mapper-clip-btn:active,
+.topic-map-ctrl:active,
+.topic-fs-btn:active,
+.topic-viz-seg-btn:active,
+.voice-drawer-close:active,
+.history-drawer-close:active,
+.sketch-tool-btn:active,
+.sketch-util-btn:active {
+  transform: translateY(1px) scale(0.97);
+}
+
+/* Whimsy: the wordmark's accent dot does a happy little hop on brand hover.
+   Springy linear() so it overshoots like a real bounce. */
+.app-header__brand-dot {
+  display: inline-block;
+}
+.app-header__brand:hover .app-header__brand-dot {
+  animation: brand-dot-hop 0.55s
+    linear(
+    0,
+    0.4 12%,
+    1.05 32%,
+    0.85 46%,
+    1.02 62%,
+    0.97 76%,
+    1 100%
+  );
+}
+@keyframes brand-dot-hop {
+  0% {
+    transform: translateY(0);
+  }
+  32% {
+    transform: translateY(-5px) scale(1.25);
+  }
+  100% {
+    transform: translateY(0) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-header__brand:hover .app-header__brand-dot {
+    animation: none;
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════════
+   RECORDING DOCK — the "talk again" loop, bottom-center of the dashboard.
+   Glass pill (history-FAB recipe) + accent record slab. z sits above cards,
+   below drawers (40) and their backdrops (30 - 1 covers... dock uses 28).
+   ═══════════════════════════════════════════════════════════════════ */
+
+/* Recording hub — the mic lives in the app header now (the old floating
+   bottom-center dock covered the node map). Recording feedback: the button
+   goes accent with a pulsing dot + live timer; the takes pulldown drops from
+   the header like the share popover. */
+.recording-hub {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+.recording-hub.is-hidden {
+  display: none;
+}
+.recording-hub__source-btn.is-active {
+  background: var(--accent-strong);
+  color: var(--surface-white-warm);
+  border-color: var(--ink-carbon);
+}
+.header-icon-btn.is-live {
+  width: auto;
+  padding: 0 0.6rem;
+  gap: 0.4rem;
+  background: var(--accent-strong);
+  color: var(--surface-white-warm);
+}
+.recording-hub__pulse {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--surface-white-warm);
+  animation: dock-breathe 2.4s ease-in-out infinite;
+}
+.recording-hub__time {
+  font-family: var(--font-mono);
+  font-size: var(--tiny-size);
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+.recording-hub__time.is-warning {
+  color: #ffd28a;
+}
+/* Processing feedback — elapsed seconds next to the spinner */
+.header-icon-btn.is-processing {
+  width: auto;
+  padding: 0 0.6rem;
+  gap: 0.4rem;
+}
+.processing-time {
+  font-family: var(--font-mono);
+  font-size: var(--tiny-size);
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  opacity: 0.75;
+  animation: pulse-subtle 2s ease-in-out infinite;
+}
+@keyframes pulse-subtle {
+  0%,
+  100% {
+    opacity: 0.75;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+.recording-dock__take {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.6rem 0.75rem;
+  border: 2px solid var(--color-border);
+  border-radius: var(--border-radius);
+  background: var(--surface-cream);
+}
+
+.recording-dock__take-info {
+  min-width: 0;
+}
+
+.recording-dock__take-name {
+  font-size: var(--small-size);
+  font-weight: 700;
+  color: var(--color-text);
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+
+.recording-dock__take-duration {
+  font-family: var(--font-mono);
+  font-size: var(--tiny-size);
+  font-weight: 600;
+  color: var(--color-text-secondary);
+}
+
+.recording-dock__take-date {
+  font-size: var(--tiny-size);
+  color: var(--color-text-secondary);
+}
+
+.recording-dock__take-receipt {
+  margin-top: 0.25rem;
+  font-family: var(--font-mono);
+  font-size: var(--tiny-size);
+  font-weight: 600;
+  color: var(--accent-ink);
+}
+
+.recording-dock__take-actions {
+  display: flex;
+  gap: 0.15rem;
+  flex-shrink: 0;
+}
+
+.recording-dock__take-actions button {
+  width: 2.2rem;
+  height: 2.2rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: var(--border-radius-sm);
+  background: transparent;
+  color: var(--color-text);
+  font-size: 0.85rem;
+  cursor: pointer;
+  transition: background var(--transition-fast), color var(--transition-fast);
+}
+
+.recording-dock__take-actions button.is-unmapped {
+  /* An unmapped take glows accent — audio the map hasn't absorbed yet. */
+  color: var(--accent-ink);
+}
+.recording-dock__take-actions button:hover {
+  background: color-mix(in srgb, var(--color-accent) 14%, transparent);
+  color: var(--accent-ink);
+}
+
+.recording-dock__take-actions button:active {
+  transform: translateY(1px) scale(0.95);
+}
+
+/* Delete recedes — undo toast is the safety net, not alarm color. */
+.recording-dock__take-actions button.is-delete {
+  color: var(--color-text-secondary);
+  opacity: 0.6;
+}
+
+.recording-dock__take-actions button.is-delete:hover {
+  opacity: 1;
+}
+
+@keyframes dock-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(0.8);
+  }
+}
+
+/* AI self-checkoff chip + reason reveal (Action Items). Accent-tinted like
+   .is-overdue but softer — the AI is a helper, not an alarm. */
+.action-item-chip--ai {
+  border-color: color-mix(in srgb, var(--color-accent) 45%, transparent);
+  background: color-mix(in srgb, var(--color-accent) 10%, var(--surface-cream));
+  color: var(--accent-ink);
+  font-weight: 700;
+  cursor: pointer;
+  /* One tidy line, left-aligned — the wrapping centered pill read as mess
+     at the bottom of the card. */
+  white-space: nowrap;
+  font-size: var(--tiny-size);
+  padding: 0.2rem 0.55rem;
+}
+
+.action-item-chip--ai:hover {
+  background: color-mix(in srgb, var(--color-accent) 18%, var(--surface-cream));
+}
+
+.action-item-chip--ai:active {
+  transform: translateY(1px) scale(0.97);
+}
+
+.action-item-ai {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.35rem;
+}
+
+.action-item-ai-reason {
+  font-size: var(--tiny-size);
+  font-style: italic;
+  line-height: 1.5;
+  color: var(--color-text-secondary);
+  border-left: 3px solid
+    color-mix(in srgb, var(--color-accent) 40%, transparent);
+  padding-left: 0.6rem;
+  max-width: 42ch;
+}
+
+/* Share/live convergence */
+.share-live-row {
+  padding-bottom: 0.6rem;
+  margin-bottom: 0.35rem;
+  border-bottom: 2px dashed var(--color-border);
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.shared-live-banner {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.85rem 1.1rem;
+  margin-bottom: 1rem;
+  border: 2px solid var(--line-ink);
+  border-radius: var(--border-radius);
+  background: var(--accent-fill);
+  color: var(--surface-white-warm);
+  font-weight: 800;
+  font-size: var(--small-size);
+  text-decoration: none;
+  box-shadow: 3px 3px 0 var(--soft-black);
+  transition:
+    transform var(--transition-fast),
+    box-shadow var(--transition-fast);
+}
+
+.shared-live-banner:hover {
+  transform: translate(-1px, -1px);
+  box-shadow: 4px 4px 0 var(--soft-black);
+}
+
+.shared-live-banner .fa-arrow-right {
+  margin-left: auto;
+}
+
+.shared-filter-badge {
+  padding: 0.5rem 0.9rem;
+  margin-bottom: 1rem;
+  border: 2px solid var(--color-border);
+  border-radius: 999px;
+  background: var(--surface-cream);
+  font-size: var(--small-size);
+  color: var(--color-text-secondary);
+  width: fit-content;
+}
+
+/* Skip link for keyboard users */
+.skip-link {
+  position: fixed;
+  left: -9999px;
+  top: 0.75rem;
+  z-index: 9999;
+  padding: 0.55rem 1rem;
+  border-radius: 999px;
+  background: var(--color-text, #1e1714);
+  color: var(--surface-cream, #fffaf5);
+  font-family: var(--font-mono, monospace);
+  font-size: 0.85rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+.skip-link:focus,
+.skip-link:focus-visible {
+  left: 0.75rem;
+  outline: 3px solid var(--color-accent, #e07a5f);
+  outline-offset: 2px;
+}
+
+/* Shared-view status panels (loading / not-found / bad-link) — token-based,
+   warm, no red/purple Tailwind one-offs. */
+.shared-panel {
+  background: var(--color-secondary);
+  border: 2px solid var(--color-border);
+  border-radius: 16px;
+  box-shadow: var(--shadow-sm);
+  padding: 2rem;
+  text-align: center;
+}
+.shared-panel__icon {
+  font-size: 2.5rem;
+  color: var(--accent-ink);
+  margin-bottom: 1rem;
+}
+.shared-panel__title {
+  font-size: var(--heading-size);
+  font-weight: 700;
+  color: var(--color-text);
+  margin-bottom: 0.5rem;
+}
+.shared-panel__body {
+  color: var(--color-text);
+  opacity: 0.84;
+}
+
+/* The "this is a shared snapshot" note above the dashboard */
+.shared-note {
+  padding: 0.85rem 1.1rem;
+  border: 2px solid var(--border-cream-medium);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--color-accent) 8%, var(--surface-cream));
+  font-size: var(--font-size-sm);
+  color: var(--color-text);
+}
+.shared-note i {
+  color: var(--accent-ink);
+}
+
+/* Per-person share affordance on the Overview back face */
+.card-back-person-share {
+  width: 1.6rem;
+  height: 1.6rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: var(--border-radius-sm);
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-size: 0.7rem;
+  opacity: 0.55;
+  cursor: pointer;
+  transition: opacity var(--transition-fast), color var(--transition-fast);
+}
+
+.card-back-person-share:hover {
+  opacity: 1;
+  color: var(--accent-ink);
+}
+
+.card-back-person-share:active {
+  transform: translateY(1px) scale(0.95);
+}

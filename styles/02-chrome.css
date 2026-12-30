@@ -1,0 +1,627 @@
+/* ===================================================================
+   ACTION ITEMS CARD — Warm hover utilities (replaces cold Tailwind greys/purples)
+   ================================================================ */
+
+/* Buttons in the card header (sort / add) and modal cancel */
+.action-header-btn {
+  background: var(--surface-cream);
+}
+.action-header-btn:hover {
+  background: var(--surface-cream-hover);
+}
+
+/* Row action cluster (color / edit / delete) — aligned cleanly on the right
+   edge of the metadata row (clear of task text), revealed on row hover or
+   focus. Tier 3 ghost icons with zero resting box or shadow. */
+.action-item-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-height: 1.5rem;
+}
+
+.action-item-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.action-item-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.15rem;
+  margin-left: auto;
+  flex-shrink: 0;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 150ms ease;
+}
+
+.action-item-card:hover .action-item-actions,
+.action-item-card:focus-within .action-item-actions,
+.action-item-card.is-selected .action-item-actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+@media (hover: none), (pointer: coarse) {
+  .action-item-actions {
+    opacity: 0.72;
+    pointer-events: auto;
+  }
+}
+
+/* The color swatch picker needs the room this cluster sits on — hide cleanly while picking. */
+.action-item-actions.is-hidden {
+  display: none;
+}
+
+.action-item-icon-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.55rem;
+  height: 1.55rem;
+  border-radius: 9999px;
+  border: var(--elev-3-border);
+  background: var(--elev-3-bg);
+  color: var(--elev-3-ink);
+  box-shadow: var(--elev-3-shadow);
+  cursor: pointer;
+  transition:
+    background 140ms ease,
+    color 140ms ease;
+}
+
+@media (pointer: coarse) {
+  .action-item-icon-btn::before {
+    content: "";
+    position: absolute;
+    inset: 50%;
+    width: 30px;
+    height: 42px;
+    transform: translate(-50%, -50%);
+  }
+}
+
+.action-item-icon-btn:hover,
+.action-item-icon-btn:focus-visible {
+  outline: none;
+  background: var(--elev-3-hover-bg);
+  color: var(--elev-3-ink-hover);
+  border-color: transparent;
+  transform: none;
+  box-shadow: none;
+}
+
+.action-item-icon-btn--delete:hover,
+.action-item-icon-btn--delete:focus-visible {
+  background: rgba(184, 66, 52, 0.1);
+  color: #9e3226;
+  transform: none;
+}
+
+/* ===================================================================
+   ONE BUTTON SYSTEM — every button on the dashboard is a .btn + one variant,
+   so shapes/sizes/colors match by construction (kills the black-rectangle zoo).
+   ================================================================ */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  height: var(--btn-height);
+  padding: 0 1rem;
+  border-radius: var(--btn-radius);
+  border: none;
+  font-family: inherit;
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  white-space: nowrap;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background var(--transition-fast),
+    box-shadow var(--transition-fast),
+    transform var(--transition-fast),
+    color var(--transition-fast);
+}
+.btn:hover {
+  transform: translateY(-1px);
+}
+.btn:active {
+  transform: translateY(1px);
+}
+.btn:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+.btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+  transform: none;
+}
+
+/* The confident dark CTA — ONE per surface. */
+.btn--primary {
+  background: var(--soft-black);
+  color: var(--soft-cream);
+  box-shadow: var(--shadow-sm);
+}
+.btn--primary:hover {
+  background: var(--soft-brown);
+}
+
+/* Quiet companion (Go Live, Cancel). */
+.btn--secondary {
+  background: var(--surface-cream);
+  color: var(--color-text);
+  border: 2px solid var(--border-cream-medium);
+}
+.btn--secondary:hover {
+  background: var(--surface-cream-hover);
+  border-color: color-mix(
+    in srgb,
+    var(--color-accent) 40%,
+    var(--border-cream)
+  );
+}
+
+/* Primary button (Save edit, export, etc.) — Tier 1 Enamel CTA. */
+.btn--accent {
+  background: var(--role-enamel);
+  color: var(--role-enamel-ink);
+  box-shadow: var(--elev-1-shadow-cta);
+  border: 2px solid var(--cta-plate-border);
+}
+.btn--accent:hover {
+  background: var(--role-enamel-hover);
+  box-shadow: var(--elev-1-shadow-cta-hover);
+  transform: translateY(-1.5px);
+}
+.btn--accent:active {
+  box-shadow: var(--elev-1-shadow-cta-active);
+  transform: translateY(0.5px);
+}
+.btn--accent:disabled {
+  opacity: 0.45;
+  box-shadow: none;
+  border-color: var(--color-border);
+  transform: none;
+}
+
+/* Ghost — icon + header-band buttons. currentColor means it auto-reads white on
+   a candy band and dark on cream, so the same class works everywhere. */
+.btn--ghost {
+  background: transparent;
+  color: currentColor;
+}
+.btn--ghost:hover {
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+
+/* Square icon-only. */
+.btn--icon {
+  width: var(--btn-height);
+  padding: 0;
+}
+
+/* Pill modifier — hero CTA + filter pills only. */
+.btn--pill {
+  border-radius: var(--btn-radius-pill);
+}
+
+/* Compact — tighter buttons for dense spots (card-header controls). Still has a
+   44px ::before hit target so touch ergonomics survive the smaller visual. */
+.btn--compact {
+  height: 2rem;
+  padding: 0 0.6rem;
+  font-size: var(--tiny-size);
+  position: relative;
+}
+.btn--compact.btn--icon {
+  width: 2rem;
+  padding: 0;
+}
+.btn--compact::before {
+  content: "";
+  position: absolute;
+  inset: 50%;
+  width: 44px;
+  height: 44px;
+  transform: translate(-50%, -50%);
+}
+
+/* THE THREE HEADER ACTIONS — Add (Record) · Invite (Share) · Export.
+   These are the product's whole loop (add more, open it up, get it out), so
+   they share ONE shape, height, and typography to read as a tight, tactile trio.
+   Export keeps the solid candy CTA plate as the payoff; Add and Invite wear the
+   same plate outlined in cream surface, keeping visual hierarchy balanced.
+   min-height is NOT touch-only: without it these compute to ~25px from padding
+   alone — SHORTER than the 32px .header-icon-btn ghost beside them, so the
+   promoted CTA read as the smallest thing in the row on every desktop view. */
+.header-export-btn,
+.header-action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.42rem;
+  min-height: 2.15rem;
+  padding: 0.38rem 0.78rem;
+  min-width: 2.15rem;
+  justify-content: center;
+  border-radius: 999px;
+  font-size: var(--tiny-size);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1;
+  cursor: pointer;
+  white-space: nowrap;
+  position: relative;
+  flex-shrink: 0;
+  transition:
+    background var(--transition-fast),
+    border-color var(--transition-fast),
+    box-shadow var(--transition-fast),
+    transform var(--transition-fast);
+}
+
+.header-export-btn > span,
+.header-action-btn > span {
+  display: inline-block;
+  line-height: 1;
+}
+
+.header-export-btn i,
+.header-action-btn i {
+  font-size: 0.85rem;
+}
+
+/* Flat cream pills for secondary header actions (Add, Invite) so Export leads */
+.header-action-btn {
+  background: var(--paper-cream);
+  color: var(--ink-carbon);
+  border: 1.5px solid rgba(31, 28, 24, 0.28);
+  box-shadow: none;
+}
+
+.header-action-btn:hover {
+  border-color: var(--line-ink);
+  background: var(--paper-recessed);
+  box-shadow: none;
+  transform: none;
+}
+
+.header-action-btn:active {
+  transform: scale(0.97);
+  background: var(--elev-3-active-bg);
+  box-shadow: none;
+}
+
+.header-action-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+  box-shadow: none;
+  transform: none;
+}
+
+/* The words SURVIVE on mobile — they just get tighter. */
+@media (max-width: 639px) {
+  .header-export-btn,
+  .header-action-btn {
+    min-height: 2rem;
+    padding: 0.34rem 0.58rem;
+    gap: 0.32rem;
+    font-size: 0.75rem;
+  }
+}
+
+/* Touch: a real 44px target without fattening the visual. The min-height now
+   lives in the base rule (desktop needed it too), so this only adds the box. */
+@media (pointer: coarse) {
+  .header-export-btn::after,
+  .header-action-btn::after {
+    content: "";
+    position: absolute;
+    inset: -8px 0;
+    min-height: 44px;
+  }
+}
+
+/* ===================================================================
+   APP HEADER — ONE bar, everything inline + vertically centered.
+   Wordmark (= home) · project title · icon-only actions. No word-buttons,
+   nothing riding high. The warm gradient bg is the color event; the bar is a
+   quiet frosted strip with a hairline rule.
+   ================================================================ */
+.app-header-glass {
+  background: rgba(255, 253, 245, 0.97);
+}
+.app-header__brand {
+  display: inline-flex;
+  align-items: center;
+  font-size: var(--font-size-md); /* 16px — small + confident */
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  /* The wordmark stays warm near-black on EVERY theme roll — shuffles tint
+     --color-text toward the ground hue, and the brand must not drift with it
+     (Pablo's decree, Aug 2026). The dot keeps carrying the accent. */
+  color: var(--soft-black);
+  text-decoration: none;
+  line-height: 1;
+  padding: 0.3rem 0.1rem;
+  border-radius: var(--border-radius-sm);
+  transition: color var(--transition-fast), transform var(--transition-fast);
+  white-space: nowrap;
+}
+.app-header__brand:hover {
+  color: var(--accent-ink);
+}
+/* The accent dot in the wordmark — a tiny pop of the active theme. */
+.app-header__brand-dot {
+  color: var(--accent-ink);
+}
+
+/* Thin divider between wordmark and project title. */
+.app-header__divider {
+  width: 1px;
+  height: 1.1rem;
+  background: var(--color-border);
+  opacity: 0.6;
+  margin: 0 0.1rem;
+  flex-shrink: 0;
+}
+
+/* Project title — sits beside the brand, truncates, confident Swiss typography. */
+.app-header__title {
+  font-size: var(--small-size);
+  font-weight: 700;
+  color: var(--ink-carbon);
+  letter-spacing: -0.015em;
+  /* 1.35, not 1: with overflow:hidden a 1.0 line box CLIPS descenders
+     ("Dusty Gulch" lost the tail of its g/y). */
+  line-height: 1.35;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Header action cluster — one inline row, consistent gap, centered. */
+.app-header__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  overflow: visible;
+}
+
+/* Header icon button — small, square, quiet. Hover lifts a warm tint, NOT a
+   border zoo. Same size for every control so the cluster reads as one row. */
+.header-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  flex-shrink: 0;
+  border: var(--elev-3-border);
+  border-radius: 999px;
+  background: var(--elev-3-bg);
+  box-shadow: var(--elev-3-shadow);
+  color: var(--elev-3-ink);
+  font-size: 0.9rem;
+  line-height: 1;
+  cursor: pointer;
+  position: relative;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background var(--transition-fast),
+    color var(--transition-fast),
+    transform var(--transition-fast);
+}
+.header-icon-btn:hover {
+  background: var(--elev-3-hover-bg);
+  color: var(--elev-3-ink-hover);
+}
+.header-icon-btn:active {
+  background: var(--elev-3-active-bg);
+  transform: scale(0.95);
+}
+.header-icon-btn:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+.header-icon-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+/* Keep a 44px touch target under the small visual (iOS ergonomics). */
+.header-icon-btn::after {
+  content: "";
+  position: absolute;
+  inset: 50%;
+  width: 44px;
+  height: 44px;
+  transform: translate(-50%, -50%);
+}
+/* Recording state — warm rose wash + accent icon (never alarm red). */
+.header-icon-btn.is-recording {
+  background: var(--ink-spritz);
+  color: var(--ink-carbon);
+  width: auto;
+  padding: 0 0.6rem;
+  gap: 0.4rem;
+}
+/* Tiny count badge (e.g. recordings) — accent dot, top-right. */
+.header-icon-btn__badge {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  min-width: 1rem;
+  height: 1rem;
+  padding: 0 0.2rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.625rem;
+  font-weight: 700;
+  border-radius: 999px;
+  background: var(--accent-fill);
+  color: var(--surface-white-warm);
+  line-height: 1;
+}
+
+/* ===================================================================
+   TOOLTIP — small, on-theme, replaces ugly native title= bubbles.
+   Wrap a control in [data-tip="…"]; the label DROPS BELOW on hover/focus
+   (below, so it never clips off the top of the sticky header bar).
+   Warm ink chip, theme-following, no system grey.
+
+   CHIP ONLY, no arrow: ::after is RESERVED for touch-target expansion
+   (.header-icon-btn::after is a 44px invisible box). When the tooltip
+   also styled ::after as its arrow, the two rules merged on every header
+   button — the 44px box picked up the arrow's black border and painted a
+   second bar under the real chip. That was the "double tooltip". Never
+   give [data-tip] an ::after again. */
+[data-tip] {
+  position: relative;
+}
+/* The label chip — drops below the control. */
+[data-tip]::before {
+  content: attr(data-tip);
+  position: absolute;
+  left: 50%;
+  top: calc(100% + 8px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--transition-fast), transform var(--transition-fast);
+  z-index: var(--z-modal);
+  transform: translate(-50%, -4px);
+  padding: 0.3rem 0.55rem;
+  border-radius: var(--border-radius-sm);
+  background: var(--soft-black);
+  color: var(--soft-cream);
+  font-size: var(--tiny-size);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  box-shadow: var(--shadow-md);
+}
+[data-tip]:focus-visible::before,
+[data-tip]:active::before {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+@media (hover: hover) {
+  [data-tip]:hover::before {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
+/* PRESS-TO-LABEL. :active is the only one of these three a touch device
+   actually fires, so it is what stops an icon-only control from being
+   unlearnable on a phone. Pressing any [data-tip] control reveals its chip
+   for as long as the finger is down. Costs no layout and no new element.
+   :hover is gated behind (hover: hover) so tapping a control on iOS/iPadOS
+   never leaves a sticky tooltip floating over the card. */
+/* Tooltips anchored at the right edge of the bar flip their alignment so they
+   don't spill off-screen. */
+[data-tip][data-tip-align="right"]::before {
+  left: auto;
+  right: 0;
+  transform: translate(0, -4px);
+}
+[data-tip][data-tip-align="right"]:focus-visible::before,
+[data-tip][data-tip-align="right"]:active::before {
+  transform: translate(0, 0);
+}
+@media (hover: hover) {
+  [data-tip][data-tip-align="right"]:hover::before {
+    transform: translate(0, 0);
+  }
+}
+
+/* Card-header tooltips: every glass card is its own stacking context
+   (backdrop-filter) with overflow:hidden, so a tooltip near a card edge
+   was clipped and painted under later-DOM sibling cards. Two moves:
+   1. Anchor header-action tooltips to the RIGHT so they grow into the
+      card, never past its edge.
+   2. Lift the whole card + board cell above its siblings while one of its
+      tooltips is showing. */
+.app-header__actions [data-tip]::before,
+.card-header-actions [data-tip]::before {
+  left: auto;
+  right: 0;
+  transform: translate(0, -4px);
+}
+.app-header__actions [data-tip]:focus-visible::before,
+.app-header__actions [data-tip]:active::before,
+.card-header-actions [data-tip]:focus-visible::before,
+.card-header-actions [data-tip]:active::before {
+  transform: translate(0, 0);
+}
+@media (hover: hover) {
+  .app-header__actions [data-tip]:hover::before,
+  .card-header-actions [data-tip]:hover::before {
+    transform: translate(0, 0);
+  }
+}
+/* :active belongs on BOTH of these, not just the generic rule above — it is
+   the only one of the three a touch device fires, and without it a pressed
+   card-header tooltip kept the -4px resting offset and, worse, never lifted
+   its card's z-index, so it was clipped under the next sibling card exactly
+   the way this rule was written to prevent. */
+.board-cell:has([data-tip]:focus-visible),
+.board-cell:has([data-tip]:active),
+.dashboard-card:has([data-tip]:focus-visible),
+.dashboard-card:has([data-tip]:active) {
+  position: relative;
+  /* Lift above sibling cards (--z-dropdown: 25) while staying below fixed .app-footer (35) and .app-header (50). */
+  z-index: calc(var(--z-drawer) - 10);
+}
+@media (hover: hover) {
+  .board-cell:has([data-tip]:hover),
+  .dashboard-card:has([data-tip]:hover) {
+    position: relative;
+    z-index: calc(var(--z-drawer) - 10);
+  }
+}
+/* Active board/list drag: suppress accidental text selection and tooltips so
+   moving a card never highlights prose or drags a floating chip behind it. */
+html.is-board-dragging {
+  user-select: none;
+  -webkit-user-select: none;
+}
+html.is-board-dragging [data-tip]::before {
+  opacity: 0 !important;
+}
+
+/* ===================================================================
+   CANVAS BACKGROUND + MODULE SYSTEM
+   ================================================================ */
+
+.mapper-scene {
+  /* dvh tracks the iOS URL bar; the vh line is the no-dvh fallback. */
+  min-height: 100vh;
+  min-height: 100dvh;
+  position: relative;
+  /* Layer 0, LUMINOUS AMBIENT DESK: airy Spellbreak-inspired multi-orb warm
+     glow breathing behind frosted cream glass cards. */
+  background: var(--gradient-bg);
+  background-attachment: fixed;
+  /* clip, NOT hidden: hidden makes the scene a (never-scrolling) scroll
+     container, which kills the footer's position:sticky. */
+  overflow: clip;
+}
+
+/* The porch gets its own warmer sunrise over the same desk family (Pablo,
+   Sept 28: "a slightly warmer sunrise gradient, still subtle and airy"). */
+.mapper-scene:has(.porch) {
+  background: var(--surface-dawn);
+}

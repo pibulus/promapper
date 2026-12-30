@@ -1,0 +1,920 @@
+/* ===================================================================
+   BOARD SIZE SYSTEM — 1 : 2 : 3, newspaper thirds.
+   Every card is one pillar wide; heights are fixed row units:
+   small = 1, medium = 2, tall = 3. Two smalls make a medium, a tall
+   levels with medium + small or three smalls — the grid computes it
+   exactly, gaps included. (Was 1:2:4 — powers of two read as a
+   checkerboard; thirds settle like masonry.) The canvas is the one
+   exception: full row, fixed height, not resizable.
+   ================================================================ */
+/* (grid-auto-rows + --board-row live on .dashboard-grid up in the MODULES
+   section — one rule, no cascade-order dependency.) */
+.board-cell--small {
+  grid-row: span 1;
+}
+.board-cell--medium {
+  grid-row: span 2;
+}
+.board-cell--tall {
+  grid-row: span 3;
+}
+.board-cell--canvas {
+  grid-column: 1 / -1;
+  grid-row: span 3;
+}
+/* Cards fill their cells; bodies take the leftover height and scroll. */
+.board-cell .dashboard-card {
+  display: flex;
+  flex-direction: column;
+}
+.board-cell .dashboard-card-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
+}
+
+/* Mobile (< 768px): the grid is a single column, so desktop masonry row spans
+   (span 1/2/3 × 10.5rem = up to 504px fixed height per card) boxed short cards
+   into hollow tall rectangles. Let cards size naturally to their content on
+   phones while keeping the map/canvas roomy and capping ultra-long transcripts. */
+@media (max-width: 767px) {
+  .dashboard-grid {
+    grid-auto-rows: auto;
+    row-gap: 1.15rem;
+  }
+  .board-cell--small,
+  .board-cell--medium,
+  .board-cell--tall {
+    grid-row: auto;
+  }
+  .board-cell--canvas {
+    grid-row: auto;
+    min-height: 22rem;
+  }
+  .board-cell:not(.board-cell--canvas) .dashboard-card-body {
+    max-height: 26rem;
+    overflow-y: auto;
+  }
+}
+
+@media (pointer: coarse) {
+  .dashboard-grid {
+    row-gap: 1.15rem;
+  }
+}
+
+/* ===================================================================
+   BOARD ENTRANCE — zero-FOUC CSS stagger (replaces runtime anime.js).
+   Clears itself cleanly so .board-cell never carries permanent inline
+   transform/opacity at rest (keeping WebKit 3D FlipCards and GPU memory
+   completely clean).
+   =================================================================== */
+@keyframes board-cell-arrive {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+@keyframes board-cell-size-pulse {
+  0% {
+    scale: 1;
+  }
+  38% {
+    scale: 0.986;
+  }
+  100% {
+    scale: 1;
+  }
+}
+@keyframes board-socket-in {
+  from {
+    opacity: 0;
+    scale: 0.985;
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+  }
+}
+.dashboard-grid.is-entering > .board-cell {
+  animation: board-cell-arrive 360ms cubic-bezier(0.22, 1.12, 0.36, 1)
+    calc(var(--enter-i, 0) * 42ms) backwards;
+}
+.dashboard-grid.is-entering > .board-cell.is-lifting,
+.dashboard-grid.is-entering > .board-cell.is-settling {
+  animation: none;
+}
+
+/* ===================================================================
+   BOARD DRAG — pick up a card, the board re-packs around it
+   Outer `.board-cell` stays anchored in the CSS grid slot (rendering the
+   warm dashed drop-slot socket while `.is-lifting`); inner `.board-cell__lift`
+   handles 120Hz pointer-follow `translate3d` + smooth independent `scale`
+   and velocity-damped `rotate(--drag-tilt)`.
+   ================================================================ */
+.board-cell {
+  position: relative;
+}
+.board-cell__lift {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+/* Card headers are grab surfaces (mouse/pen 5px threshold, touch 220ms hold).
+   Suppress text selection / iOS callout at rest so touch long-press never
+   highlights header copy before drag engages. */
+.board-cell .dashboard-card-header {
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.board-cell.is-lifting,
+.board-cell.is-lifting .dashboard-card-header {
+  cursor: grabbing;
+}
+/* Subtle touch hold charge feedback during the 220ms press before lift. */
+.board-cell.is-press-charging > .board-cell__lift {
+  scale: 0.985;
+  transition: scale 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+/* Warm dashed drop-slot socket sitting right inside the live target grid cell
+   while the card floats above it. */
+.board-cell.is-lifting::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: 14px;
+  border: 2px dashed color-mix(in srgb, var(--accent-ink) 48%, transparent);
+  background: color-mix(in srgb, var(--accent-ink) 6%, transparent);
+  pointer-events: none;
+  animation: board-socket-in 160ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+/* Lifted card floats above every sibling & tooltip (30), below fixed footer (35). */
+.board-cell.is-lifting > .board-cell__lift {
+  z-index: 34;
+  scale: 1.022;
+  rotate: var(--drag-tilt, 0deg);
+}
+.board-cell.is-lifting .dashboard-card {
+  box-shadow: 8px 10px 0 0
+    color-mix(in srgb, var(--accent-ink) 52%, var(--soft-black));
+  border-color: var(--accent-ink);
+}
+/* Landed cell stays elevated while gliding into its settled slot; scale,
+   rotate, shadow, and border ease back down in lockstep with drop flight. */
+.board-cell.is-settling > .board-cell__lift {
+  z-index: 34;
+  scale: 1;
+  rotate: 0deg;
+}
+/* One-shot arrival bloom for newly added modules/cards. */
+.board-cell__lift.is-arriving {
+  animation: board-cell-arrive 320ms cubic-bezier(0.22, 1.1, 0.36, 1) both;
+}
+/* Subtle physical settle feedback on S/M/L card resize. */
+.board-cell__lift.is-size-pulsing {
+  animation: board-cell-size-pulse 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dashboard-grid.is-entering > .board-cell,
+  .board-cell__lift.is-arriving,
+  .board-cell__lift.is-size-pulsing,
+  .board-cell.is-lifting::before {
+    animation: none;
+  }
+  .board-cell.is-press-charging > .board-cell__lift,
+  .board-cell.is-lifting > .board-cell__lift {
+    scale: 1;
+    rotate: 0deg;
+  }
+}
+
+/* Reset row in the rack modal — only shows once an arrangement exists. */
+.module-rack-reset {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.9rem;
+  padding: 0.4rem 0.9rem;
+  font-size: var(--small-size);
+  color: var(--color-text-secondary);
+  background: transparent;
+  border: var(--border-width) dashed var(--color-border);
+  border-radius: var(--border-radius-sm);
+  cursor: pointer;
+  transition:
+    border-color var(--transition-fast),
+    color var(--transition-fast),
+    transform var(--transition-fast);
+}
+.module-rack-reset:hover {
+  border-color: color-mix(in srgb, var(--accent-ink) 35%, var(--color-border));
+  color: var(--accent-ink);
+  transform: translateY(-1px);
+}
+
+/* ===================================================================
+   THE MEMBRANE + THE TABLE — the porch's second screen (PorchTable.tsx).
+   Native scroll snap, scoped to the porch by :has() so the dashboard never
+   snaps: a nudge that doesn't make it halfway springs back to the mic, one
+   that does lands flush on the table. No JS, no scroll-jacking, no reveal
+   animations — the page is simply two screens with a hard edge between.
+   ================================================================ */
+
+html:has(.porch) {
+  scroll-snap-type: y proximity;
+  scroll-padding-top: var(--header-height);
+}
+
+/* Mandatory only where the table fits on one screen (it measures ~700px of
+   content, so 780 = a 1440×900 Mac's real viewport with browser chrome).
+   Where it runs taller — phones, short laptops — proximity keeps free
+   scrolling inside it; a mandatory snap on an oversized section fights the
+   thumb. */
+@media (min-width: 1025px) and (min-height: 780px) {
+  html:has(.porch) {
+    scroll-snap-type: y mandatory;
+  }
+}
+
+.mapper-stage,
+.porch-table {
+  scroll-snap-align: start;
+}
+
+/* main's pt-4: the stage's snap position is then exactly scrollTop 0, the
+   page as it loads — no nudge on arrival. */
+.mapper-stage {
+  scroll-margin-top: 1rem;
+}
+
+/* The lip — a tab on the table's edge, wearing the table's colour, sitting
+   over the fold. It overlaps the edge rule by 2px (and paints above it), so
+   it reads as part of the table, not a button floating on the sky. */
+.porch-cue {
+  position: relative;
+  z-index: 1;
+  align-self: center;
+  margin-top: clamp(1.25rem, 4vh, 2.5rem);
+  margin-bottom: -3px;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 1.1rem 0.6rem;
+  background: var(--table-ground);
+  border: 3px solid var(--ink-carbon);
+  border-bottom: none;
+  border-radius: 8px 8px 0 0;
+  color: var(--ink-carbon);
+  font-size: 0.85rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.porch-cue .fa {
+  font-size: 0.7rem;
+  transition: transform var(--transition-fast);
+}
+
+.porch-cue:hover .fa,
+.porch-cue:focus-visible .fa {
+  transform: translateY(2px);
+}
+
+/* Once the membrane's crossed, the lip would sit behind the 96%-opaque
+   header as a ghost label. It fades over the first stretch of scroll —
+   scroll-driven, opacity only, so it costs the compositor nothing. Where
+   scroll timelines aren't supported it simply stays put. */
+@supports (animation-timeline: scroll()) {
+  .porch-cue {
+    animation: porch-cue-out linear both;
+    animation-timeline: scroll(root);
+    animation-range: 0 30vh;
+  }
+
+  @keyframes porch-cue-out {
+    to {
+      opacity: 0;
+    }
+  }
+}
+
+.porch-table {
+  position: relative;
+  /* A whole screen under the header, so the snap lands flush and the table
+     owns the view. */
+  min-height: calc(100dvh - var(--header-height));
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "head doors"
+    "grid grid"
+    "loop loop";
+  align-content: center;
+  gap: clamp(1rem, 2.8vh, 2rem) 2rem;
+  /* Top: clear of the footer + peek at scroll 0, so the heading never shows
+     through the (97%-opaque) footer as a ghost before the membrane's
+     crossed. Bottom: clear of the footer once it has been. */
+  padding-block: calc(var(--porch-footer) + var(--porch-peek) + 0.75rem)
+    calc(var(--porch-footer) + clamp(1rem, 3vh, 2rem));
+  /* Full-bleed SKY, edge to edge: negative margins reach into <main>'s own
+     gutter (px-2.5, sm:px-6) — never 100vw, which counts the scrollbar and
+     would give <main> (overflow-y:auto, so x auto too) a sideways scroll.
+     The padding puts the content back on the dashboard's 80rem column. */
+  --porch-gutter: 0.625rem;
+  margin-inline: calc(-1 * var(--porch-gutter));
+  padding-inline: calc(
+    var(--porch-gutter) + max(0px, (100% - 80rem) / 2)
+  );
+  background: var(--surface-sky);
+  /* The membrane itself: the dashboard board's 3px carbon rim. */
+  border-top: 3px solid var(--ink-carbon);
+}
+
+@media (min-width: 640px) {
+  .porch-table {
+    --porch-gutter: 1.5rem;
+  }
+}
+
+.porch-table__head {
+  grid-area: head;
+  max-width: 52rem;
+}
+
+/* The index stamp that files this board, same idiom as the dashboard's
+   SESSION // ACTIVE. It's a graphic label, so it keeps the stamp's mono
+   caps; the heading and lede under it speak Inter. */
+.porch-table__kicker {
+  margin-bottom: 0.9rem;
+}
+
+.porch-table__title {
+  margin: 0;
+  font-size: clamp(1.7rem, 3.2vw, 2.6rem);
+  font-weight: 900;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+  color: var(--ink-carbon);
+}
+
+.porch-table__lede {
+  margin-top: 0.6rem;
+  font-size: 1rem;
+  line-height: 1.5;
+  color: var(--ink-carbon);
+  text-wrap: pretty;
+}
+
+.porch-table__grid {
+  grid-area: grid;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(1rem, 2.4vw, 2rem);
+  align-items: start;
+}
+
+/* A specimen = a fun-size real card + one line about what it does, squared
+   up on the board like index cards in a tray (Tokyo functionalism — the
+   crooked scrapbook lay went with the pastel sky). */
+.porch-specimen {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+/* Pictures of the tool, not the tool: nothing inside takes a pointer, so no
+   checkbox scales, no chip hovers, no text cursor lies about being usable. */
+.porch-card {
+  height: auto;
+  pointer-events: none;
+}
+
+.porch-card__body {
+  display: block;
+  padding: var(--card-padding);
+}
+
+.porch-card .transcript-content {
+  font-size: 0.78rem;
+}
+
+/* Fun-size rhythm. !important only because formatTranscriptSafe writes its
+   spacing as inline styles. */
+.porch-card .transcript-utterance {
+  margin-bottom: 0.8rem !important;
+}
+
+.porch-card .transcript-utterance:last-child {
+  margin-bottom: 0 !important;
+}
+
+.porch-actions {
+  list-style: none;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.porch-action {
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 0.6rem;
+}
+
+.porch-action__words {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+.porch-actions .action-item-description {
+  -webkit-line-clamp: unset;
+  font-size: 0.78rem;
+}
+
+.porch-actions .action-item-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.porch-actions .action-item-checkbox-button {
+  flex-shrink: 0;
+  margin-top: 0.1rem;
+}
+
+.porch-map {
+  width: 100%;
+  height: auto;
+  padding: 0.5rem 0.25rem;
+}
+
+.porch-map path {
+  fill: none;
+  stroke: var(--line-ink);
+  stroke-opacity: 0.55;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.porch-map circle {
+  fill: var(--soft-cream);
+  stroke: color-mix(in srgb, var(--color-accent) 40%, transparent);
+  stroke-width: 4;
+}
+
+.porch-map__emoji {
+  font-size: 15px;
+  text-anchor: middle;
+}
+
+/* Node labels on the porch specimen match the real map's crisp display font,
+   with a paper halo so an edge passing behind never scratches through a word. */
+.porch-map__label {
+  font-family: var(--font-display);
+  font-size: 10.5px;
+  font-weight: 700;
+  text-anchor: middle;
+  fill: var(--soft-black);
+  paint-order: stroke;
+  stroke: color-mix(in srgb, var(--color-accent) 5%, #fffdf8);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+
+.porch-note {
+  padding-inline: 0.25rem;
+  font-size: 0.92rem;
+  font-weight: 500;
+  line-height: 1.45;
+  color: var(--soft-black);
+  text-wrap: pretty;
+}
+
+.porch-loop {
+  grid-area: loop;
+  list-style: none;
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem clamp(1rem, 2.4vw, 2rem);
+}
+
+.porch-loop li {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  font-size: 0.92rem;
+  line-height: 1.45;
+  color: var(--soft-black);
+}
+
+/* Bullets are stamped stationery badges, one spot ink each — highlighter,
+   riso, kraft — never the rolled theme accent. */
+.porch-loop .fa {
+  flex-shrink: 0;
+  display: inline-grid;
+  place-items: center;
+  width: 1.6rem;
+  height: 1.6rem;
+  font-size: 0.72rem;
+  color: var(--ink-carbon);
+  background: var(--spot-fluro-yellow);
+  border: 1.5px solid var(--ink-carbon);
+  border-radius: 3px;
+  box-shadow: var(--shadow-button);
+}
+.porch-loop li:nth-child(2) .fa {
+  background: var(--spot-riso-pink);
+}
+.porch-loop li:nth-child(3) .fa {
+  background: var(--ink-kraft);
+}
+
+/* Desktop: the way in sits beside the heading, so it's on screen the moment
+   the table lands. Narrower screens drop it to the end of the reading path
+   (below), after the specimens have made their case. */
+.porch-doors {
+  grid-area: doors;
+  align-self: end;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem 1.75rem;
+}
+
+/* The table's own way in — a fluro highlighter slab, never the rolled theme
+   accent (a cold blue roll put corporate primary on the warm table). */
+.porch-door {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.8rem 1.4rem;
+  border-radius: 6px;
+  border: 3px solid var(--ink-carbon);
+  background: var(--spot-fluro-yellow);
+  color: var(--ink-carbon);
+  font-size: 0.95rem;
+  font-weight: 800;
+  text-decoration: none;
+  box-shadow: 4px 4px 0 0 var(--ink-carbon);
+  transition:
+    transform var(--transition-fast),
+    box-shadow var(--transition-fast),
+    background var(--transition-fast);
+}
+
+.porch-door:hover,
+.porch-door:focus-visible {
+  transform: translate(-1px, -1px);
+  box-shadow: 5px 5px 0 0 var(--ink-carbon);
+}
+
+.porch-door:active {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0 0 var(--ink-carbon);
+}
+
+.porch-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  color: var(--soft-black);
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 3px;
+}
+
+/* The porch footer speaks Inter too; the project slot on the dashboard keeps
+   its own recipe. */
+.app-footer__brand--porch {
+  font-family: var(--font-display);
+}
+
+@media (max-width: 1024px) {
+  .porch-table {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "head"
+      "grid"
+      "loop"
+      "doors";
+  }
+
+  .porch-doors {
+    align-self: start;
+  }
+
+  /* Two across; the map takes the full row under them, capped so it stays
+     fun-size instead of poster-size. */
+  .porch-table__grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .porch-table__grid > .porch-specimen:last-child {
+    grid-column: 1 / -1;
+    width: min(100%, 26rem);
+    justify-self: center;
+  }
+
+  .porch-loop {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .porch-table__grid {
+    grid-template-columns: 1fr;
+  }
+
+  .porch-table__grid > .porch-specimen:last-child {
+    width: 100%;
+  }
+}
+
+/* ===================================================================
+   TACTILE LOADER — Pastel-Punk / Tokyo Hi-Fi In-Between
+   ================================================================ */
+.tactile-loader-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: calc(var(--z-header, 1000) + 100);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(31, 28, 24, 0.55);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  padding: 1.5rem;
+}
+
+.tactile-loader-wrap {
+  position: relative;
+  max-width: 440px;
+  width: 100%;
+  border-radius: 22px;
+}
+
+.tactile-loader-glow {
+  position: absolute;
+  inset: -3px;
+  border-radius: 22px;
+  background: linear-gradient(
+    135deg,
+    var(--spot-riso-pink),
+    var(--ink-mandarin),
+    var(--spot-fluro-yellow),
+    var(--spot-electric-cyan),
+    var(--spot-riso-pink)
+  );
+  animation: tactile-glow-breathe 2.6s ease-in-out infinite;
+  z-index: 1;
+}
+
+.tactile-loader-card {
+  position: relative;
+  z-index: 2;
+  background: var(--paper-cream);
+  border: 3px solid var(--ink-carbon);
+  border-radius: 20px;
+  padding: 1.75rem 2rem;
+  box-shadow: 6px 6px 0px var(--ink-carbon);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  animation: tactile-float 3s ease-in-out infinite;
+}
+
+.tactile-loader-header {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 1rem;
+}
+
+.tactile-loader-led {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--spot-fluro-yellow);
+  border: 1.5px solid var(--ink-carbon);
+  box-shadow: 0 0 8px var(--spot-fluro-yellow);
+  animation: tactile-led-blink 0.9s ease-in-out infinite alternate;
+}
+
+.tactile-loader-emoji-slot {
+  margin-bottom: 0.65rem;
+  height: 3.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.tactile-loader-emoji {
+  font-size: 2.8rem;
+  display: inline-block;
+  animation: tactile-emoji-pulse 1.6s ease-in-out infinite;
+  filter: drop-shadow(0 0 10px rgba(255, 106, 194, 0.45));
+}
+
+.tactile-loader-title {
+  font-family: var(--font-inter, sans-serif);
+  font-size: 1.3rem;
+  font-weight: 800;
+  color: var(--ink-carbon);
+  margin: 0 0 0.4rem 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  line-height: 1.25;
+}
+
+.tactile-bounce-letter {
+  display: inline-block;
+  animation: tactile-letter-bounce 1.4s infinite cubic-bezier(0.34, 1.56, 0.64,
+    1);
+  animation-delay: var(--char-delay, 0s);
+}
+
+.tactile-loader-sub {
+  font-family: var(--font-mono, monospace);
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--color-text-secondary);
+  margin: 0 0 1.25rem 0;
+  letter-spacing: 0.02em;
+  min-height: 1.3em;
+}
+
+.tactile-loader-track {
+  width: 100%;
+  height: 8px;
+  background: var(--ink-kraft, #eadcc9);
+  border: 2px solid var(--ink-carbon);
+  border-radius: 999px;
+  overflow: hidden;
+  position: relative;
+}
+
+.tactile-loader-bar {
+  height: 100%;
+  width: 45%;
+  background: linear-gradient(90deg, var(--ink-mandarin),
+    var(--spot-riso-pink));
+  border-radius: 999px;
+  animation: tactile-track-slide 1.5s ease-in-out infinite alternate;
+}
+
+/* Sample Take — demoted Sept 29 2026 (Pablo: it competed visually with Start
+   Recording as a second hard-bordered slab). Now a quiet text link tucked
+   into the paste tray, bottom-left, opposite the file-add chip — no border,
+   no shadow, just an underline on hover. */
+.mapper-sample-take-btn {
+  position: absolute;
+  bottom: 12px;
+  left: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.3rem 0.4rem;
+  background: none;
+  border: none;
+  font-family: var(--font-inter, sans-serif);
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--ink-muted);
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  transition: color var(--transition-fast), text-decoration-color
+    var(--transition-fast);
+  white-space: nowrap;
+  min-height: 36px;
+}
+
+@media (pointer: coarse) {
+  .mapper-sample-take-btn {
+    min-height: 44px;
+  }
+}
+
+.mapper-sample-take-btn:hover,
+.mapper-sample-take-btn:focus-visible {
+  color: var(--ink-secondary);
+  text-decoration-color: currentColor;
+}
+
+.mapper-sample-take-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.mapper-sample-take-btn .sample-icon {
+  font-size: 0.9rem;
+  display: inline-block;
+  animation: tactile-dice-wiggle 3s ease-in-out infinite;
+}
+
+@keyframes tactile-letter-bounce {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  35% {
+    transform: translateY(-8px) scale(1.08);
+  }
+  60% {
+    transform: translateY(2px);
+  }
+}
+
+@keyframes tactile-emoji-pulse {
+  0%,
+  100% {
+    transform: scale(1) rotate(0deg);
+  }
+  50% {
+    transform: scale(1.12) rotate(4deg);
+  }
+}
+
+@keyframes tactile-float {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+@keyframes tactile-track-slide {
+  0% {
+    transform: translateX(-25%) scaleX(0.75);
+  }
+  100% {
+    transform: translateX(165%) scaleX(1.1);
+  }
+}
+
+@keyframes tactile-led-blink {
+  0% {
+    opacity: 0.4;
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1.2);
+  }
+}
+
+@keyframes tactile-glow-breathe {
+  0%,
+  100% {
+    opacity: 0.72;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tactile-loader-glow,
+  .tactile-loader-card,
+  .tactile-loader-led,
+  .tactile-loader-emoji,
+  .tactile-bounce-letter,
+  .tactile-loader-bar,
+  .mapper-sample-take-btn .sample-icon {
+    animation: none;
+  }
+}
+
+@keyframes tactile-dice-wiggle {
+  0%,
+  80%,
+  100% {
+    transform: rotate(0deg);
+  }
+  85% {
+    transform: rotate(-12deg);
+  }
+  95% {
+    transform: rotate(12deg);
+  }
+}

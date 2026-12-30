@@ -10,6 +10,7 @@
  */
 
 import { useEffect, useState } from "preact/hooks";
+import { useBodyScrollLock } from "../utils/useOverlay.ts";
 
 interface TactileLoaderProps {
   isOpen: boolean;
@@ -40,6 +41,8 @@ export default function TactileLoader({
   const [emojiIndex, setEmojiIndex] = useState(0);
   const [messageIndex, setMessageIndex] = useState(0);
 
+  useBodyScrollLock(isOpen);
+
   useEffect(() => {
     if (!isOpen) return;
 
@@ -53,14 +56,9 @@ export default function TactileLoader({
       setMessageIndex((prev) => (prev + 1) % VIBEY_MESSAGES.length);
     }, 2000);
 
-    // Prevent body scroll when loader is active
-    const originalOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-
     return () => {
       clearInterval(emojiTimer);
       clearInterval(messageTimer);
-      document.body.style.overflow = originalOverflow;
     };
   }, [isOpen]);
 

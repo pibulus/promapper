@@ -47,7 +47,7 @@ import {
   hasCachedOfflineWhisper,
   transcribeWithOfflineWhisper,
 } from "../utils/offlineWhisper.ts";
-import { cancelLiveStreamHandoff } from "../utils/liveStreamHandoff.ts";
+import { audioExtForMime } from "../utils/download.ts";
 import { t } from "../utils/i18n.ts";
 
 // Module-level so pasted text survives the hero unmounting during processing
@@ -183,7 +183,6 @@ export default function UploadIsland(
       deepgramClientRef.current.disconnect();
       deepgramClientRef.current = null;
     }
-    void cancelLiveStreamHandoff(true);
     cleanup();
 
     const selectedMode = captureModeSignal.value;
@@ -554,11 +553,7 @@ export default function UploadIsland(
           return localRes.json();
         }
 
-        const ext = audioBlob.type.includes("mp4")
-          ? "m4a"
-          : audioBlob.type.includes("ogg")
-          ? "ogg"
-          : "webm";
+        const ext = audioExtForMime(audioBlob.type);
         const formData = new FormData();
         formData.append("audio", audioBlob, `recording.${ext}`);
         const speakerCount = expectedSpeakersSignal.value;

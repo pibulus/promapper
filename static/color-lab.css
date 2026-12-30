@@ -1,0 +1,163 @@
+/* ===================================================================
+   COLOR LAB — /dev/colors tuning bench (dev-only route)
+   ================================================================ */
+.color-lab {
+  display: grid;
+  grid-template-columns: 340px 1fr;
+  height: 100vh;
+  background: var(--gradient-bg);
+}
+.color-lab-panel {
+  padding: 1.1rem 1.2rem 2rem;
+  overflow-y: auto;
+  background: var(--surface-cream);
+  border-right: 2px solid var(--line-ink);
+}
+.color-lab-panel h1 {
+  font-size: 1.1rem;
+  font-weight: 800;
+  color: var(--color-text);
+}
+.color-lab-panel h2 {
+  margin-top: 1.1rem;
+  font-size: var(--small-size);
+  font-weight: 700;
+  color: var(--accent-ink);
+}
+.color-lab-hint {
+  font-size: var(--tiny-size);
+  color: var(--color-text-secondary);
+  margin: 0.3rem 0 0.8rem;
+}
+.color-lab-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.9rem;
+}
+.color-lab-swatch {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: var(--tiny-size);
+  color: var(--color-text-secondary);
+}
+.color-lab-swatch i {
+  width: 1.15rem;
+  height: 1.15rem;
+  border-radius: 6px;
+  border: 1.5px solid var(--line-ink);
+}
+.color-lab-swatch code {
+  font-size: 0.68rem;
+}
+.color-lab-slider {
+  display: block;
+  margin: 0.45rem 0;
+  font-size: var(--tiny-size);
+  color: var(--color-text);
+}
+.color-lab-slider span {
+  display: flex;
+  justify-content: space-between;
+}
+.color-lab-slider input {
+  width: 100%;
+  accent-color: var(--color-accent);
+}
+.color-lab-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-top: 0.4rem;
+}
+.color-lab-chips button {
+  padding: 0.22rem 0.55rem 0.22rem 0.4rem;
+  border: 1.5px solid var(--line-ink);
+  border-radius: 999px;
+  background: var(--surface-white-warm);
+  color: var(--color-text);
+  font-size: 0.7rem;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+}
+.color-lab-chips button::before {
+  content: "";
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 50%;
+  background: var(--chip);
+  border: 1px solid rgba(30, 23, 20, 0.35);
+}
+.color-lab-chips button:hover {
+  transform: translateY(-1px);
+}
+.color-lab-pairs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.35rem;
+  margin: 0.4rem 0 0.9rem;
+}
+.color-lab-pairs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.3rem 0.45rem;
+  border: 1.5px solid var(--line-ink);
+  border-radius: var(--border-radius-sm);
+  background: var(--surface-white-warm);
+  color: var(--color-text);
+  font-size: 0.7rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.color-lab-pairs button i {
+  width: 0.8rem;
+  height: 0.8rem;
+  border-radius: 4px;
+  border: 1px solid rgba(30, 23, 20, 0.3);
+  flex-shrink: 0;
+}
+.color-lab-pairs button:hover {
+  transform: translateY(-1px);
+}
+.color-lab-frame {
+  /* Render the app at desktop width inside the pane (scaled down) so the
+     preview shows the real grid, not the tablet stack. */
+  width: 133.4%;
+  height: 133.4%;
+  transform: scale(0.75);
+  transform-origin: 0 0;
+  border: 0;
+}
+
+.color-lab-harmony {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.15rem 0.35rem;
+  border: 1px dashed var(--color-border);
+  border-radius: 8px;
+}
+.color-lab-harmony em {
+  font-style: normal;
+  font-size: 0.66rem;
+  font-weight: 700;
+  color: var(--color-text-secondary);
+}
+.color-lab-swap {
+  margin: 0.5rem 0 0.2rem;
+  padding: 0.3rem 0.6rem;
+  border: 1.5px solid var(--line-ink);
+  border-radius: var(--border-radius-sm);
+  background: var(--surface-white-warm);
+  color: var(--color-text);
+  font-size: 0.7rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.color-lab-swap:hover {
+  transform: translateY(-1px);
+}

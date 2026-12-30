@@ -16,7 +16,6 @@ import { getLocale } from "./i18n.ts";
 import { supporterPassTier } from "./supporter-pass.ts";
 
 const LOCAL_WHISPER_STORAGE_KEY = "pm_local_whisper";
-const LOCAL_WHISPER_MODEL_KEY = "pm_local_whisper_model";
 const TARGET_SAMPLE_RATE = 16000;
 
 export type WhisperModelTier = "tiny" | "base" | "small";
@@ -99,15 +98,6 @@ export function setLocalWhisperPreference(enabled: boolean): void {
 
 export function getLocalWhisperModel(): WhisperModelTier {
   return detectOptimalWhisperTier();
-}
-
-export function setLocalWhisperModel(tier: WhisperModelTier): void {
-  if (typeof localStorage === "undefined") return;
-  try {
-    localStorage.setItem(LOCAL_WHISPER_MODEL_KEY, tier);
-  } catch {
-    // Ignore blocked or full storage
-  }
 }
 
 function getWorker(): Worker {

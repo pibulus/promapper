@@ -32,11 +32,6 @@ export async function ensureApiSession(): Promise<void> {
   return inFlightSession;
 }
 
-export async function logoutSession(): Promise<void> {
-  if (typeof window === "undefined") return;
-  await fetch("/api/auth", { method: "DELETE" });
-}
-
 async function promptForToken(): Promise<void> {
   if (typeof window === "undefined") return;
 

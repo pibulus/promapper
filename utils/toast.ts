@@ -231,32 +231,6 @@ export async function copyToClipboard(text: string): Promise<boolean> {
 }
 
 /**
- * Format a date with standard options
- */
-export function formatDate(
-  date: string | Date,
-  options: Intl.DateTimeFormatOptions = {},
-): string {
-  const defaultOptions: Intl.DateTimeFormatOptions = {
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-    hour12: true,
-  };
-
-  const dateObj = date instanceof Date ? date : new Date(date);
-
-  try {
-    return dateObj.toLocaleString("en-US", { ...defaultOptions, ...options });
-  } catch (err) {
-    console.error("Error formatting date:", err);
-    return "Unknown date";
-  }
-}
-
-/**
  * The one place a caught error becomes a toast.
  *
  * Two rules the four call sites kept getting wrong by hand:

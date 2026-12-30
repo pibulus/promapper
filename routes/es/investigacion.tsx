@@ -1,5 +1,5 @@
 import VerticalLandingHead from "../../components/VerticalLandingHead.tsx";
-import VerticalStudioIsland from "../../islands/VerticalStudioIsland.tsx";
+import VerticalLandingPage from "../../components/VerticalLandingPage.tsx";
 
 export default function InvestigacionLandingPage() {
   return (
@@ -11,7 +11,7 @@ export default function InvestigacionLandingPage() {
         description="Convierte entrevistas, testimonios y notas de campo en grafos de temas conectados, transcripciones por hablante y reportes de Preguntas No Hechas — local en tu navegador."
         breadcrumbLabel="Investigación y Entrevistas"
       />
-      <VerticalStudioIsland kind="research" lang="es" />
+      <VerticalLandingPage kind="research" lang="es" />
     </>
   );
 }

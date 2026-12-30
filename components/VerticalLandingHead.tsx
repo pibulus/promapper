@@ -1,5 +1,9 @@
 import { Head } from "$fresh/runtime.ts";
-import { VERTICAL_CONFIG, type VerticalKind } from "../utils/verticalConfig.ts";
+import {
+  VERTICAL_CONFIG,
+  type VerticalKind,
+  type VerticalOffer,
+} from "../utils/verticalConfig.ts";
 
 export interface VerticalLandingHeadProps {
   kind: VerticalKind;
@@ -7,6 +11,59 @@ export interface VerticalLandingHeadProps {
   title: string;
   description: string;
   breadcrumbLabel: string;
+  appName?: string;
+  ogImageAlt?: string;
+}
+
+function defaultOffers(lang: "en" | "es"): readonly VerticalOffer[] {
+  if (lang === "es") {
+    return [
+      {
+        name: "Mesa de Trabajo Gratuita",
+        price: "0",
+        priceCurrency: "AUD",
+        description:
+          "Mapas locales ilimitados, 8 formatos de exportación y soporte para llave propia (BYOK)",
+      },
+      {
+        name: "Pase Individual ProMapper (1 Año)",
+        price: "49",
+        priceCurrency: "AUD",
+        description:
+          "60 min/día de audio en la nube + transcripción local ilimitada con Whisper, salas en vivo con voz y enlaces permanentes — sin cobros automáticos",
+      },
+      {
+        name: "Pase de Gremio, Laboratorio y Práctica (1 Año)",
+        price: "99",
+        priceCurrency: "AUD",
+        description:
+          "Hasta 5 lugares, sesiones maratónicas de 4 horas con auto-guardado cada 15 min, 120 horas/año de audio en la nube + Whisper local ilimitado",
+      },
+    ];
+  }
+  return [
+    {
+      name: "Free Workshop Table",
+      price: "0",
+      priceCurrency: "AUD",
+      description:
+        "Unlimited local maps, all 8 Markdown export formats, and free BYOK key routing",
+    },
+    {
+      name: "ProMapper 1-Year Solo Pass",
+      price: "49",
+      priceCurrency: "AUD",
+      description:
+        "60 mins/day high-speed cloud audio + unlimited On-Device Whisper, live voice rooms, and permanent share links — no auto-renewal",
+    },
+    {
+      name: "ProMapper 1-Year Guild, Lab & Practice Pass",
+      price: "99",
+      priceCurrency: "AUD",
+      description:
+        "Up to 5 seats, 4-hour marathon sessions with rolling 15-min auto-appends, 120 hrs/yr cloud audio + unlimited On-Device Whisper",
+    },
+  ];
 }
 
 export default function VerticalLandingHead({
@@ -15,11 +72,15 @@ export default function VerticalLandingHead({
   title,
   description,
   breadcrumbLabel,
+  appName,
+  ogImageAlt,
 }: VerticalLandingHeadProps) {
-  const copy = VERTICAL_CONFIG[kind][lang];
+  const entry = VERTICAL_CONFIG[kind];
+  const copy = entry[lang];
   const enUrl = `https://promapper.app${copy.enPath}`;
   const esUrl = `https://promapper.app${copy.esPath}`;
   const canonicalUrl = lang === "es" ? esUrl : enUrl;
+  const offers = copy.offers ?? defaultOffers(lang);
 
   return (
     <Head>
@@ -44,7 +105,7 @@ export default function VerticalLandingHead({
       <meta property="og:image" content="https://promapper.app/og-image.png" />
       <meta property="og:image:width" content="1200" />
       <meta property="og:image:height" content="630" />
-      <meta property="og:image:alt" content={title} />
+      <meta property="og:image:alt" content={ogImageAlt ?? title} />
 
       {/* Twitter Card */}
       <meta name="twitter:card" content="summary_large_image" />
@@ -63,47 +124,19 @@ export default function VerticalLandingHead({
           "@graph": [
             {
               "@type": "WebApplication",
-              "name": title.split(" — ")[0],
+              "name": appName ?? title.split(" — ")[0],
               "url": canonicalUrl,
               "description": description,
-              "applicationCategory": "ProductivityApplication",
+              "applicationCategory": entry.applicationCategory,
               "operatingSystem": "All",
               "inLanguage": lang,
-              "offers": [
-                {
-                  "@type": "Offer",
-                  "name": lang === "es"
-                    ? "Mesa de Trabajo Gratuita"
-                    : "Free Workshop Table",
-                  "price": "0",
-                  "priceCurrency": "AUD",
-                  "description": lang === "es"
-                    ? "Mapas locales ilimitados, 8 formatos de exportación y soporte para llave propia (BYOK)"
-                    : "Unlimited local maps, all 8 Markdown export formats, and free BYOK key routing",
-                },
-                {
-                  "@type": "Offer",
-                  "name": lang === "es"
-                    ? "Pase Individual ProMapper (1 Año)"
-                    : "ProMapper 1-Year Solo Pass",
-                  "price": "49",
-                  "priceCurrency": "AUD",
-                  "description": lang === "es"
-                    ? "60 min/día de audio en la nube + transcripción local ilimitada con Whisper, salas en vivo con voz y enlaces permanentes — sin cobros automáticos"
-                    : "60 mins/day high-speed cloud audio + unlimited On-Device Whisper, live voice rooms, and permanent share links — no auto-renewal",
-                },
-                {
-                  "@type": "Offer",
-                  "name": lang === "es"
-                    ? "Pase de Gremio, Laboratorio y Práctica (1 Año)"
-                    : "ProMapper 1-Year Guild, Lab & Practice Pass",
-                  "price": "99",
-                  "priceCurrency": "AUD",
-                  "description": lang === "es"
-                    ? "Hasta 5 lugares, sesiones maratónicas de 4 horas con auto-guardado cada 15 min, 120 horas/año de audio en la nube + Whisper local ilimitado"
-                    : "Up to 5 seats, 4-hour marathon sessions with rolling 15-min auto-appends, 120 hrs/yr cloud audio + unlimited On-Device Whisper",
-                },
-              ],
+              "offers": offers.map((offer) => ({
+                "@type": "Offer",
+                "name": offer.name,
+                "price": offer.price,
+                "priceCurrency": offer.priceCurrency,
+                "description": offer.description,
+              })),
             },
             {
               "@type": "BreadcrumbList",

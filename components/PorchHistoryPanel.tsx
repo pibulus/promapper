@@ -9,29 +9,17 @@
 import { useComputed, useSignal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
 import {
-  cancelPendingSave,
-  deleteConversation,
-  getAllConversations,
   getConversationList,
-  loadConversation,
-  replaceAllConversations,
-  restoreConversation,
   type StoredConversation,
   toggleConversationStarred,
 } from "@core/storage/localStorage.ts";
-import {
-  mergeBackup,
-  parseBackup,
-  parseBackupSnapshots,
-  serializeBackup,
-} from "@core/storage/backup.ts";
-import {
-  getAllSnapshots,
-  mergeSnapshots,
-  writeSnapshots,
-} from "@core/storage/exportSnapshots.ts";
 import { openStoredConversation } from "@signals/conversationStore.ts";
-import { showToast, showUndoToast } from "@utils/toast.ts";
+import {
+  deleteConversationWithUndo,
+  exportFullBackup,
+  importBackupFile,
+} from "@utils/backupActions.ts";
+import { showToast } from "@utils/toast.ts";
 import { soundTick } from "@utils/sound.ts";
 
 const dateFormatter = new Intl.DateTimeFormat("en-US", {
@@ -93,90 +81,23 @@ export default function PorchHistoryPanel(
     refreshTrigger.value++;
   }
 
-  function handleDelete(e: MouseEvent, id: string) {
+  function handleDelete(e: MouseEvent, id: string, title: string) {
     e.stopPropagation();
-    const removed = loadConversation(id);
-    const { snapshots: removedSnapshots, ok } = deleteConversation(id);
-    if (!ok) {
-      showToast(
-        "Couldn't delete that map — it may still be here on reload.",
-        "error",
-      );
-      return;
-    }
-    refreshTrigger.value++;
-    if (removed) {
-      const title = removed.conversation.title?.slice(0, 40) || "map";
-      showUndoToast(`Deleted "${title}"`, () => {
-        if (!restoreConversation(removed, removedSnapshots)) {
-          showToast("Couldn't restore — storage is full.", "error");
-        }
-        refreshTrigger.value++;
-      });
-    }
+    deleteConversationWithUndo(id, title, () => {
+      refreshTrigger.value++;
+    });
   }
 
   function handleExport() {
-    try {
-      const json = serializeBackup(
-        getAllConversations(),
-        new Date().toISOString(),
-        getAllSnapshots(),
-      );
-      const blob = new Blob([json], { type: "application/json" });
-      const url = URL.createObjectURL(blob);
-      const dateTag = new Date().toISOString().slice(0, 10);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `promapper-backup-${dateTag}.json`;
-      a.click();
-      URL.revokeObjectURL(url);
-      showToast("Backup downloaded", "success");
-    } catch {
-      showToast("Couldn't build the backup", "error");
-    }
+    exportFullBackup("Backup downloaded");
   }
 
   async function handleImport(e: Event) {
     const file = (e.target as HTMLInputElement).files?.[0];
     if (!file) return;
-    const MAX_IMPORT = 10 * 1024 * 1024;
-    if (file.size > MAX_IMPORT) {
-      showToast("That file's too big to be a backup (max 10MB).", "error");
-      if (importInputRef.current) importInputRef.current.value = "";
-      return;
-    }
-    try {
-      const text = await file.text();
-      const parsed = parseBackup(text);
-      const count = Object.keys(parsed).length;
-      if (count === 0) {
-        showToast(
-          "No conversations found — is this a ProMapper backup?",
-          "error",
-        );
-        if (importInputRef.current) importInputRef.current.value = "";
-        return;
-      }
-      cancelPendingSave();
-      const merged = mergeBackup(getAllConversations(), parsed);
-      if (!replaceAllConversations(merged)) {
-        showToast("Import couldn't be saved — storage is full.", "error");
-        if (importInputRef.current) importInputRef.current.value = "";
-        return;
-      }
-      const importedSnapshots = parseBackupSnapshots(text);
-      if (importedSnapshots.length) {
-        writeSnapshots(mergeSnapshots(getAllSnapshots(), importedSnapshots));
-      }
+    await importBackupFile(file, () => {
       refreshTrigger.value++;
-      showToast(
-        `Imported ${count} saved map${count === 1 ? "" : "s"}`,
-        "success",
-      );
-    } catch {
-      showToast("Import failed — file may be corrupt", "error");
-    }
+    });
     if (importInputRef.current) importInputRef.current.value = "";
   }
 
@@ -376,7 +297,7 @@ export default function PorchHistoryPanel(
                         type="button"
                         class="porch-history-card__icon porch-history-card__icon--del"
                         aria-label="Delete map"
-                        onClick={(e) => handleDelete(e, conv.id)}
+                        onClick={(e) => handleDelete(e, conv.id, title)}
                       >
                         <i class="fa-regular fa-trash-can" aria-hidden="true">
                         </i>

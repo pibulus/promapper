@@ -24,6 +24,7 @@ import {
   type StoredRecording,
 } from "@core/storage/recordingsDB.ts";
 import { formatAppendReceipt } from "@core/orchestration/append-receipt.ts";
+import { audioExtForMime, downloadBlob } from "@utils/download.ts";
 import { formatTime } from "@utils/useRecorder.ts";
 import { showToast, showUndoToast } from "@utils/toast.ts";
 
@@ -132,18 +133,11 @@ export default function TakesModule(
   }
 
   function downloadTake(take: StoredRecording) {
-    const url = URL.createObjectURL(take.data);
-    const a = document.createElement("a");
-    a.href = url;
-    let extension = "webm";
-    if (take.mimeType.includes("ogg")) extension = "ogg";
-    else if (take.mimeType.includes("mp4")) extension = "m4a";
-    else if (take.mimeType.includes("wav")) extension = "wav";
-    a.download = `${
-      take.fileName.replace(/\s+/g, "-").toLowerCase()
-    }.${extension}`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 100);
+    const extension = audioExtForMime(take.mimeType);
+    downloadBlob(
+      take.data,
+      `${take.fileName.replace(/\s+/g, "-").toLowerCase()}.${extension}`,
+    );
   }
 
   function deleteTake(take: StoredRecording) {

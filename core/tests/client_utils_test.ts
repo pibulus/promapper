@@ -19,7 +19,7 @@ import { showActionToast } from "../../utils/toast.ts";
 Deno.test("showActionToast returns early when window is undefined (SSR-safe)", () => {
   // In Deno's test runner, `window` is undefined — the function must not throw.
   const result = showActionToast("Hello", "Reload", () => {}, 1000);
-  assertEquals(result, { dismiss: () => {} });
+  assertEquals(typeof result.dismiss, "function");
 });
 
 Deno.test("showActionToast dismiss handle is a no-op under SSR", () => {

@@ -280,14 +280,6 @@ export function sendChat(text: string): boolean {
   return send(MSG.CHAT, { text });
 }
 
-export function sendRename(alias: string): boolean {
-  return send(MSG.RENAME, { alias });
-}
-
-export function sendTyping(typing: boolean): boolean {
-  return send(typing ? MSG.TYPING_START : MSG.TYPING_STOP);
-}
-
 export function sendWhiteboardUpdate(scene: string): boolean {
   if (typeof scene === "string" && scene.length > 500_000) {
     console.warn("Whiteboard scene exceeds 500KB cap, skipping sync");
@@ -316,8 +308,4 @@ export function sendTranscriptChunk(
       resolve({ ok: false, reason: "disconnected" });
     }
   });
-}
-
-export function isConnected(): boolean {
-  return Boolean(socket && socket.readyState === PartySocket.OPEN);
 }

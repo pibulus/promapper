@@ -6,7 +6,6 @@
 
 const STORAGE_KEY = "pm_supporter_pass";
 const PENDING_CHECKOUT_KEY = "pm_pending_checkout";
-const LEGACY_PREFIX = "promapper-pass-v1";
 
 export type ClientSupporterTier = "supporter" | "guild" | "lifetime";
 
@@ -53,14 +52,9 @@ export function parsePass(pass: string): ParsedPass | null {
   const parts = trimmed.split(".");
   if (parts.length !== 3) return null;
 
-  let json: Record<string, unknown> | null = null;
-  if (trimmed.startsWith(`${LEGACY_PREFIX}.`)) {
-    json = parseJson(decodeBase64Url(parts[1]));
-  } else {
-    // JWT: header.payload.signature. Only the payload matters client-side;
-    // the server is the signature judge.
-    json = parseJson(decodeBase64Url(parts[1]));
-  }
+  // Both legacy promapper-pass-v1.<payload>.<sig> and HS256 JWTs carry the
+  // base64url JSON payload in parts[1]; the server is the signature judge.
+  const json = parseJson(decodeBase64Url(parts[1]));
   if (!json) return null;
 
   const rawTier = json.plan ?? json.tier;
@@ -87,11 +81,6 @@ export function parsePass(pass: string): ParsedPass | null {
       }
       : {}),
   };
-}
-
-/** Back-compat name; the pass now carries more than expiry. */
-export function parseExpiry(pass: string): ParsedPass | null {
-  return parsePass(pass);
 }
 
 /**

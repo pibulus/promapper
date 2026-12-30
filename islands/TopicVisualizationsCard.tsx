@@ -10,6 +10,7 @@ import { useEffect, useRef } from "preact/hooks";
 import {
   canUndo,
   conversationData,
+  isProcessing,
   isViewingShared,
   undoLastMutation,
 } from "@signals/conversationStore.ts";
@@ -21,7 +22,13 @@ import { enqueueApiRequest } from "@utils/requestQueue.ts";
 import { soundBloom, soundTick, soundToggle } from "@utils/sound.ts";
 import { showErrorToast, showToast, showUndoToast } from "@utils/toast.ts";
 import Modal from "../components/Modal.tsx";
-import VisualizationSelector from "./VisualizationSelector.tsx";
+import ForceDirectedGraph from "./ForceDirectedGraph.tsx";
+import TopicThreadsViz from "./TopicThreadsViz.tsx";
+
+const VIZ_MODES = [
+  { id: "map", label: "Map", icon: "fa-diagram-project" },
+  { id: "threads", label: "Threads", icon: "fa-layer-group" },
+] as const;
 
 const LENS_ICON_META: Record<
   TopicMapLens,
@@ -140,7 +147,8 @@ export default function TopicVisualizationsCard() {
   const data = conversationData.value;
   const nodeCount = data?.nodes?.length ?? 0;
   const edgeCount = data?.edges?.length ?? 0;
-  const isMapView = activeMapViz.value === "map";
+  const activeViz = activeMapViz.value === "threads" ? "threads" : "map";
+  const isMapView = activeViz === "map";
   const readOnly = isViewingShared.value;
   const hasSourceText = Boolean(
     data?.transcript?.text?.trim() || data?.summary?.trim(),
@@ -281,7 +289,35 @@ export default function TopicVisualizationsCard() {
       </div>
       <div class="topic-visualizations-shell">
         {isVisible.value
-          ? <VisualizationSelector />
+          ? (
+            <div class="topic-viz-wrap relative h-full">
+              <div
+                class="topic-viz-switcher topic-viz-segmented"
+                role="tablist"
+                aria-label="Topic map view"
+              >
+                {VIZ_MODES.map((viz) => {
+                  const isActive = activeViz === viz.id;
+                  return (
+                    <button
+                      key={viz.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={isActive}
+                      class={`topic-viz-seg-btn ${isActive ? "is-active" : ""}`}
+                      onClick={() => (activeMapViz.value = viz.id)}
+                    >
+                      <i class={`fa ${viz.icon}`} aria-hidden="true"></i>
+                      <span>{viz.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              {activeViz === "threads"
+                ? <TopicThreadsViz />
+                : <ForceDirectedGraph loading={isProcessing.value} />}
+            </div>
+          )
           : (
             <div class="topic-visualizations-placeholder flex items-center justify-center">
               <div class="topic-visualizations-placeholder__inner">

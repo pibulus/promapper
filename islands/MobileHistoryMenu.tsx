@@ -9,36 +9,26 @@
 import { useComputed, useSignal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
 import {
-  cancelPendingSave,
-  deleteConversation,
   flushPendingSave,
-  getAllConversations,
   getConversationList,
   getStorageStats,
-  loadConversation,
-  replaceAllConversations,
-  restoreConversation,
   type StoredConversation,
   toggleConversationStarred,
 } from "../core/storage/localStorage.ts";
-import {
-  mergeBackup,
-  parseBackup,
-  parseBackupSnapshots,
-  serializeBackup,
-} from "../core/storage/backup.ts";
-import {
-  getAllSnapshots,
-  mergeSnapshots,
-  writeSnapshots,
-} from "../core/storage/exportSnapshots.ts";
 import {
   conversationData,
   historyDrawerOpen as isOpen,
   openStoredConversation,
 } from "@signals/conversationStore.ts";
 import { resetModules } from "@signals/moduleStore.ts";
-import { showToast, showUndoToast } from "../utils/toast.ts";
+import {
+  deleteConversationWithUndo,
+  exportFullBackup,
+  importBackupFile,
+} from "../utils/backupActions.ts";
+import { formatBytes } from "../utils/drShrink.ts";
+import { useBodyScrollLock } from "../utils/useOverlay.ts";
+import { showToast } from "../utils/toast.ts";
 
 // Cache date formatter outside component to avoid recreating
 const dateFormatter = new Intl.DateTimeFormat("en-US", {
@@ -47,14 +37,6 @@ const dateFormatter = new Intl.DateTimeFormat("en-US", {
   hour: "2-digit",
   minute: "2-digit",
 });
-
-// Compact human size for the storage meter (e.g. "734 KB", "1.2 MB").
-function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  const kb = bytes / 1024;
-  if (kb < 1024) return `${Math.round(kb)} KB`;
-  return `${(kb / 1024).toFixed(1)} MB`;
-}
 
 type FilterMode = "all" | "starred";
 
@@ -142,14 +124,7 @@ export default function MobileHistoryMenu() {
 
   // Lock body scroll while the drawer is open so iOS momentum scroll inside
   // the list doesn't chain through to the page behind it.
-  useEffect(() => {
-    if (!isOpen.value) return;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.body.style.overflow = prevOverflow;
-    };
-  }, [isOpen.value]);
+  useBodyScrollLock(isOpen.value);
 
   // Escape closes the delete confirmation (keyboard parity with the buttons).
   useEffect(() => {
@@ -206,39 +181,13 @@ export default function MobileHistoryMenu() {
   function confirmDelete() {
     if (showConfirmDelete.value) {
       const id = showConfirmDelete.value;
-      // Snapshot the full record BEFORE deleting so undo can restore it
-      // byte-for-byte — a deleted conversation is otherwise gone forever.
-      const removed = loadConversation(id);
-      const wasActive = conversationData.value?.conversation.id === id;
-
-      // Deleting also takes the conversation's saved exports; they come back
-      // with it on undo, so the undo isn't quietly lossy.
-      const { snapshots: removedSnapshots, ok } = deleteConversation(id);
-      if (!ok) {
-        showToast(
-          "That didn't quite delete — it'll still be here when you reload.",
-          "error",
-        );
-      }
-      if (wasActive) conversationData.value = null;
-
-      refreshList();
+      const target = conversations.value.find((c) => c.id === id);
+      deleteConversationWithUndo(
+        id,
+        target?.conversation.title ?? "",
+        refreshList,
+      );
       showConfirmDelete.value = null;
-
-      if (removed) {
-        const title = removed.conversation.title?.slice(0, 40) ||
-          "conversation";
-        showUndoToast(`Deleted "${title}"`, () => {
-          if (!restoreConversation(removed, removedSnapshots)) {
-            showToast(
-              "Couldn't bring that back — storage is full. Free some space and try again.",
-              "error",
-            );
-          }
-          if (wasActive) conversationData.value = removed;
-          refreshList();
-        });
-      }
     }
   }
 
@@ -267,113 +216,18 @@ export default function MobileHistoryMenu() {
   }
 
   // ===================================================================
-  // BACKUP — EXPORT
+  // BACKUP — EXPORT & IMPORT
   // ===================================================================
   function handleExport() {
-    try {
-      const json = serializeBackup(
-        getAllConversations(),
-        new Date().toISOString(),
-        getAllSnapshots(),
-      );
-      const blob = new Blob([json], { type: "application/json" });
-      const url = URL.createObjectURL(blob);
-      const dateTag = new Date().toISOString().slice(0, 10);
-      const anchor = document.createElement("a");
-      anchor.href = url;
-      anchor.download = `promapper-backup-${dateTag}.json`;
-      anchor.style.display = "none";
-      document.body.appendChild(anchor);
-      anchor.click();
-      document.body.removeChild(anchor);
-      URL.revokeObjectURL(url);
-      showToast(
-        "Backup downloaded — maps, actions, and notes. Audio takes stay on this device.",
-        "success",
-      );
-    } catch (err) {
-      console.error("Backup export failed:", err);
-      showToast("Export failed — check the console", "error");
-    }
+    exportFullBackup(
+      "Backup downloaded — maps, actions, and notes. Audio takes stay on this device.",
+    );
   }
 
-  // ===================================================================
-  // BACKUP — IMPORT
-  // ===================================================================
   async function handleImportFile(e: Event) {
     const file = (e.target as HTMLInputElement).files?.[0];
     if (!file) return;
-    // Size guard: a backup is text/JSON, never huge. Decoding a fat-fingered
-    // 200MB video on the main thread would freeze the tab. accept=".json" is
-    // trivially bypassed, so guard here.
-    const MAX_IMPORT = 10 * 1024 * 1024; // 10MB
-    if (file.size > MAX_IMPORT) {
-      showToast(
-        "That file's too big to be a backup (max 10MB).",
-        "error",
-      );
-      if (importInputRef.current) importInputRef.current.value = "";
-      return;
-    }
-    try {
-      const text = await file.text();
-      const parsed = parseBackup(text);
-      const count = Object.keys(parsed).length;
-      // A non-empty file that yields zero conversations isn't a success — it's
-      // the wrong file (different app, or not a backup). Don't show green.
-      if (count === 0) {
-        showToast(
-          "No conversations found — is this a ProMapper backup?",
-          "error",
-        );
-        if (importInputRef.current) importInputRef.current.value = "";
-        return;
-      }
-      // Belt: a debounced autosave scheduled before the import would fire
-      // ~500ms after it with pre-import data. The reconcile below makes that
-      // harmless in practice, but cancelling makes it obviously-correct.
-      cancelPendingSave();
-      const merged = mergeBackup(getAllConversations(), parsed);
-      if (!replaceAllConversations(merged)) {
-        showToast(
-          "Import couldn't be saved — storage is full. Free some space and try again.",
-          "error",
-        );
-        if (importInputRef.current) importInputRef.current.value = "";
-        return;
-      }
-      // Saved exports ride along (v2 backups). Restored AFTER the conversations
-      // write succeeds, so a quota failure above doesn't leave snapshots
-      // pointing at conversations that never landed. A v1 backup yields none.
-      const importedSnapshots = parseBackupSnapshots(text);
-      if (
-        importedSnapshots.length &&
-        !writeSnapshots(mergeSnapshots(getAllSnapshots(), importedSnapshots))
-      ) {
-        // Conversations landed, exports didn't — say so rather than let the
-        // green "Imported N" below imply the whole file came back.
-        showToast(
-          "Your conversations came back, but their saved exports didn't fit. Free some space and import again.",
-          "warning",
-          6000,
-        );
-      }
-      // Reconcile the open conversation: if the import brought a newer copy of
-      // it, refresh the in-memory signal so a later autosave can't clobber the
-      // freshly-imported data with the stale version still held in memory.
-      const openId = conversationData.value?.conversation.id;
-      if (openId && merged[openId]) {
-        conversationData.value = merged[openId];
-      }
-      refreshList();
-      showToast(
-        `Imported ${count} conversation${count !== 1 ? "s" : ""}`,
-        "success",
-      );
-    } catch (err) {
-      console.error("Backup import failed:", err);
-      showToast("Import failed — file may be corrupt", "error");
-    }
+    await importBackupFile(file, refreshList);
     // Reset so the same file can be re-imported if needed
     if (importInputRef.current) importInputRef.current.value = "";
   }

@@ -1,8 +1,8 @@
 import { encodeBase64 } from "$std/encoding/base64.ts";
-import type {
-  OpenRouterAudioFormat,
-  OpenRouterAudioPart,
-} from "@core/ai/types.ts";
+import { inferAudioFormat } from "@core/ai/openrouter.ts";
+import type { OpenRouterAudioPart } from "@core/ai/types.ts";
+
+export { inferAudioFormat as inferOpenRouterAudioFormat };
 
 export interface UploadedAudioFile {
   part: OpenRouterAudioPart;
@@ -43,57 +43,10 @@ export async function uploadAudioFile(file: File): Promise<UploadedAudioFile> {
   const part: OpenRouterAudioPart = {
     inputAudio: {
       data: encodeBase64(new Uint8Array(await file.arrayBuffer())),
-      format: inferOpenRouterAudioFormat(mimeType, file.name),
+      format: inferAudioFormat(mimeType, file.name),
       mimeType,
     },
   };
 
   return { part, fileName: null };
-}
-
-/**
- * Map a browser-supplied mime type (and optional filename) to the audio format
- * OpenRouter expects. Mime-first, extension-fallback, defaults to webm. Exported
- * for tests — this is the iOS-correctness surface (Safari records audio/mp4, and
- * MediaRecorder mime types can carry a `;codecs=` suffix that must be stripped).
- */
-export function inferOpenRouterAudioFormat(
-  mimeType: string,
-  fileName = "",
-): OpenRouterAudioFormat {
-  const normalizedMime = mimeType.toLowerCase().split(";")[0].trim();
-  const byMime: Record<string, OpenRouterAudioFormat> = {
-    "audio/wav": "wav",
-    "audio/wave": "wav",
-    "audio/x-wav": "wav",
-    "audio/mpeg": "mp3",
-    "audio/mp3": "mp3",
-    "audio/aiff": "aiff",
-    "audio/x-aiff": "aiff",
-    "audio/aac": "aac",
-    "audio/ogg": "ogg",
-    "audio/flac": "flac",
-    "audio/x-flac": "flac",
-    "audio/mp4": "m4a",
-    "audio/x-m4a": "m4a",
-    "audio/webm": "webm",
-  };
-
-  if (byMime[normalizedMime]) {
-    return byMime[normalizedMime];
-  }
-
-  const extension = fileName.toLowerCase().split(".").pop();
-  const byExtension: Record<string, OpenRouterAudioFormat> = {
-    wav: "wav",
-    mp3: "mp3",
-    aiff: "aiff",
-    aac: "aac",
-    ogg: "ogg",
-    flac: "flac",
-    m4a: "m4a",
-    webm: "webm",
-  };
-
-  return extension && byExtension[extension] ? byExtension[extension] : "webm";
 }

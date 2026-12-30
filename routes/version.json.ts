@@ -36,6 +36,7 @@ async function computeSourceHash(): Promise<string> {
       "signals",
       "utils",
       "static",
+      "styles",
       "scripts",
     ]
   ) {

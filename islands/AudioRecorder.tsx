@@ -29,7 +29,7 @@ import {
   liveAnalysisInFlight,
   resetLiveAnalysis,
 } from "@signals/liveAnalysis.ts";
-import { claimLiveStreamHandoff } from "../utils/liveStreamHandoff.ts";
+import { audioExtForMime } from "@utils/download.ts";
 import {
   computeAppendReceipt,
   formatAppendReceipt,
@@ -184,7 +184,6 @@ export default function AudioRecorder(
     startRecording: _startRecording,
     stopRecording,
     rotateRecording,
-    adoptRecording,
     streamRef,
     chunksRef,
   } = useRecorder({
@@ -318,11 +317,7 @@ export default function AudioRecorder(
       if (localWhisperSignal.value) {
         text = await transcribeWithOfflineWhisper(blob);
       } else {
-        const ext = blob.type.includes("mp4")
-          ? "m4a"
-          : blob.type.includes("ogg")
-          ? "ogg"
-          : "webm";
+        const ext = audioExtForMime(blob.type);
         const form = new FormData();
         form.append("audio", blob, `chunk.${ext}`);
         const speakerCount = expectedSpeakersSignal.value;
@@ -437,19 +432,6 @@ export default function AudioRecorder(
     }
     enqueueLiveChunk(blob, rawJournal);
   }
-
-  // Adopt an open MediaStream handed off from Porch Auto-Bloom on mount.
-  useEffect(() => {
-    const handoff = claimLiveStreamHandoff();
-    if (handoff) {
-      liveChunkedModeRef.current = true;
-      liveLimitNotifiedRef.current = false;
-      liveChunkErrorNotifiedRef.current = false;
-      liveFailedChunksRef.current = 0;
-      adoptRecording(handoff);
-    }
-    return () => teardownSilenceMonitor();
-  }, []);
 
   // Attach WebAudio RMS speech/pause monitor whenever recording is active so
   // marathon sessions (>=14-15m) checkpoint seamlessly in the background while

@@ -77,7 +77,7 @@ import {
   soundTick,
 } from "@utils/sound.ts";
 import { formatTime, useRecorder } from "@utils/useRecorder.ts";
-import { cancelLiveStreamHandoff } from "@utils/liveStreamHandoff.ts";
+import { audioExtForMime } from "@utils/download.ts";
 import {
   captureModeSignal,
   expectedSpeakersSignal,
@@ -791,11 +791,7 @@ export default function HomeIsland({ lang }: HomeIslandProps = {}) {
         // Name the file to match the actual codec. iOS records audio/mp4, not
         // webm — a mismatched extension makes the server's format inference
         // fragile if the Content-Type is ever lost in transit.
-        const ext = blob.type.includes("mp4")
-          ? "m4a"
-          : blob.type.includes("ogg")
-          ? "ogg"
-          : "webm";
+        const ext = audioExtForMime(blob.type);
         const form = new FormData();
         form.append("audio", blob, `chunk.${ext}`);
         const speakerCount = expectedSpeakersSignal.value;
@@ -1000,7 +996,6 @@ export default function HomeIsland({ lang }: HomeIslandProps = {}) {
                       // Leaving for home nulls the signal, which makes the
                       // autosave effect cancel the pending write — land it first.
                       flushPendingSave();
-                      void cancelLiveStreamHandoff(true);
                       conversationData.value = null;
                       stopLiveMode();
                       window.history.pushState({}, "", homeUrl);

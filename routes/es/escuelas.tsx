@@ -1,5 +1,5 @@
 import VerticalLandingHead from "../../components/VerticalLandingHead.tsx";
-import VerticalStudioIsland from "../../islands/VerticalStudioIsland.tsx";
+import VerticalLandingPage from "../../components/VerticalLandingPage.tsx";
 
 export default function EscuelasLandingPage() {
   return (
@@ -11,7 +11,7 @@ export default function EscuelasLandingPage() {
         description="Convierte clases universitarias, seminarios de investigación, juntas escolares y grupos de estudio en mapas conceptuales interactivos, presentaciones de diapositivas y guías PDF en 1 clic."
         breadcrumbLabel="Escuelas, Laboratorios y Grupos de Estudio"
       />
-      <VerticalStudioIsland kind="schools" lang="es" />
+      <VerticalLandingPage kind="schools" lang="es" />
     </>
   );
 }

@@ -21,15 +21,16 @@ SCRATCH = Path(__file__).parent  # expects fa-all.css + the two woff2 files here
 APP = Path(__file__).resolve().parent.parent
 CSS_SRC = SCRATCH / "fa-all.css"
 
+EXCLUDED_DIRS = {".git", "node_modules", "fa-venv", "_fresh", "docs", "scripts"}
+
 # 1. every fa-* class the app actually references
 used = set()
 for path in APP.rglob("*"):
     if (
         path.is_dir()
-        or ".git" in path.parts
-        or "node_modules" in path.parts
-        or "fa-venv" in path.parts
-        or path.suffix in {".css", ".md", ".lock"}
+        or (EXCLUDED_DIRS & set(path.parts))
+        or path.suffix in {".md", ".lock"}
+        or (path.suffix == ".css" and "styles" not in path.parts)
     ):
         continue
     try:
@@ -82,7 +83,7 @@ rules = "\n".join(
     f'.{cls}::before{{content:"\\{cp}"}}' for cls, cp in sorted(wanted.items())
 )
 sheet = f"""/* Font Awesome Free 6.5.2 — self-hosted subset, {len(wanted)} icons.
- * Generated, do not hand-edit: scratch/fa-subset.py rebuilds it.
+ * Generated, do not hand-edit: scripts/build-fa-subset.py rebuilds it.
  * Replaces the cdnjs stylesheet (103KB) + full solid font (156KB). Adding a
  * NEW fa-* icon to the app means re-running the generator, otherwise the
  * glyph is missing from the subset and renders as a blank box.

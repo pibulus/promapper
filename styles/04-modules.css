@@ -1,0 +1,1625 @@
+/* ===================================================================
+   DASHBOARD CARD SYSTEM - Reusable card components
+   ================================================================ */
+
+/* The SHELL — Flattened direct grid mount (Kill the Russian Doll)
+   Removes the outer bounding card wrapper so module grid cards
+   mount directly to the tactile desk surface without nested border framing. */
+.dashboard-shell {
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  padding: 0;
+  position: relative;
+  width: 100%;
+}
+
+/* Mobile: clean tactile container with zero outer bounding card */
+@media (max-width: 768px) {
+  .dashboard-shell {
+    background: transparent;
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+    padding: 0;
+  }
+}
+
+/* ===================================================================
+   MODULES — optional cards that plug into the dashboard grid.
+   Three sizes and one rule (docs/MODULES.md): the grid runs on 6 UNITS
+   (4 on tablet) — core cards + standard modules span 2, small modules
+   span 1 (a true half-card tile), wide spans the row. Rows like
+   small/small/standard compose themselves; dense packing fills holes.
+   ================================================================ */
+/* Dense packing + the 1:2:3 row rhythm, ONE rule (splitting it across the
+   file made the grid depend on cascade order): later small cards slide
+   backward into holes, and every card spans fixed row units — small 1,
+   medium 2, tall 3 (see BOARD SIZE SYSTEM near the end of this file). */
+.dashboard-grid {
+  grid-auto-flow: dense;
+  --board-row: 11rem;
+  grid-auto-rows: var(--board-row);
+}
+
+.module-cell > .board-cell__lift {
+  /* Size container on the inner lift wrapper (not outer .board-cell) so:
+     1) narrow 3-column desktop tiles adapt cleanly at EVERY height (small,
+        medium, tall), not only when size === "small";
+     2) outer .board-cell stays free of containment/stacking-context traps
+        so its dashed drop-slot socket sits beneath sliding siblings. */
+  container-type: inline-size;
+}
+/* Tile interior adapts to the socket, not the viewport: controls shrink and
+   type tightens first; the description line goes when there's truly no room.
+   The words get the width — a mini player, not a crushed big one. */
+/* Scoped under the cell class: the base .radio-* rules live LATER in this
+   file, so equal-specificity overrides here would lose the cascade. */
+@container (max-width: 240px) {
+  .module-cell .radio-body {
+    gap: 0.45rem;
+  }
+  .module-cell .radio-play {
+    width: 2rem;
+    height: 2rem;
+    box-shadow: 1.5px 1.5px 0 var(--line-ink);
+  }
+  .module-cell .radio-next {
+    width: 1.5rem;
+    height: 1.5rem;
+  }
+  .module-cell .radio-station,
+  .module-cell .radio-now {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .module-cell .dice-picker-grid {
+    gap: 0.15rem;
+  }
+  .module-cell .dice-btn {
+    font-size: 0.62rem;
+    padding: 0.25rem 0.05rem;
+  }
+  .module-cell .dice-mode-toggle button {
+    padding: 0.15rem 0.15rem;
+    font-size: 0.58rem;
+  }
+}
+@container (max-width: 185px) {
+  .module-cell .radio-now {
+    display: none;
+  }
+}
+@media (min-width: 768px) {
+  .board-cell--small .notes-module-textarea,
+  .board-cell--small .ask-log {
+    min-height: 0;
+  }
+}
+
+/* Full-width tactile Board Shelf across the bottom of the dashboard */
+.board-shelf-cell {
+  grid-column: 1 / -1;
+  grid-row: auto !important;
+}
+
+.app-scroll {
+  scroll-padding-bottom: 5rem;
+}
+
+.board-shelf {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem 1rem;
+  padding: 0.7rem 0.95rem;
+  margin-bottom: 3.5rem;
+  scroll-margin-bottom: 5rem;
+  border-radius: 14px;
+  border: 1.5px dashed color-mix(in srgb, var(--line-ink) 38%, transparent);
+  background: color-mix(in srgb, var(--surface-card) 78%, transparent);
+}
+
+.board-shelf__pills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.42rem;
+  min-width: 0;
+}
+
+.board-shelf__label {
+  font-family: var(--font-display);
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--ink-secondary, #52525B);
+  margin-right: 0.25rem;
+  user-select: none;
+}
+
+.board-shelf__pill,
+.board-shelf__customize {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.38rem;
+  padding: 0.36rem 0.72rem;
+  min-height: 2.05rem;
+  border-radius: 999px;
+  border: var(--elev-2-border);
+  background: var(--paper-cream);
+  color: var(--ink-carbon);
+  box-shadow: var(--elev-2-shadow);
+  font-family: var(--font-display);
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition:
+    transform 120ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    border-color 140ms ease,
+    background 140ms ease;
+}
+
+.board-shelf__pill i,
+.board-shelf__customize i {
+  font-size: 0.74rem;
+  color: var(--accent-ink);
+}
+
+.board-shelf__pill--core {
+  background: color-mix(in srgb, var(--role-enamel) 28%, var(--paper-cream));
+}
+
+.board-shelf__customize {
+  margin-left: auto;
+  background: color-mix(in srgb, var(--header-band) 22%, var(--paper-cream));
+}
+
+.board-shelf__pill:hover,
+.board-shelf__customize:hover {
+  background: var(--role-enamel);
+  border-color: var(--line-ink);
+  transform: none;
+  box-shadow: none;
+}
+
+.board-shelf__pill:active,
+.board-shelf__customize:active {
+  transform: translate(1px, 1px);
+  box-shadow: none;
+}
+
+/* The rack modal rows. */
+.module-rack-title {
+  font-size: var(--heading-size);
+  font-weight: 700;
+  margin-bottom: 0.25rem;
+}
+.module-rack-sub {
+  font-size: var(--small-size);
+  color: var(--color-text-secondary);
+  margin-bottom: 1rem;
+  line-height: 1.5;
+}
+.module-rack-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.module-rack-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.5rem 1rem;
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--border-radius-sm);
+  background: color-mix(in srgb, var(--color-accent) 4%, var(--surface-card));
+  transition:
+    border-color var(--transition-fast),
+    background var(--transition-fast),
+    transform var(--transition-fast);
+}
+.module-rack-row:hover {
+  border-color: color-mix(in srgb, var(--accent-ink) 35%, var(--color-border));
+  background: color-mix(in srgb, var(--color-accent) 8%, var(--surface-card));
+  transform: translateY(-1px);
+}
+.module-rack-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: var(--border-radius-sm);
+  background: var(--header-band);
+  color: var(--header-band-ink);
+  border: var(--border-width) solid var(--line-ink);
+  flex-shrink: 0;
+}
+.module-rack-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 0;
+  flex: 1;
+}
+.module-rack-name {
+  font-weight: 700;
+  font-size: var(--small-size);
+}
+.module-rack-tagline {
+  font-size: var(--tiny-size);
+  color: var(--color-text-secondary);
+  line-height: 1.4;
+}
+/* A real SWITCH, not a word ("things be what they are"): pill track +
+   sliding knob, accent-strong when on. The visible control stays compact —
+   the invisible ::after box carries the 44px tap ergonomics. */
+.module-rack-toggle {
+  position: relative;
+  flex-shrink: 0;
+  width: 2.75rem;
+  height: 1.6rem;
+  padding: 0.15rem;
+  display: inline-flex;
+  align-items: center;
+  border-radius: var(--btn-radius-pill);
+  border: 2px solid var(--color-border);
+  background: var(--surface-cream);
+  cursor: pointer;
+  transition:
+    background var(--transition-fast),
+    border-color var(--transition-fast);
+}
+.module-rack-toggle::after {
+  content: "";
+  position: absolute;
+  inset: 50%;
+  width: 44px;
+  height: 44px;
+  transform: translate(-50%, -50%);
+}
+.module-rack-toggle__knob {
+  width: 1.05rem;
+  height: 1.05rem;
+  border-radius: 50%;
+  background: var(--color-text-secondary);
+  transition:
+    transform 180ms cubic-bezier(0.32, 1.4, 0.5, 1),
+    background var(--transition-fast);
+}
+.module-rack-toggle:hover {
+  border-color: color-mix(in srgb, var(--accent-ink) 45%, var(--color-border));
+}
+.module-rack-toggle.is-on {
+  background: var(--accent-strong);
+  border-color: var(--accent-strong);
+}
+.module-rack-toggle.is-on .module-rack-toggle__knob {
+  transform: translateX(1.1rem);
+  background: var(--surface-white-warm);
+}
+.module-rack-toggle.is-on:hover {
+  filter: brightness(1.08);
+}
+
+/* History chips — warm stationery badges inside Saved Maps rows. */
+.history-item-badge--accent {
+  background: var(--paper-recessed);
+  color: var(--ink-carbon);
+}
+.history-item.active .history-item-badge--accent {
+  background: var(--paper-cream);
+  border-color: rgba(28, 25, 23, 0.22);
+}
+.history-item-badge--soft {
+  background: transparent;
+  color: var(--ink-secondary);
+  border-color: var(--line-ink-soft);
+}
+.history-item.active .history-item-badge--soft {
+  background: color-mix(in srgb, var(--paper-cream) 65%, transparent);
+  color: var(--ink-carbon);
+}
+
+/* The empty-list face — text glyphs (the icon-DNA base face), not emoji.
+   It wibbles, very mildly. As a <button> it IS the action (hover wakes it
+   up and swaps the face) — no explainer text, the tooltip does the talking. */
+.empty-state-face {
+  font-size: 1.35rem;
+  letter-spacing: 0.05em;
+  color: var(--accent-ink);
+  opacity: 0.75;
+  margin-bottom: 0.4rem;
+  user-select: none;
+  animation: face-wibble 4.5s ease-in-out infinite;
+}
+@keyframes face-wibble {
+  0%,
+  100% {
+    transform: translateY(0) rotate(0deg);
+  }
+  30% {
+    transform: translateY(-1.5px) rotate(-1deg);
+  }
+  65% {
+    transform: translateY(0.5px) rotate(0.8deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .empty-state-face {
+    animation: none;
+  }
+}
+
+/* Level bars — the tiny live meter inside recording states. currentColor
+   so it reads on any surface; bars scale from a shared baseline. */
+.level-bars {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 0.9rem;
+  flex-shrink: 0;
+}
+.level-bars__bar {
+  width: 3px;
+  height: 100%;
+  border-radius: 2px;
+  background: currentColor;
+  transform: scaleY(0.2);
+  transform-origin: bottom;
+  opacity: 0.9;
+}
+
+/* Chat avatars — DiceBear thumbs over the sender-hue dot fallback. */
+.chat-avatar {
+  display: inline-flex;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+.chat-avatar img {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* Canvas module — the tactile desk pad model: recessed desk frame with drafting paper */
+.canvas-module-body,
+.canvas-flip-body,
+.dashboard-card-body.canvas-module-body,
+.dashboard-card-body.canvas-flip-body {
+  max-height: none;
+  background-color: var(--paper-recessed);
+  border-top: none;
+  padding: 10px;
+  scroll-padding-top: 0;
+  overflow: hidden;
+  flex: 1;
+  min-height: 0;
+}
+.canvas-module-body {
+  height: 32rem;
+}
+.canvas-flip-body .shared-whiteboard,
+.canvas-module-body .shared-whiteboard {
+  height: 100%;
+  background-color: var(--paper-cream);
+  background-image: radial-gradient(
+    circle,
+    rgba(31, 28, 24, 0.12) 1px,
+    transparent 1px
+  );
+  background-size: 24px 24px;
+  background-position: 12px 12px;
+  border: var(--elev-2-border);
+  border-radius: 8px;
+  box-shadow: var(--elev-2-shadow);
+  overflow: hidden;
+}
+@media (max-width: 640px) {
+  .flip-card-back .canvas-flip-body {
+    min-height: 300px;
+  }
+  .flip-card-back .canvas-flip-body .shared-whiteboard {
+    height: min(56svh, 420px);
+    min-height: 300px;
+  }
+}
+.canvas-live-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  font-size: var(--small-size);
+  color: var(--color-text-secondary);
+  line-height: 1.5;
+  /* Sits in a soft accent-washed panel with an accent left-rule — the same
+     "here's what's happening" grammar as the summary key-points block. */
+  padding: 0.75rem;
+  border-left: 3px solid color-mix(in srgb, var(--color-accent) 45%,
+    transparent);
+  border-radius: var(--border-radius-sm);
+  background: color-mix(in srgb, var(--color-accent) 7%, transparent);
+}
+
+/* Radio — the tile that hums. */
+.radio-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+.radio-main {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+/* Radio ↔ Moods — the two worlds as a slim segmented pair. */
+.sound-kind-toggle {
+  display: flex;
+  gap: 0.3rem;
+}
+.sound-kind-toggle button {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  padding: 0.22rem 0.5rem;
+  font-size: var(--tiny-size);
+  font-weight: 600;
+  color: var(--color-text-secondary);
+  background: transparent;
+  border: 1.5px solid var(--border-cream-medium);
+  border-radius: 999px;
+  cursor: pointer;
+  transition:
+    color var(--transition-fast),
+    background var(--transition-fast),
+    border-color var(--transition-fast);
+}
+.sound-kind-toggle button i {
+  font-size: 0.6rem;
+}
+.sound-kind-toggle button:hover {
+  color: var(--accent-ink);
+  border-color: color-mix(in srgb, var(--color-accent) 45%, transparent);
+}
+.sound-kind-toggle button.is-on {
+  color: var(--accent-ink);
+  font-weight: 700;
+  background: color-mix(in srgb, var(--color-accent) 12%, var(--surface-cream));
+  border-color: color-mix(in srgb, var(--color-accent) 55%, transparent);
+}
+.radio-play {
+  width: 2.25rem;
+  height: 2.25rem;
+  flex-shrink: 0;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.8rem;
+  /* Tier 1 Enamel CTA: bright enamel fill, warm charcoal ink, hard offset shadow. */
+  border: 2px solid var(--cta-plate-border);
+  border-radius: 50%;
+  background: var(--role-enamel);
+  color: var(--role-enamel-ink);
+  box-shadow: var(--elev-1-shadow-cta);
+  cursor: pointer;
+  transition:
+    transform var(--transition-fast),
+    box-shadow var(--transition-fast),
+    background var(--transition-fast);
+}
+.radio-play:hover {
+  background: var(--role-enamel-hover);
+  transform: translateY(-1.5px);
+  box-shadow: var(--elev-1-shadow-cta-hover);
+}
+.radio-play:active {
+  transform: translateY(0.5px);
+  box-shadow: var(--elev-1-shadow-cta-active);
+}
+/* A take that's playing wears the same orange. */
+.recording-dock__take-actions .fa-pause {
+  color: var(--ink-spritz);
+}
+/* 44px tap target on touch — the compact visual stays. */
+@media (pointer: coarse) {
+  .radio-play::before,
+  .ask-send::before {
+    content: "";
+    position: absolute;
+    inset: 50%;
+    width: 44px;
+    height: 44px;
+    transform: translate(-50%, -50%);
+  }
+}
+.radio-info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+  flex: 1;
+}
+.radio-station {
+  font-weight: 700;
+  font-size: var(--small-size);
+  line-height: 1.3;
+}
+.radio-now {
+  font-size: var(--tiny-size);
+  line-height: 1.4;
+  color: var(--color-text-secondary);
+  /* Two-line clamp — the old single-line ellipsis clipped Tones' little
+     mood lines mid-phrase; two lines lets them breathe, still bounded. */
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.radio-next {
+  flex-shrink: 0;
+  width: 2rem;
+  height: 2rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: var(--border-radius-sm);
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  position: relative;
+  transition: color var(--transition-fast), background var(--transition-fast);
+}
+/* Same invisible 44px tap box as .card-header-actions button — a skip
+   button gets tapped repeatedly, a bare 32px glyph is too small to chase. */
+.radio-next::after {
+  content: "";
+  position: absolute;
+  inset: 50%;
+  width: 44px;
+  height: 44px;
+  transform: translate(-50%, -50%);
+}
+.radio-next:hover {
+  color: var(--accent-ink);
+  background: color-mix(in srgb, var(--color-accent) 12%, transparent);
+}
+
+/* Radio's flip side — the dial. Compact padding lets small 1x1 cards show
+   4+ stations comfortably instead of a 2-row peephole. */
+.radio-stations {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  padding: 0.55rem 0.75rem;
+  overflow-y: auto;
+  max-height: 100%;
+}
+.radio-station-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.4rem 0.55rem;
+  border: none;
+  border-radius: var(--border-radius-sm);
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-size: var(--tiny-size);
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background var(--transition-fast),
+    color var(--transition-fast),
+    transform var(--transition-fast);
+}
+.radio-station-row:hover {
+  background: color-mix(in srgb, var(--color-accent) 10%, transparent);
+  color: var(--accent-ink);
+  transform: translateX(2px);
+}
+.radio-station-row.is-current {
+  background: var(--header-band);
+  color: var(--header-band-ink);
+}
+.radio-station-row i {
+  width: 1rem;
+  text-align: center;
+}
+/* The dial's seam between stations and generated moods. */
+.radio-dial-divider {
+  display: block;
+  font-size: var(--tiny-size);
+  color: var(--color-text-secondary);
+  letter-spacing: 0.04em;
+  padding: 0.35rem 0.25rem 0.1rem;
+  border-top: 1px dashed var(--color-border);
+  margin-top: 0.35rem;
+}
+.radio-dial-divider:first-child {
+  border-top: none;
+  margin-top: 0;
+  padding-top: 0.05rem;
+}
+
+.radio-station-row__name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Playing badge: four tiny bars riding the real audio (JS drives scaleY
+   from an analyser). .is-idle = no analyser (CORS-shy stream) — a gentle
+   staggered sway carries the "alive" signal instead. */
+.sound-meter {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 0.8rem;
+}
+.sound-meter span {
+  width: 3px;
+  height: 100%;
+  border-radius: 1.5px;
+  background: var(--accent-ink);
+  transform-origin: bottom;
+  transform: scaleY(0.3);
+}
+.sound-meter.is-idle span {
+  animation: meter-sway 1.8s ease-in-out infinite;
+}
+.sound-meter.is-idle span:nth-child(2) {
+  animation-delay: 0.25s;
+}
+.sound-meter.is-idle span:nth-child(3) {
+  animation-delay: 0.5s;
+}
+.sound-meter.is-idle span:nth-child(4) {
+  animation-delay: 0.75s;
+}
+@keyframes meter-sway {
+  0%,
+  100% {
+    transform: scaleY(0.25);
+  }
+  50% {
+    transform: scaleY(0.8);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sound-meter span {
+    animation: none;
+    transform: scaleY(0.55);
+  }
+}
+
+/* Dice Module — Tactile tabletop dice tray */
+.dice-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+.dice-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 0.35rem 0.5rem;
+  /* The rolling box: a recessed well of deeper kraft, carbon-rimmed, with a
+     hard inset lip instead of a soft blur. */
+  background: var(--ink-kraft-deep);
+  border: 2px solid var(--ink-carbon);
+  border-radius: var(--border-radius-sm);
+  box-shadow: inset 3px 3px 0 color-mix(in srgb, var(--ink-carbon) 14%,
+    transparent);
+  transition: transform var(--transition-fast), border-color
+    var(--transition-fast), background var(--transition-fast);
+}
+.dice-stage.is-rolling {
+  animation: dice-wobble 0.15s ease-in-out infinite;
+}
+.dice-stage.is-nat20 {
+  border-color: #9b26c8;
+  background: color-mix(in srgb, #c75ef2 14%, var(--surface-cream));
+}
+.dice-stage.is-nat1 {
+  border-color: var(--line-ink);
+  background: color-mix(in srgb, #ffd166 28%, var(--surface-cream));
+}
+@keyframes dice-wobble {
+  0%,
+  100% {
+    transform: scale(1) rotate(0deg);
+  }
+  50% {
+    transform: scale(1.04) rotate(-2deg);
+  }
+}
+.dice-stage__main {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+.dice-stage__total {
+  font-size: 1.4rem;
+  font-weight: 900;
+  line-height: 1.1;
+  color: var(--soft-black);
+  letter-spacing: -0.02em;
+}
+.dice-stage.is-nat20 .dice-stage__total {
+  color: #9b26c8;
+}
+.dice-nat-badge {
+  font-size: 0.6rem;
+  font-weight: 800;
+  padding: 0.15rem 0.4rem;
+  border-radius: 999px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  border: 1.5px solid currentColor;
+}
+.dice-nat-badge.nat20 {
+  color: #9b26c8;
+  background: color-mix(in srgb, #c75ef2 16%, var(--surface-cream));
+}
+.dice-nat-badge.nat1 {
+  color: var(--soft-black);
+  border-color: var(--line-ink);
+  background: #ffd166;
+}
+.dice-stage__notation {
+  font-size: var(--tiny-size);
+  color: var(--color-text-secondary);
+  font-weight: 600;
+  line-height: 1.2;
+  margin-top: 0.1rem;
+}
+
+/* Dice Picker Buttons */
+.dice-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 0.25rem;
+}
+.dice-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.28rem 0.1rem;
+  background: var(--elev-2-bg);
+  border: var(--elev-2-border);
+  border-radius: var(--border-radius-sm);
+  color: var(--ink-carbon);
+  font-size: 0.68rem;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: var(--elev-2-shadow);
+  transition:
+    transform var(--transition-fast),
+    border-color var(--transition-fast),
+    background var(--transition-fast);
+}
+.dice-btn:hover {
+  transform: none;
+  box-shadow: var(--elev-2-shadow);
+  border-color: rgba(28, 25, 23, 0.28);
+  background: color-mix(in srgb, var(--color-accent) 12%, var(--paper-cream));
+}
+.dice-btn:active {
+  transform: translateY(0.5px);
+  box-shadow: none;
+}
+.dice-btn.is-selected {
+  background: var(--role-enamel);
+  color: var(--role-enamel-ink);
+  border: var(--elev-2-active-border);
+  box-shadow: var(--elev-2-active-shadow);
+}
+
+/* Options / Steppers */
+.dice-options-row {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+.dice-stepper {
+  display: inline-flex;
+  align-items: center;
+  background: var(--surface-cream);
+  border: 1.5px solid var(--border-cream-medium);
+  border-radius: var(--border-radius-sm);
+  padding: 0.1rem;
+}
+.dice-stepper button {
+  width: 1.15rem;
+  height: 1.15rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-weight: 800;
+  font-size: 0.75rem;
+  cursor: pointer;
+  border-radius: 2px;
+}
+.dice-stepper button:hover {
+  color: var(--accent-ink);
+  background: color-mix(in srgb, var(--color-accent) 15%, transparent);
+}
+.dice-stepper__val {
+  font-size: var(--tiny-size);
+  font-weight: 800;
+  padding: 0 0.3rem;
+  color: var(--soft-black);
+  min-width: 1.6rem;
+  text-align: center;
+}
+
+/* Advantage Segmented Toggle */
+.dice-mode-toggle {
+  display: flex;
+  flex: 1;
+  gap: 0.15rem;
+  background: var(--surface-cream);
+  border: 1.5px solid var(--border-cream-medium);
+  border-radius: var(--border-radius-sm);
+  padding: 0.1rem;
+}
+.dice-mode-toggle button {
+  flex: 1;
+  border: none;
+  background: transparent;
+  padding: 0.18rem 0.25rem;
+  font-size: 0.62rem;
+  font-weight: 700;
+  color: var(--color-text-secondary);
+  border-radius: 2px;
+  cursor: pointer;
+  transition: background var(--transition-fast), color var(--transition-fast);
+}
+.dice-mode-toggle button:hover {
+  color: var(--accent-ink);
+}
+.dice-mode-toggle button.is-active {
+  background: var(--cta-plate);
+  color: var(--soft-black);
+}
+
+/* History Strip */
+.dice-history-strip {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  overflow-x: auto;
+  padding-top: 0.1rem;
+}
+.dice-history-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  padding: 0.15rem 0.35rem;
+  background: color-mix(in srgb, var(--color-accent) 8%, var(--surface-cream));
+  border: 1px solid var(--border-cream-medium);
+  border-radius: var(--border-radius-sm);
+  font-size: 0.62rem;
+  font-weight: 700;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.dice-history-chip:hover {
+  border-color: var(--color-accent);
+  color: var(--accent-ink);
+}
+.dice-history-chip__type {
+  opacity: 0.75;
+}
+.dice-history-chip__val {
+  color: var(--soft-black);
+}
+
+/* Ask — questions in, answers out. */
+.ask-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+/* Takes module — the dock's take rows, living in a rack card. */
+.takes-module-body {
+  display: flex;
+  flex-direction: column;
+}
+.takes-module-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  max-height: 17rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding-right: 0.15rem;
+}
+@media (min-width: 768px) {
+  .board-cell .takes-module-list {
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: none;
+  }
+}
+.takes-module-empty {
+  font-size: var(--small-size);
+  line-height: 1.5;
+  color: var(--color-text-secondary);
+  padding: 0.4rem 0.2rem;
+}
+/* The CARD BODY is the scroller (same as Summary/Transcript — one styled
+   rail at the card edge, no nested scrollbar floating mid-card). The log
+   just grows; the ask row below is sticky. */
+.ask-log {
+  flex: 1 0 auto;
+  min-height: 5.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+/* Pinned to the card's bottom edge while the body scrolls behind it —
+   bleeds over the body padding and repaints the card surface so scrolled
+   content disappears under it cleanly. */
+.ask-ask-row {
+  position: sticky;
+  bottom: calc(-1 * var(--card-padding));
+  margin: 0 calc(-1 * var(--card-padding)) calc(-1 * var(--card-padding));
+  padding: 0.5rem var(--card-padding) var(--card-padding);
+  background: var(--paper-cream);
+}
+/* Ask thinking — a quiet italic aside with three slow breathing dots.
+   Line + timing picked per ask so every fire feels a little different. */
+.ask-thinking {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.16rem;
+  font-style: italic;
+  color: var(--color-text-secondary);
+}
+.ask-thinking > span:first-child {
+  margin-right: 0.15rem;
+}
+.ask-thinking .ask-dot {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--color-accent);
+  align-self: center;
+  animation: ask-dot-breathe 1.4s ease-in-out infinite;
+}
+.ask-thinking .ask-dot:nth-child(3) {
+  animation-delay: 0.22s;
+}
+.ask-thinking .ask-dot:nth-child(4) {
+  animation-delay: 0.44s;
+}
+@keyframes ask-dot-breathe {
+  0%,
+  60%,
+  100% {
+    opacity: 0.25;
+    transform: translateY(0);
+  }
+  30% {
+    opacity: 1;
+    transform: translateY(-2px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ask-thinking .ask-dot {
+    animation: none;
+    opacity: 0.6;
+  }
+}
+
+.ask-empty {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.25rem 0.75rem;
+}
+.ask-question {
+  font-weight: 700;
+  font-size: var(--small-size);
+  color: var(--accent-ink);
+  line-height: 1.5;
+  margin-bottom: 0.35rem;
+}
+.ask-answer {
+  font-size: var(--small-size);
+  line-height: 1.5;
+  padding: 0.6rem 0.75rem;
+  /* A slim accent left-rule threads the answer to its question — same visual
+     grammar as the card header's accent rule. */
+  border-left: 3px solid color-mix(in srgb, var(--color-accent) 45%,
+    transparent);
+  border-radius: var(--border-radius-sm);
+  background: color-mix(in srgb, var(--color-accent) 7%, transparent);
+}
+.ask-answer p + p {
+  margin-top: 0.5rem;
+}
+.ask-ask-row {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+.ask-input {
+  flex: 1;
+  min-width: 0;
+  min-height: 2.75rem;
+  padding: 0.6rem 0.7rem;
+  border: 2px solid var(--color-border);
+  border-radius: var(--border-radius-sm);
+  background: var(--surface-cream);
+  color: var(--color-text);
+  font-family: var(--font-family);
+  font-size: var(--small-size);
+  transition:
+    border-color var(--transition-fast),
+    box-shadow var(--transition-fast);
+}
+.ask-input:focus-visible {
+  outline: none;
+  border-color: var(--color-accent);
+  /* Soft accent ring on focus — the same warm halo the other inputs get. */
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent) 18%,
+    transparent);
+}
+.ask-send {
+  width: 2.4rem;
+  height: 2.4rem;
+  flex-shrink: 0;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  /* Tier 1 Enamel CTA: bright enamel fill, warm charcoal ink. */
+  border: 2px solid var(--cta-plate-border);
+  border-radius: var(--border-radius-sm);
+  background: var(--role-enamel);
+  color: var(--role-enamel-ink);
+  box-shadow: var(--elev-1-shadow-cta);
+  cursor: pointer;
+  transition:
+    transform var(--transition-fast),
+    box-shadow var(--transition-fast),
+    filter var(--transition-fast);
+}
+.ask-send:hover:not(:disabled) {
+  transform: translateY(-1.5px);
+  box-shadow: var(--elev-1-shadow-cta-hover);
+  background: var(--role-enamel-hover);
+}
+.ask-send:active:not(:disabled) {
+  transform: translateY(0.5px);
+  box-shadow: var(--elev-1-shadow-cta-active);
+}
+.ask-send:disabled {
+  opacity: 0.55;
+  box-shadow: none;
+  cursor: default;
+}
+
+/* Magpie — the shelf of shiny things. Rows are quiet; the toss X shows on
+   hover (softly always-there on touch). Images are pointers rendered small —
+   never stored, just fetched from their URL. */
+/* Same recipe as .action-items-scroll below — top matches --card-padding like
+   every other module body; bottom stays 0 because the quick-add sibling
+   supplies it. (Duplicated rather than shared: Magpie reuses the
+   action-items-card CLASS but not this one. Worth collapsing one day.) */
+.magpie-body {
+  padding: calc(var(--card-padding) - 0.35rem) var(--card-padding) 0;
+}
+.magpie-body--empty {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0.35rem var(--card-padding) 0;
+}
+.magpie-empty-state {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 0.5rem 0.25rem;
+}
+.magpie-smile-btn {
+  margin-bottom: 0;
+  padding: 0.15rem 0.4rem;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  white-space: nowrap;
+  line-height: 1.2;
+  font-size: clamp(0.95rem, 7.5cqi, 1.35rem);
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms
+    ease;
+}
+.magpie-smile-btn:hover {
+  opacity: 1;
+  transform: scale(1.06);
+}
+.magpie-smile-btn:active {
+  transform: scale(0.95);
+}
+.board-cell--small .magpie-body--empty {
+  padding-top: 0.15rem;
+}
+.board-cell--small .magpie-empty-state {
+  padding: 0.15rem 0.25rem;
+}
+.board-cell--small .magpie-smile-btn {
+  font-size: clamp(0.92rem, 6.8cqi, 1.15rem);
+}
+.magpie-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.magpie-row {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.25rem;
+}
+.magpie-scrap {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--small-size);
+  line-height: 1.5;
+  color: var(--color-text);
+  padding: 0.35rem 0.55rem;
+  background: var(--surface-cream);
+  border: 1px solid var(--border-cream-medium);
+  border-radius: var(--border-radius-sm);
+  overflow-wrap: anywhere;
+}
+.magpie-link {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  text-decoration: none;
+}
+.magpie-link-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: var(--small-size);
+  font-weight: 600;
+  color: var(--accent-ink);
+  overflow-wrap: anywhere;
+}
+.magpie-link-label i {
+  font-size: 0.7rem;
+  opacity: 0.7;
+}
+.magpie-link:hover .magpie-link-label {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.magpie-image {
+  width: 100%;
+  max-height: 7.5rem;
+  object-fit: cover;
+  border: 2px solid var(--border-cream-medium);
+  border-radius: var(--border-radius-sm);
+}
+/* A dropped file: icon (or its own thumbnail) + name + weight. Reads as a
+   thing on a shelf, not an upload row — and says where it lives, because a
+   file kept here is device-local and does not ride a backup. */
+.magpie-file {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.4rem 0.55rem;
+  text-align: left;
+  background: var(--surface-cream);
+  border: 1px solid var(--border-cream-medium);
+  border-radius: var(--border-radius-sm);
+  cursor: pointer;
+  font-family: var(--font-family);
+  transition:
+    border-color var(--transition-fast),
+    transform var(--transition-fast);
+}
+.magpie-file:hover {
+  border-color: color-mix(in srgb, var(--color-accent) 55%,
+    var(--color-border));
+  transform: translateY(-1px);
+}
+.magpie-file__icon {
+  flex-shrink: 0;
+  width: 1.75rem;
+  font-size: 1rem;
+  color: var(--accent-ink);
+  opacity: 0.85;
+  text-align: center;
+}
+.magpie-file .magpie-image {
+  width: 2.75rem;
+  height: 2.75rem;
+  flex-shrink: 0;
+  border-width: 1px;
+}
+.magpie-file__meta {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+.magpie-file__name {
+  font-size: var(--small-size);
+  font-weight: 600;
+  color: var(--color-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.magpie-file__size {
+  font-size: var(--tiny-size);
+  color: var(--color-text-secondary);
+}
+/* Drop target — a dashed accent hug, no wash over the card. */
+.magpie-card--dropping {
+  outline: 2px dashed var(--color-accent);
+  outline-offset: -6px;
+}
+
+.magpie-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.15rem;
+  opacity: 0;
+  transition: opacity var(--transition-fast);
+}
+.magpie-row:hover .magpie-actions,
+.magpie-actions:focus-within {
+  opacity: 1;
+}
+@media (pointer: coarse) {
+  .magpie-actions {
+    opacity: 0.85;
+  }
+}
+.magpie-action-btn {
+  flex-shrink: 0;
+  width: 1.5rem;
+  height: 1.5rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  background: none;
+  border-radius: 999px;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  font-size: 0.75rem;
+  transition: color var(--transition-fast), transform var(--transition-fast);
+}
+.magpie-action-btn:hover {
+  color: var(--accent-ink);
+  transform: scale(1.15);
+}
+.magpie-action-btn:active {
+  transform: scale(0.95);
+}
+
+.magpie-audio-player {
+  height: 28px;
+  border-radius: var(--border-radius-sm);
+  outline: none;
+  background: var(--surface-cream);
+}
+
+.cursor-zoom-in {
+  cursor: zoom-in;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes panel-rise {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.magpie-lightbox-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  background: rgba(26, 22, 20, 0.85);
+  backdrop-filter: blur(5px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem;
+  animation: fadeIn 180ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+.magpie-lightbox-content {
+  position: relative;
+  max-width: 90vw;
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  animation: panel-rise 210ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.magpie-lightbox-img {
+  max-width: 100%;
+  max-height: 85vh;
+  object-fit: contain;
+  border-radius: var(--border-radius-md);
+  border: 3px solid var(--soft-black);
+  box-shadow: 4px 4px 0 var(--line-ink);
+}
+.magpie-lightbox-close {
+  position: absolute;
+  top: -1rem;
+  right: -1rem;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 999px;
+  background: var(--surface-cream);
+  border: 2px solid var(--soft-black);
+  box-shadow: 2px 2px 0 var(--line-ink);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  color: var(--soft-black);
+  font-size: 1rem;
+  transition: transform var(--transition-fast);
+  z-index: 10;
+}
+.magpie-lightbox-close:hover {
+  transform: scale(1.1);
+}
+
+.magpie-remove {
+  flex-shrink: 0;
+  position: relative; /* anchors the coarse-pointer 44px tap box below */
+  width: 1.5rem;
+  height: 1.5rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  background: none;
+  border-radius: 999px;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  transition:
+    opacity var(--transition-fast),
+    color var(--transition-fast);
+}
+.magpie-remove:hover {
+  color: var(--accent-ink);
+}
+@media (pointer: coarse) {
+  /* 24px of glyph is not a thumb target. Same invisible-box pattern as
+     .topic-map-ctrl / .radio-play — the shelf row keeps its slim look. */
+  .magpie-remove::after {
+    content: "";
+    position: absolute;
+    inset: 50%;
+    width: 44px;
+    height: 44px;
+    transform: translate(-50%, -50%);
+  }
+}
+
+/* Notes module — multi-note tabbed scratch hub */
+.notes-tabs-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.36rem var(--card-padding) 0.32rem;
+  background: color-mix(in srgb, var(--paper-recessed) 65%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--line-ink) 12%, transparent);
+  overflow-x: auto;
+  scrollbar-width: none;
+  flex-shrink: 0;
+}
+.notes-tabs-bar::-webkit-scrollbar {
+  display: none;
+}
+
+.notes-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.22rem;
+  max-width: 9.5rem;
+  padding: 0.16rem 0.38rem 0.16rem 0.44rem;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--line-ink) 16%, transparent);
+  background: color-mix(in srgb, var(--note-tint, transparent) 12%, rgba(255,
+    253, 245, 0.72));
+  color: var(--ink-secondary);
+  font-family: var(--font-display);
+  font-size: 0.72rem;
+  font-weight: 600;
+  flex-shrink: 0;
+  transition: background 140ms ease, border-color 140ms ease, color 140ms ease,
+    box-shadow 140ms ease;
+}
+
+.notes-tab.is-active {
+  background: color-mix(in srgb, var(--note-tint, var(--role-enamel)) 22%,
+    var(--paper-cream));
+  border-color: color-mix(in srgb, var(--note-tint, var(--line-ink)) 62%,
+    var(--line-ink));
+  color: var(--ink-carbon);
+  font-weight: 700;
+  box-shadow: 1px 1.5px 0 color-mix(in srgb, var(--line-ink) 28%, transparent);
+}
+
+.notes-tab__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  min-width: 0;
+  padding: 0.08rem 0.12rem;
+  background: transparent;
+  border: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.notes-tab__dot,
+.notes-tab__tint {
+  width: 0.46rem;
+  height: 0.46rem;
+  border-radius: 999px;
+  background: var(--note-tint, color-mix(in srgb, var(--color-accent) 45%,
+    transparent));
+  border: 1px solid color-mix(in srgb, var(--line-ink) 35%, transparent);
+  flex-shrink: 0;
+  padding: 0;
+}
+
+.notes-tab__tint {
+  cursor: pointer;
+  transition: transform 120ms ease;
+}
+.notes-tab__tint:hover {
+  transform: scale(1.25);
+}
+
+.notes-tab__input {
+  width: 5.5rem;
+  padding: 0.04rem 0.24rem;
+  border: 1px solid var(--line-ink);
+  border-radius: 6px;
+  background: var(--paper-cream);
+  color: var(--ink-carbon);
+  font-family: var(--font-display);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.notes-tab__close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.1rem;
+  height: 1.1rem;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-secondary);
+  font-size: 0.62rem;
+  cursor: pointer;
+  opacity: 0.65;
+  transition: opacity 120ms ease, background 120ms ease, color 120ms ease;
+}
+.notes-tab__close:hover {
+  opacity: 1;
+  background: var(--accent-rose-wash);
+  color: var(--ink-carbon);
+}
+
+.notes-tab-add {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.45rem;
+  height: 1.45rem;
+  border-radius: 999px;
+  border: 1px dashed color-mix(in srgb, var(--line-ink) 34%, transparent);
+  background: rgba(255, 253, 245, 0.7);
+  color: var(--ink-secondary);
+  font-size: 0.66rem;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 120ms ease, border-color 120ms ease, color 120ms ease,
+    transform 120ms ease;
+}
+.notes-tab-add:hover {
+  border-style: solid;
+  border-color: var(--line-ink);
+  background: color-mix(in srgb, var(--role-enamel) 38%, var(--paper-cream));
+  color: var(--ink-carbon);
+  transform: scale(1.06);
+}
+
+.notes-module-body {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--note-tint, transparent) 7%, transparent) 0%,
+    transparent 45%
+  );
+}
+
+.notes-module-textarea {
+  width: 100%;
+  min-height: 9.5rem;
+  height: 100%;
+  resize: none;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--color-text);
+  font-family: var(--font-mono);
+  font-size: var(--small-size);
+  line-height: 1.55;
+}
+.notes-module-textarea:focus,
+.notes-module-textarea:focus-visible {
+  /* The page IS the card — any ring here reads as a bounding box splitting
+     the space. The caret is the focus indicator. */
+  outline: none;
+  box-shadow: none;
+}
+
+.dashboard-card {
+  /* Tier 1 Frosted Warm-Cream Glass Card: airy glassmorphism over the luminous
+     ambient glow while keeping crisp warm paper legibility & Soft Neo Toybrut poise. */
+  background: color-mix(in srgb, var(--paper-cream) 84%, transparent);
+  backdrop-filter: blur(18px) saturate(1.22);
+  -webkit-backdrop-filter: blur(18px) saturate(1.22);
+  border-radius: 16px;
+  border: var(--elev-1-border);
+  box-shadow: var(--elev-1-shadow);
+  height: 100%;
+  overflow: hidden;
+  transition:
+    box-shadow 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 180ms ease,
+    background 180ms ease;
+}

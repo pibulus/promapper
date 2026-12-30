@@ -1,0 +1,625 @@
+/* Inter loads via <link> in _app.tsx (parallel fetch) — an @import here
+   serialized it behind the whole stylesheet download. */
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@property --mapper-scale {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 1;
+}
+
+/* ===================================================================
+   CONVERSATION MAPPER - Clean Pastel Aesthetic
+   Matching the original Svelte design
+   ================================================================ */
+
+:root {
+  /* ===================================================================
+     THEME SYSTEM - Dynamic runtime color variables
+     ================================================================ */
+  /* Defaults = DAYBREAK ("Sunset Cobalt" — warm golden-apricot desk + electric cobalt):
+     mirrors core/theme/themes.ts so pre-hydration first paint matches 100%. */
+  --color-base: linear-gradient(135deg, #f6c99e 0%, #b8d2ff 100%);
+  --color-base-solid: #f3d8be;
+  --color-secondary: rgba(255, 253, 245, 0.86);
+  --color-accent: #1e5eff;
+  --color-text: #1d1b24;
+  --color-text-secondary: #524e5e;
+  --color-border: rgba(29, 27, 36, 0.14);
+  --glow-primary: #2b6cff;
+  --glow-secondary: #ff8a3d;
+  --gradient-bg:
+    radial-gradient(
+      ellipse 68% 58% at 12% 4%,
+      rgba(255, 132, 64, 0.36),
+      transparent 62%
+    ),
+    radial-gradient(
+      ellipse 70% 60% at 88% 10%,
+      rgba(56, 128, 255, 0.24),
+      transparent 64%
+    ),
+    radial-gradient(
+      ellipse 62% 54% at 52% 96%,
+      rgba(255, 176, 92, 0.32),
+      transparent 66%
+    ),
+    linear-gradient(164deg, #f8e3ce 0%, #faf0e2 48%, #fbf6ec 100%);
+
+  /* ===================================================================
+     TOKYO HI-FI FUNCTIONALISM TOKENS
+     The Tactile Desk Archetype · Japanese Stationery & Swiss Typography
+     ================================================================ */
+  --paper-cream: #fffdf5; /* Constant warm drafting paper across all themes */
+  --paper-drafting: #faf7ef; /* Warm stationery sheet variant */
+  --paper-recessed: #f5f1e6; /* Recessed Tier 2 internal surface */
+  --paper-tile: #f6f2e8; /* Unselected drawer tile surface */
+  --paper-track: #efeae0; /* Meter / ribbon track inset */
+  --surface-board: var(--paper-cream); /* warm near-white, never #fff (house law) */
+  /* Layer 1 is a warm mat and the modules are cream paper with a shaded
+     header: TalkType's page cream (#fff6e6) carried one layer deeper, so the
+     board reads as material, not a white void (Sept 27). Near-white
+     --surface-board is kept for chips, pills and badges, so they pop off
+     the cream like white stationery. */
+  /* The mat's stops as tokens so a full-bleed surface (the porch's second
+     screen) can wear the same mat as a linear sheet. */
+  --mat-light: #fff3e4;
+  --mat-mid: #fdebd8;
+  --mat-deep: #fbe4cd;
+  --surface-mat: radial-gradient(
+    circle at 50% 30%,
+    var(--mat-light) 0%,
+    var(--mat-mid) 60%,
+    var(--mat-deep) 100%
+  );
+  /* Below the porch's membrane: an airy aqua SKY (Pablo, Sept 28 — "an airy,
+     lush aqua sky kinda fade", sampled from the aqua roll he pointed at).
+     Mint from the top-left, cyan leaning in from the top-right, thinning to
+     pale sky at the floor. The warm desk above + this cool sky below makes
+     crossing the membrane a hue flip, with the cream index cards floating on
+     it. */
+  /* Sept 28, pass two: "gradientier" and "fade a tad more to white" — lusher
+     mint and cyan pooling in the top corners, thinning to a near-white floor
+     (never #fff) by about three-quarters of the way down. */
+  --sky-mint: #bfe9e3;
+  --sky-cyan: #bfe6f6;
+  --sky-mist: #d6f0f3;
+  --sky-haze: #eef9fa;
+  --sky-floor: #fafdfc;
+  --surface-sky: radial-gradient(
+    ellipse 75% 65% at 96% -4%,
+    var(--sky-cyan) 0%,
+    transparent 72%
+  ), radial-gradient(
+    ellipse 65% 55% at 0% -2%,
+    #b2e6dc 0%,
+    transparent 70%
+  ), linear-gradient(
+    180deg,
+    var(--sky-mint) 0%,
+    var(--sky-mist) 40%,
+    var(--sky-haze) 72%,
+    var(--sky-floor) 100%
+  );
+  /* Above the membrane, the porch's own SUNRISE — warmer and more of a
+     gradient than the dashboard's Aperol desk (which keeps its own tuning):
+     an apricot sun from the top-right, a peach-rose wash top-left, a honey
+     haze through the middle, all on a peach-to-cream fall. Still airy: the
+     floor is warm near-white. */
+  --surface-dawn: radial-gradient(
+    ellipse 80% 70% at 85% -10%,
+    rgba(255, 140, 80, 0.3),
+    transparent 70%
+  ), radial-gradient(
+    ellipse 70% 60% at 5% 0%,
+    rgba(255, 178, 150, 0.3),
+    transparent 70%
+  ), radial-gradient(
+    ellipse 110% 60% at 50% 65%,
+    rgba(255, 214, 160, 0.24),
+    transparent 78%
+  ), linear-gradient(180deg, #ffe6d6 0%, #ffefe3 55%, #fff8f1 100%);
+  /* ===================================================================
+     STRICT 3-TIER ELEVATION, FIXED PAPER & WARM INK SYSTEM
+     ================================================================ */
+  --surface-base: #f4efe6; /* Desktop background fallback */
+  --surface-card: var(--paper-cream); /* Modules / panels — locked cream */
+  --surface-item: var(--paper-cream); /* Interactive child cards — never #FFFFFF */
+  --surface-item-hover: var(--paper-recessed);
+
+  /* Ink / Text — warm charcoal, never pure #000000 */
+  --ink-carbon: #1f1c18;
+  --ink-primary: #1f1c18; /* Body text, titles */
+  --ink-secondary: #57514a; /* Timestamps, word counts, metadata */
+  --ink-muted: #6b6860;
+  --soft-black: #1f1c18; /* Main dark neutral */
+  --soft-brown: #3a2a22; /* Secondary warm dark */
+  --soft-cream: #fbf1e4; /* Legacy warm paper cream */
+  --soft-cream-dark: #f5ebdb; /* Slightly darker cream for inset areas */
+  --cta-ink: #1f1c18;
+
+  /* Borders & Lines */
+  --border-strong: #1f1c18;
+  --border-subtle: rgba(28, 25, 23, 0.14); /* 1px solid internal rows */
+  --line-ink: color-mix(in srgb, var(--ink-carbon) 88%, #fffdf5);
+  --line-ink-soft: rgba(28, 25, 23, 0.14);
+
+  --surface-paper: var(--paper-cream);
+  --surface-header: var(--paper-recessed);
+  --surface-vellum: rgba(255, 253, 245, 0.92);
+  --scrim-smoke: rgba(31, 28, 24, 0.22);
+  --scrim-drawer: rgba(255, 253, 245, 0.55); /* Warm light drawer scrim */
+
+  --ink-border-heavy: 3px solid var(--ink-carbon);
+  --ink-border-thin: 2px solid var(--ink-carbon);
+  --ink-border-hairline: 1px solid var(--ink-carbon);
+
+  /* 3-Tier Elevation Tokens — Luminous Soft Neo Toybrut (softer border weight
+     + airy ambient shadow paired with crisp tactile offset) */
+  --elev-1-border: 1.5px solid color-mix(in srgb, var(--line-ink) 48%, transparent);
+  --elev-1-shadow:
+    0 10px 28px -10px color-mix(in srgb, var(--glow-primary, var(--color-accent)) 22%, rgba(30, 23, 20, 0.12)),
+    2px 3px 0px color-mix(in srgb, var(--line-ink) 26%, transparent),
+    inset 0 1px 0 rgba(255, 254, 247, 0.9);
+  --elev-1-shadow-popover:
+    0 16px 36px -10px color-mix(in srgb, var(--glow-primary, var(--color-accent)) 24%, rgba(30, 23, 20, 0.18)),
+    3px 3px 0px color-mix(in srgb, var(--line-ink) 32%, transparent);
+  --elev-1-shadow-cta:
+    0 4px 14px -4px color-mix(in srgb, var(--glow-primary, var(--color-accent)) 35%, rgba(30, 23, 20, 0.16)),
+    2px 2px 0px color-mix(in srgb, var(--line-ink) 68%, transparent);
+  --elev-1-shadow-cta-hover:
+    0 8px 20px -4px color-mix(in srgb, var(--glow-primary, var(--color-accent)) 44%, rgba(30, 23, 20, 0.2)),
+    3px 3px 0px color-mix(in srgb, var(--line-ink) 74%, transparent);
+  --elev-1-shadow-cta-active: 1px 1px 0px color-mix(in srgb, var(--line-ink) 72%, transparent);
+
+  --elev-2-bg: var(--paper-recessed);
+  --elev-2-bg-hover: color-mix(
+    in srgb,
+    var(--ink-carbon) 4%,
+    var(--paper-recessed)
+  );
+  --elev-2-border: 1px solid rgba(28, 25, 23, 0.14);
+  --elev-2-shadow: none;
+  --elev-2-active-bg: var(--paper-cream);
+  --elev-2-active-border: 1.5px solid var(--line-ink);
+  --elev-2-active-shadow: 2px 2px 0px var(--line-ink);
+
+  --elev-3-bg: transparent;
+  --elev-3-border: 1.5px solid transparent;
+  --elev-3-shadow: none;
+  --elev-3-ink: rgba(31, 28, 24, 0.7);
+  --elev-3-ink-hover: var(--ink-carbon);
+  --elev-3-hover-bg: rgba(28, 25, 23, 0.08);
+  --elev-3-active-bg: rgba(28, 25, 23, 0.13);
+
+  --spot-fluro-yellow: #FFE600;
+  /* Olivetti / Aperol bitter orange: the map's hero pins, play controls
+     and the live-session stamp. */
+  --ink-spritz: #FF5522;
+  /* The porch mic's softer cousin (Pablo, Sept 28: spritz read "too heavy an
+     orange" on the landing page — "a tad more mandariney"). Same Aperol
+     family; carbon ink on it is ~8:1. The dashboard keeps spritz. */
+  --ink-mandarin: #FF8A4C;
+  /* TalkType's action pink: candy, not riso-red (#FF2A6D read too hot).
+     Carbon ink on it is ~6.8:1. */
+  --spot-riso-pink: #ff6ac2;
+  --spot-electric-cyan: #00E5FF;
+
+  /* Kraft — unbleached chipboard (Midori envelopes, Traveler's inserts). An
+     ACCENT material only: the recessed dice tray, blank tabs, placeholder
+     bars. Never a flat wash behind text (it read as packaging tape). */
+  --ink-kraft: #EADCC9;
+  --ink-kraft-deep: #DFD1BD;
+
+  --shadow-board: 5px 5px 0px var(--line-ink);
+  --shadow-card: 3px 3px 0px var(--line-ink);
+  --shadow-button: 2px 2px 0px var(--line-ink);
+  --shadow-button-active: 0px 0px 0px var(--line-ink);
+
+  /* ===================================================================
+     DESIGN TOKENS - Consistent styling across components
+     ================================================================ */
+
+  /* Spacing - Responsive (compacted for vertical efficiency) */
+  --card-padding: clamp(0.75rem, 1.5vw, 1.1rem);
+  /* Card-header paddings as vars so the FlipCard button (an absolutely
+     positioned sibling, not a header child) can sit at the exact same
+     coordinates as the in-flow header action icons — on every breakpoint. */
+  --header-pad-y: 0.45rem;
+  --header-pad-x: var(--card-padding);
+  --card-gap: clamp(0.75rem, 1.5vw, 1.1rem);
+  --section-gap: clamp(1rem, 2.5vw, 1.25rem);
+
+  /* Borders & Corners */
+  --border-width: 1px;
+  --border-radius: 16px;
+  --border-radius-sm: 8px;
+  /* The header trio's radius. It was USED twice (.header-action-btn /
+     .export-chip) and defined nowhere, so per spec both declarations were
+     invalid-at-computed-value-time and fell back to 0 — Add and Invite
+     rendered as hard rectangles beside a rounded Export, and every export
+     chip was square. 10px is not a new value: it's what .header-export-btn
+     already hardcodes, i.e. what the set was designed against. */
+  --border-radius-md: 10px;
+  --border-radius-lg: 24px;
+  --border-radius-xl: 32px;
+
+  /* Typography — Inter speaks for the UI chrome, headers, action cards,
+     buttons, drawers, and modals; IBM Plex Mono (--font-mono) stays strictly
+     on raw/captured material (Transcript, live stream, paste input, Notes
+     scratchpad, Markdown source editor). */
+  --font-family:
+    "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-display:
+    "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono:
+    "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  /* Two notches more compact than the 15px original (July 9 + July 10
+     morning): 14/13/12 — dense-tool sizing, still no squinting. */
+  --heading-size: 1.0625rem;
+  --heading-weight: 600;
+  --text-size: 0.875rem;
+  --text-weight: 400;
+  --small-size: 0.8125rem;
+  --tiny-size: 0.75rem;
+  --line-height: 1.55;
+
+  /* Shadows - Warm browns (DEPRECATED - use --shadow-* below).
+     --shadow-card removed from this block Sept 30 2026: it duplicated the
+     real definition above (line ~186, the chunky hard-offset shadow) and,
+     because this deprecated block comes AFTER it in source order, this
+     soft blurred value was the one silently winning on every module card
+     for who knows how long — the "deprecated" comment was lying. */
+  --shadow-soft: 0 4px 12px rgba(30, 23, 20, 0.08);
+  --shadow-lifted: 0 8px 24px rgba(30, 23, 20, 0.12);
+  --shadow-xl: 0 20px 40px rgba(30, 23, 20, 0.15);
+
+  /* Glassmorphism - Warm cream tint */
+
+  /* Animations */
+  --transition-fast: 150ms ease;
+  --transition-medium: 200ms ease;
+  --transition-slow: 300ms ease;
+
+  /* Layout */
+  --header-height: 58px;
+  --z-dropdown: 25;
+  --z-drawer: 40;
+  --z-header: 50;
+  --z-tooltip: 60;
+  --z-modal: 100;
+  --z-context-menu: 130;
+
+  /* ===================================================================
+     DESIGN SYSTEM — shared header / button / chip / footer tokens.
+     One layer everything routes through, so the whole dashboard is cohesive
+     by construction (edit here → propagates to every card/button/chip).
+     ================================================================ */
+
+  --accent-strong: #1749cf;
+  --accent-ink: #1749cf; /* accent-colored text/icons/borders */
+  --accent-fill: #1749cf; /* accent solids that carry warm-white ink */
+
+  /* Card header band — vivid offset companion solved per theme/roll. */
+  --header-band: #ff9d42;
+  --header-band-ink: #1f1c18;
+  --accent-2: #ff6a1a;
+  --accent-3: #0aa86b;
+
+  /* 3-Role Color Randomizer Contract:
+     Role 1 (Desk Backdrop)   → --role-desk (luminous ambient desk glow)
+     Role 2 (Header Wash)     → --role-header-wash (crisp luminous band wash)
+     Role 3 (Enamel Accent)   → --role-enamel (saturated pop for CTAs/selected) */
+  --role-desk: color-mix(
+    in srgb,
+    var(--color-base-solid) 66%,
+    var(--paper-cream)
+  );
+  --role-header-wash: linear-gradient(
+    122deg,
+    color-mix(in srgb, var(--header-band) 32%, rgba(255, 254, 247, 0.88)) 0%,
+    color-mix(in srgb, var(--glow-secondary, var(--cta-plate)) 20%, rgba(255, 254, 247, 0.86)) 100%
+  );
+  --role-enamel: var(--cta-plate);
+  --role-enamel-hover: var(--cta-plate-hover);
+  --role-enamel-ink: var(--ink-carbon);
+
+  /* Module header wash */
+  --module-header-wash: var(--role-header-wash);
+
+  /* CTA ENAMEL PLATE — vivid fill with warm-black ink. */
+  --cta-plate: #6fa3ff;
+  --cta-plate-border: color-mix(in srgb, var(--line-ink) 82%, transparent);
+  --cta-plate-hover: #5793ff;
+
+  /* Default luminous theme-derived speaker tokens (overridden per theme) */
+  --speaker-0: #f03892;
+  --speaker-1: #2f6bff;
+  --speaker-2: #e05614;
+  --speaker-3: #10a36e;
+  --speaker-4: #8c46f5;
+  --speaker-5: #0089c9;
+  --speaker-6: #d96b16;
+  --speaker-7: #de3574;
+  --speaker-text-0: #b51465;
+  --speaker-text-1: #1b48b8;
+  --speaker-text-2: #2e221d;
+  --speaker-text-3: #0a754e;
+  --speaker-text-4: #6622c9;
+  --speaker-text-5: #066690;
+  --speaker-text-6: #2d2419;
+  --speaker-text-7: #a91657;
+
+  /* Default 4-color in-theme sketch palette */
+  --sketch-ink-0: #1f1c18;
+  --sketch-ink-1: #ff3d9a;
+  --sketch-ink-2: #ff6a1a;
+  --sketch-ink-3: #2f6bff;
+  --sketch-hl-0: #ffe600;
+  --sketch-hl-1: #ff99cc;
+  --sketch-hl-2: #ffbe7a;
+  --sketch-hl-3: #8ce6ff;
+
+  /* One button system: identical height + radius across every variant. */
+  --btn-height: 2.75rem; /* 44px — iOS touch target */
+  --btn-radius: var(--border-radius-sm); /* 8px — standard inline buttons */
+  --btn-radius-pill: 999px; /* hero CTA + filter pills only */
+
+  /* Card footer band — a softer echo of the header hat so cards close warm. */
+  --footer-text: var(--color-text-secondary);
+  --footer-heart: var(--color-accent);
+  --footer-band: color-mix(
+    in srgb,
+    var(--color-accent) 32%,
+    var(--surface-card)
+  );
+
+  /* Status Colors
+     ⚠️ --color-danger* is RESERVED for true data-loss confirm modals ONLY.
+     This is a pastel-punk app — "No red. No scolding." Destructive affordances
+     (clear/remove/delete pills + buttons) signal intent by RECESSION + the warm
+     rose wash below, never by alarm red. Do NOT put --color-danger* (or raw
+     Tailwind red/green/amber/gray) on card surfaces, pills, or text. */
+  --color-danger: #dc2626; /* AA with white text (was #ef4444 @ 3.76) */
+  --color-danger-bg: #fee2e2;
+  --color-danger-border: #fecaca;
+  --color-danger-text: #b91c1c;
+  --color-danger-dark: #dc2626;
+
+  /* Warm-rose wash for destructive intent (recession, not alarm). */
+  --accent-rose-wash: color-mix(in srgb, var(--color-accent) 20%, transparent);
+  --accent-rose-wash-soft: color-mix(
+    in srgb,
+    var(--color-accent) 12%,
+    transparent
+  );
+  /* Warm amber for status/attention (overdue, due-soon) — a data point, not a
+     siren. Leans into the active accent via color-mix so it reads on-theme
+     (honey on PEACH, accent-tinted honey on MINT/ROSE) instead of orphaned. */
+  --status-amber: color-mix(
+    in srgb,
+    var(--color-accent) 15%,
+    rgba(255, 224, 171, 0.5)
+  );
+  --status-amber-ink: color-mix(
+    in srgb,
+    var(--color-accent) 55%,
+    var(--soft-brown)
+  );
+
+  /* Module tokens */
+  --module-ink: #1f1c18;
+  --module-shell: rgba(255, 253, 245, 0.96);
+  --module-wash: rgba(250, 247, 239, 0.6);
+
+  /* Warm near-cream recessed & hover aliases */
+  --surface-card-deep: var(--paper-recessed);
+
+  /* ===================================================================
+     UNIFIED DESIGN SYSTEM - Typography, Shadows, Surfaces
+     ================================================================ */
+
+  /* Typography Scale - Modular scale based on 1rem */
+  --font-size-xs: 0.75rem; /* 12px - tiny labels */
+  --font-size-sm: 0.875rem; /* 14px - small text */
+  --font-size-base: 0.9375rem; /* 15px - body text */
+  --font-size-md: 1rem; /* 16px - default */
+  --font-size-lg: 1.125rem; /* 18px - subheadings */
+  --font-size-xl: 1.25rem; /* 20px - card titles */
+  --font-size-2xl: 1.5rem; /* 24px - page titles */
+  --font-size-3xl: 2rem; /* 32px - hero text */
+
+  /* Warm Shadows - Using soft-black instead of pure black */
+  --shadow-xs: 0 1px 2px rgba(30, 23, 20, 0.05);
+  --shadow-sm: 0 2px 4px rgba(30, 23, 20, 0.08);
+  --shadow-md: 0 4px 8px rgba(30, 23, 20, 0.10);
+  --shadow-lg: 0 8px 16px rgba(30, 23, 20, 0.12);
+  --shadow-xl-warm: 0 20px 40px rgba(30, 23, 20, 0.15);
+  --shadow-slab: 4px 4px 0 rgba(
+    30,
+    23,
+    20,
+    0.25
+  ); /* Neo-brutalist offset shadow */
+
+  /* Warm Surface Colors (locked to warm drafting-paper cream) */
+  --surface-cream: var(--paper-cream); /* Main card backgrounds */
+  --surface-cream-hover: var(--paper-recessed); /* Hover state for cards */
+  --surface-white-warm: var(--paper-cream); /* Warmest near-white */
+  --surface-glass-warm: rgba(255, 253, 245, 0.72); /* Warm glassmorphism */
+
+  /* Warm Borders */
+  --border-cream: rgba(31, 28, 24, 0.12); /* Subtle warm borders */
+  --border-cream-medium: rgba(31, 28, 24, 0.18); /* Medium contrast borders */
+  --border-cream-strong: rgba(31, 28, 24, 0.25); /* High contrast borders */
+
+  /* The one page-level scrim (drawers, modals, readers). Deliberately LIGHT:
+     a heavy dim multiplies into whatever the theme rolled, and a bright coral
+     band under a 35% wash comes out dusty brick — maroon by the back door.
+     At 0.18 the page recedes and every band keeps its own hue. */
+  --scrim: rgba(31, 28, 24, 0.18);
+}
+
+/* ===================================================================
+   GLOBAL STYLES
+   ================================================================ */
+
+/* Scoped color/border micro-transitions for interactive controls only —
+   never a universal `* { transition: transform ... }` rule, which silently
+   re-armed 150ms transform transitions on dragged/FLIP-animated cards,
+   list rows, 3D FlipCards, and D3 SVG nodes. */
+button,
+a,
+input,
+select,
+textarea,
+[role="button"],
+[role="switch"] {
+  transition:
+    background-color var(--transition-medium),
+    border-color var(--transition-medium);
+}
+
+html,
+body {
+  /* Warm solid base under everything so no dark browser bg ever peeks through
+     below the scene (kills the grey strip at the page bottom). Theme-aware. */
+  background: var(--role-desk);
+}
+
+body {
+  font-family: var(--font-family);
+  color: var(--ink-carbon);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Headers/titles stay Inter — the mono covers everything else (Aug 19).
+   Semantic h1–h6 covers card bands, modal headings, hero and key-points;
+   the header lockup + card titles aren't hN elements, so they're named here
+   (Aug 20 — the wordmark went mono and stopped reading as the logo). */
+h1,
+h2,
+h3,
+h4,
+h5,
+h6,
+.app-header__brand,
+.app-header__title,
+.app-footer__project {
+  font-family: var(--font-display);
+}
+
+/* ===================================================================
+   SCROLLBARS — ONE app-wide recipe (July 23 audit). Slim 7px, rounded,
+   theme-accent thumb on a transparent track, everywhere: the document,
+   drawers, card scroll boxes, textareas, dial lists. Three competing
+   systems (grey 8px generic / 10px doc / 7px cards) collapsed into this.
+   ================================================================ */
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--color-accent) 45%, transparent)
+    transparent;
+}
+
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--color-accent) 40%, transparent);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--color-accent) 62%, transparent);
+}
+
+/* ===================================================================
+   UTILITY CLASSES
+   ================================================================ */
+
+.scrollbar-hide {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.scrollbar-hide::-webkit-scrollbar {
+  display: none;
+}
+
+/* While the window is actively resizing (class stamped by the tiny script
+   in _app.tsx), transitions go quiet — otherwise every media-query flip
+   animates paddings/fonts mid-drag and the layout chases the cursor.
+   Keyframe animations keep running; only transitions cause the chase. */
+.is-resizing *,
+.is-resizing *::before,
+.is-resizing *::after {
+  transition: none !important;
+}
+
+/* While a theme is being applied (class stamped by ThemeSystem.applyTheme),
+   transitions go quiet for the same reason: dozens of `transition: all/
+   background/color` rules otherwise ANIMATE the CSS-var swap at desynced
+   durations, and the blended mid-flight colors read as a phantom "in-between
+   theme" on every shuffle (Pablo's 2026-08-13 dogfood find). One paint with
+   the new vars, then transitions come back. */
+.is-theming *,
+.is-theming *::before,
+.is-theming *::after {
+  transition: none !important;
+}
+
+/* ===================================================================
+   MODE TABS - Upload section
+   ================================================================ */
+
+.mode-tab {
+  padding: 0.5rem 1rem;
+  border-radius: var(--border-radius-sm);
+  font-weight: 600;
+  font-size: var(--text-size);
+  border: var(--border-width) solid var(--color-border);
+  background: var(--surface-white-warm);
+  color: var(--color-text);
+  transition:
+    background-color var(--transition-medium),
+    border-color var(--transition-medium),
+    color var(--transition-medium),
+    box-shadow var(--transition-medium);
+  cursor: pointer;
+}
+
+.mode-tab:hover:not(.active) {
+  background: var(--color-secondary);
+}
+
+.mode-tab.active {
+  background: var(--accent-fill);
+  color: var(--surface-white-warm);
+  box-shadow: var(--shadow-soft);
+}
+
+/* Compact variant for the slim topic-map toolbar. */
+.mode-tab--compact {
+  padding: 0.3rem 0.75rem;
+  font-size: var(--small-size);
+  font-weight: 700;
+}
+
+/* ===================================================================
+   BORDER UTILITY - DRY for repeated borders
+   ================================================================ */
+
+.border-std {
+  border: var(--border-width) solid var(--color-border);
+}

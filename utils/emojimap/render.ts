@@ -195,9 +195,6 @@ export function createNodeGroup(
             dragended(event, d, simulation, nodes, config, nodeGroup),
         ),
     )
-    .on("mouseover", (event, d) => {
-      if (config.onMouseOverNode) config.onMouseOverNode(event, d);
-    })
     .on("click", (event, d) => {
       event.stopPropagation();
       if (config.onClickNode) config.onClickNode(event, d);
@@ -426,13 +423,12 @@ export function updateElements({
           .attr("text-anchor", "middle")
           .attr("dominant-baseline", "central");
 
-        eg.on("mouseover", function (event, d) {
+        eg.on("mouseover", function (_event, d) {
           const sel = d3.select(this).classed("is-hovered", true);
           sel.select<SVGPathElement>(".edge-line").attr(
             "marker-end",
             markerForEdge(d, prefix, true),
           );
-          if (config.onMouseOverEdge) config.onMouseOverEdge(event, d);
         })
           .on("mouseout", function (_event, d) {
             const sel = d3.select(this).classed("is-hovered", false);
@@ -452,13 +448,6 @@ export function updateElements({
             event.preventDefault();
             event.stopPropagation();
             if (config.onClickEdge) config.onClickEdge(event, d);
-          })
-          .on("dblclick", (event, d) => {
-            if (config.onDoubleClickEdge) config.onDoubleClickEdge(event, d);
-          })
-          .on("contextmenu", (event, d) => {
-            event.preventDefault();
-            if (config.onRightClickEdge) config.onRightClickEdge(event, d);
           });
 
         return eg;

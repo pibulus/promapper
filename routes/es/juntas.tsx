@@ -1,5 +1,5 @@
 import VerticalLandingHead from "../../components/VerticalLandingHead.tsx";
-import VerticalStudioIsland from "../../islands/VerticalStudioIsland.tsx";
+import VerticalLandingPage from "../../components/VerticalLandingPage.tsx";
 
 export default function JuntasLandingPage() {
   return (
@@ -11,7 +11,7 @@ export default function JuntasLandingPage() {
         description="Convierte juntas semanales y audios de trabajo en mapas vivos de temas, transcripciones por hablante y pendientes que se palomean solos en la siguiente toma."
         breadcrumbLabel="Juntas y Acuerdos de Proyecto"
       />
-      <VerticalStudioIsland kind="meetings" lang="es" />
+      <VerticalLandingPage kind="meetings" lang="es" />
     </>
   );
 }

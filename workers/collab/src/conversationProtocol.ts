@@ -11,8 +11,6 @@
  * last activity.
  */
 
-const ROOM_PREFIX = "cm_";
-
 export const LIVE_MESSAGE_TYPES = Object.freeze({
   INIT: "init", // full snapshot to a newly-connected client
   PRESENCE: "presence", // who's in the room
@@ -126,12 +124,6 @@ export interface RoomMetadata {
    * comparison couldn't do this: the room sanitizes payloads and never echoes
    * your own write back, so equality basically never matched. */
   rev?: number;
-}
-
-export function generateRoomId(): string {
-  const randomId = globalThis.crypto?.randomUUID?.();
-  if (!randomId) throw new Error("Secure random IDs are not available.");
-  return `${ROOM_PREFIX}${randomId}`;
 }
 
 export function createRoomMetadata(input: Partial<RoomMetadata> = {})

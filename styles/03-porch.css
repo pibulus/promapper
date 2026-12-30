@@ -1,0 +1,1144 @@
+/* ===================================================================
+   THE PORCH — two screens, one membrane.
+   Screen one is hit-record-and-go in OPEN AIR at every width: the hero and
+   the capture stand straight on the sky. That was Pablo's phone pick (July);
+   desktop kept a card around it that was a box around a box — its own
+   border, glow and hover-lift on a container nothing could press, and a
+   hardcoded pink→blue fill the theme dice couldn't reach. It also split the
+   headline into a four-line tower in a 380px column.
+   VOICE: the porch speaks in Inter. Mono is for the MATERIAL only — typed or
+   pasted text, the live transcript, the specimens' own words (Pablo, Sept
+   25: "only text outputs should be monofont").
+   ================================================================ */
+
+.porch {
+  /* The fixed footer's real height (it grows by the home-indicator inset). */
+  --porch-footer: calc(2.25rem + env(safe-area-inset-bottom, 0px));
+  /* How much of the table shows above the footer before any scrolling. */
+  --porch-peek: 0.85rem;
+  /* Screen one is the warm DESK (the scene's Aperol haze); crossing the
+     membrane — a 3px carbon rim — drops into a cool aqua SKY where the
+     specimens float as Tokyo index cards. The lip wears the sky's top. */
+  --table-ground: var(--sky-mint);
+  font-family: var(--font-display);
+}
+
+.mapper-stage {
+  position: relative;
+  /* One screen, from under the sticky header (+ main's pt-4) down to the
+     fixed footer, less a sliver: the table's own edge (ink rule + ground)
+     shows above the footer, so a second surface is there before a word
+     says so. Top-pinned padding keeps the [New map | Saved maps] tabs from
+     jumping vertically when toggled. */
+  min-height: calc(
+    100dvh - var(--header-height) - 1rem - var(--porch-footer) -
+    var(--porch-peek)
+  );
+  display: flex;
+  flex-direction: column;
+  padding-top: clamp(1.5rem, 6vh, 3.75rem);
+}
+
+.mapper-hero {
+  /* One column, left-aligned, top-anchored horizontally centred — keeps
+     Porch tab transitions rock-steady at the exact same Y coordinate. */
+  width: min(100%, 52rem);
+  margin: 0 auto auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1.1rem;
+}
+
+.mapper-hero-title {
+  font-size: clamp(2.5rem, 5.5vw, 4.5rem);
+  font-weight: 900;
+  line-height: 1.04;
+  letter-spacing: -0.035em;
+  color: var(--soft-black); /* use shared soft black, not random dark */
+  margin: 0;
+  padding-bottom: 0.2rem;
+}
+
+.mapper-hero-title span {
+  display: block;
+}
+
+.mapper-hero-line {
+  display: block;
+  overflow: hidden;
+  padding-bottom: 0.12em;
+  margin-bottom: -0.12em;
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.mapper-hero-desc {
+  font-size: 1.125rem;
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--soft-black);
+  opacity: 0.86;
+  text-wrap: balance;
+}
+
+.mapper-hero-caption {
+  max-width: 34rem;
+  font-size: 0.95rem;
+  line-height: 1.5;
+  /* Warm ink that takes a little of the sky through it — the cool grey
+     secondary token read as mud on a peach or coral ground. */
+  color: color-mix(in srgb, var(--soft-black) 72%, transparent);
+  text-wrap: balance;
+}
+
+.mapper-capture-block {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.mapper-block-meta {
+  font-size: 0.78rem;
+  /* Themed secondary ink, not flat alpha-black: rgba(0,0,0,0.5) on cream is
+     3.9:1 (below AA) and ignores the theme system entirely. */
+  color: var(--color-text-secondary);
+  line-height: 1.4;
+}
+
+/* The gist and the mic, one row: the two subtitle lines on the left, the
+   mic level with them on the right (Pablo, Sept 28). Porch-only — the lede
+   is the hero's copy handed in as UploadIsland children. */
+.mapper-capture-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 1rem clamp(1.5rem, 4vw, 3rem);
+}
+
+.mapper-hero-lede {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+/* The mic, with the quiet "last upload" note tucked under it. */
+.mapper-capture-controls {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.5rem;
+}
+
+/* Tactile secondary segmented pill ("Mic only | Mic + Computer" & Speakers).
+   Softened sepia rim so the bold orange Start Recording slab remains the
+   undisputed primary hero on the Porch (Vince + Stacey pass). */
+.capture-source-toggle {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  gap: 2px;
+  border: 1.5px solid color-mix(in srgb, var(--ink-carbon) 42%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--surface-paper) 92%, transparent);
+  box-shadow: 0 1px 0 rgba(30, 23, 20, 0.08);
+}
+
+.capture-source-toggle__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.28rem 0.65rem;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-family: var(--font-display);
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.capture-source-toggle__btn:hover:not(.is-active) {
+  color: var(--ink-carbon);
+  background: var(--soft-cream-dark);
+}
+
+.capture-source-toggle__btn.is-active {
+  background: var(--ink-carbon);
+  color: var(--surface-white-warm);
+}
+
+.capture-source-toggle__btn i {
+  font-size: 0.72rem;
+}
+
+.mapper-unified-input {
+  /* The paste tray — the SECOND door, clearly separated below the mic + setup
+     row (Gestalt proximity) with subtle tactile grounding. */
+  margin-top: 0.75rem;
+  border: 2px solid var(--ink-carbon);
+  border-radius: var(--border-radius-sm);
+  padding: 0.35rem 0.5rem;
+  box-shadow: 2px 2px 0 0 rgba(30, 23, 20, 0.14);
+  transition:
+    border-color 150ms ease,
+    box-shadow 150ms ease,
+    background 150ms ease,
+    transform 150ms ease;
+  background: var(--surface-paper);
+  cursor: text;
+  position: relative;
+}
+
+.mapper-unified-input:not(.is-recording):hover {
+  border-color: var(--accent-ink);
+  background: var(--soft-cream-dark);
+  transform: translate(-1px, -1px);
+  box-shadow: 4px 4px 0 0 var(--accent-ink);
+}
+
+/* Focus-within — the input had NO focus state at all before; on a page
+   whose two buttons already scream "tap me" via hard contrast, a soft-blur
+   textarea with nothing happening on focus was the quietest element on the
+   whole card. This makes "you are now typing" unmistakable. */
+.mapper-unified-input:focus-within {
+  border-color: var(--accent-ink);
+  background: var(--surface-white-warm, #fffef7);
+  transform: translate(-1px, -1px);
+  box-shadow:
+    4px 4px 0 0 var(--accent-ink),
+    0 0 0 4px color-mix(in srgb, var(--color-accent) 18%, transparent);
+}
+
+.mapper-unified-input textarea {
+  /* Compact at rest — a tray, not a page. Where field-sizing lands (Chromium
+     today) it grows with a long paste up to about half the screen; elsewhere
+     it holds this size and scrolls. */
+  min-height: 6.5rem;
+  max-height: 45vh;
+  field-sizing: content;
+  border-radius: 10px;
+  border: none;
+  background: transparent; /* sits directly on the cream surface */
+  padding-right: 3.5rem;
+  /* The "+ file" chip is absolutely positioned over the bottom-right corner
+     and is wider (~68px) than padding-right reserves, so a long paste ran its
+     last line straight under the button. Clear the chip vertically instead —
+     box-sizing is border-box, so this eats padding, not layout. */
+  padding-bottom: 2.75rem;
+  /* Typed/pasted words are the MATERIAL — they keep the mono voice even on
+     the Inter porch. The placeholder below is the app talking, so it's Inter. */
+  font-family: var(--font-mono);
+  line-height: 1.5;
+  font-size: 0.95rem;
+  color: var(--soft-black);
+}
+
+/* PLACEHOLDER STYLING - friendly, confident, warm (NOT timid hospital grey) */
+.mapper-unified-input textarea::placeholder {
+  font-family: var(--font-display);
+  color: var(--color-text-secondary);
+  font-size: 0.95rem; /* same as body text - NOT microscopic */
+  line-height: 1.5;
+  font-weight: 500; /* slightly bolder for clarity */
+  opacity: 1; /* override browser defaults */
+}
+
+.mapper-unified-input textarea:focus::placeholder {
+  opacity: 0.5; /* fade slightly when typing */
+}
+
+.mapper-unified-input.is-drop {
+  border-color: var(--accent-ink);
+  background:
+    linear-gradient(
+    180deg,
+    rgba(255, 253, 245, 0.75),
+    rgba(255, 239, 245, 0.9)
+  ),
+    color-mix(in srgb, var(--color-accent) 10%, transparent);
+  box-shadow:
+    4px 4px 0 0 var(--accent-ink),
+    0 20px 45px color-mix(in srgb, var(--color-accent) 18%, transparent);
+}
+
+.mapper-unified-input.has-file textarea {
+  background: rgba(31, 28, 24, 0.03);
+}
+
+/* Recording stays WARM — the old blackout panel read as office-tech (and
+   near-absolute black besides). Live-ness comes from the accent border,
+   the breathing dot, and the bars dancing — not a mode eclipse. */
+/* Live: the same paper tray, lifted onto a MANDARIN slab — the porch's
+   record ink, the same as the mic that started the take. */
+.mapper-unified-input.is-recording {
+  border: 2px solid var(--ink-carbon);
+  background: var(--surface-paper);
+  color: var(--ink-carbon);
+  cursor: default;
+  box-shadow: 4px 4px 0 0 var(--ink-mandarin);
+}
+
+.mapper-unified-input.is-recording textarea {
+  display: none;
+}
+
+.mapper-input-hint {
+  margin-top: 0.65rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.85rem;
+  color: var(--color-text-secondary);
+  /* The staged filename can be long ("Tuesday rehearsal — second take.m4a").
+     Without a min-width floor the flex child refuses to shrink and the chip
+     spills straight through the input's right border at 375px. */
+  min-width: 0;
+}
+
+.mapper-file-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-width: 0; /* so the name can ellipsis instead of blowing the chip out */
+  max-width: 100%;
+  background: color-mix(in srgb, var(--color-accent) 12%, var(--soft-cream));
+  border-radius: 999px;
+  padding: 0.2rem 0.35rem 0.2rem 0.75rem;
+  font-size: 0.85rem;
+  border: 1px solid var(--border-cream-medium);
+  color: var(--color-text);
+}
+
+/* The filename, not the × , is what gives way on a narrow screen. */
+.mapper-file-chip > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The ONLY way to unstage a file — it was a bare 16px glyph with no padding.
+   28px visible, 44px of tap zone underneath it on touch. */
+.mapper-file-chip button {
+  flex-shrink: 0;
+  position: relative;
+  width: 1.75rem;
+  height: 1.75rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  cursor: pointer;
+  font-size: 1rem;
+  line-height: 1;
+  color: var(--color-text-secondary);
+  transition: color var(--transition-fast), background var(--transition-fast);
+}
+
+.mapper-file-chip button:hover {
+  color: var(--accent-ink);
+  background: color-mix(in srgb, var(--color-accent) 18%, transparent);
+}
+
+@media (pointer: coarse) {
+  .mapper-file-chip button::after {
+    content: "";
+    position: absolute;
+    inset: 50%;
+    width: 44px;
+    height: 44px;
+    transform: translate(-50%, -50%);
+  }
+}
+
+/* Inline paperclip control - MUST be visible and intentional, not a ghost */
+/* A labeled chip, not a paperclip FAB — office stationery read as a
+   bummer, and a bare icon was mystery meat. Says what it does. */
+.mapper-clip-btn {
+  position: absolute;
+  bottom: 12px;
+  right: 12px;
+  padding: 0.4rem 0.75rem;
+  /* Squared to match the mic's slab — Tokyo corners, carbon edge. */
+  border-radius: 6px;
+  border: 2px solid var(--ink-carbon);
+  background: var(--soft-cream-dark);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--ink-carbon);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  transition:
+    transform 150ms ease,
+    box-shadow 150ms ease,
+    background-color 150ms ease,
+    border-color 150ms ease;
+  box-shadow: 2px 2px 0 0 var(--ink-carbon);
+}
+
+.mapper-clip-btn:hover,
+.mapper-clip-btn:focus-visible {
+  border-color: var(--accent-ink);
+  background: var(--surface-cream);
+  transform: translate(-1px, -1px);
+  box-shadow: 3px 3px 0 0 var(--accent-ink);
+  outline: none;
+}
+
+/* The chip measures ~28px tall — the house pattern (see .header-export-btn,
+   .topic-map-ctrl) is an invisible 44px box rather than a fatter pill. Insets
+   span the plate's width so the word "file" is tappable too, not just a
+   square over the middle. */
+@media (pointer: coarse) {
+  .mapper-clip-btn::after {
+    content: "";
+    position: absolute;
+    inset: -8px;
+    min-height: 44px;
+  }
+}
+
+.mapper-record-visual {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  padding: 0.35rem 0.25rem;
+  width: 100%;
+}
+
+.mapper-record-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  width: 100%;
+}
+
+.mapper-record-status-group {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: nowrap;
+}
+
+/* Breathing accent dot — opacity-only, per the perf laws. Accent, not alarm
+   red: the header's own recording state is accent too, and red is never a
+   house colour. */
+.mapper-record-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  background: var(--ink-mandarin);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--ink-mandarin) 60%, transparent);
+  animation: record-breathe 1.6s ease-in-out infinite;
+  flex-shrink: 0;
+}
+@keyframes record-breathe {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.mapper-record-label {
+  font-size: 0.88rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: var(--soft-black);
+  white-space: nowrap;
+}
+
+.mapper-record-timer {
+  font-size: 0.82rem;
+  font-weight: 700;
+  /* A readout, not material — Inter with steady digits, not system mono. */
+  font-variant-numeric: tabular-nums;
+  padding: 0.12rem 0.4rem;
+  border-radius: 6px;
+  background: var(--bg-badge, rgba(31, 28, 24, 0.06));
+  border: 1.5px solid var(--line-ink, rgba(31, 28, 24, 0.15));
+  color: var(--soft-black);
+  white-space: nowrap;
+}
+
+.mapper-live-pill {
+  white-space: nowrap;
+}
+
+.mapper-record-mini-viz {
+  width: 80px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.mapper-live-stream-box {
+  min-height: 120px;
+  max-height: 220px;
+  overflow-y: auto;
+  padding: 0.85rem 1rem;
+  border-radius: 12px;
+  border: 2px solid var(--line-ink, #1f1c18);
+  background: var(--paper-cream);
+  box-shadow: inset 0 2px 4px rgba(31, 28, 24, 0.04);
+  /* The live words are material — mono. */
+  font-family: var(--font-mono);
+  font-size: 1.05rem;
+  line-height: 1.6;
+  color: var(--soft-black);
+  text-align: left;
+  scroll-behavior: smooth;
+}
+
+.mapper-live-final {
+  color: var(--soft-black);
+  font-weight: 500;
+}
+
+.mapper-live-interim {
+  color: var(--accent-ink, #8b5cf6);
+  font-style: italic;
+  font-weight: 500;
+  opacity: 0.9;
+}
+
+.mapper-live-cursor {
+  display: inline-block;
+  width: 3px;
+  height: 1em;
+  background: var(--accent-ink, #8b5cf6);
+  margin-left: 3px;
+  vertical-align: text-bottom;
+  animation: cursor-blink 1s steps(2, start) infinite;
+}
+
+@keyframes cursor-blink {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0;
+  }
+}
+
+.mapper-live-empty-prompt {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  /* The app talking, inside the mono box — Inter. */
+  font-family: var(--font-display);
+  color: var(--color-text-secondary);
+  font-style: italic;
+  font-size: 0.95rem;
+  min-height: 70px;
+}
+
+.mapper-live-empty-icon {
+  font-size: 1.15rem;
+  opacity: 0.7;
+}
+
+/* Recording: Stop takes the mic's exact slot, Cancel sits quietly under it
+   — the same footprint as the idle mic, so the gist beside it never
+   re-wraps when a take starts. */
+.mapper-record-actions-row {
+  display: flex;
+  flex-direction: column;
+  align-items: inherit;
+  gap: 0.6rem;
+}
+
+.mapper-cancel-btn {
+  padding: 0.4rem 0.9rem;
+  border-radius: 6px;
+  border: 2px solid var(--ink-carbon);
+  background: var(--surface-paper);
+  color: var(--ink-carbon);
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    transform 120ms ease,
+    box-shadow 120ms ease,
+    background-color 120ms ease,
+    border-color 120ms ease;
+  box-shadow: 2px 2px 0 0 var(--ink-carbon);
+}
+
+/* Cancel recedes rather than alarms — destructive = recession, never red. */
+.mapper-cancel-btn:hover {
+  background: var(--soft-cream-dark);
+  box-shadow: 3px 3px 0 0 var(--ink-carbon);
+  transform: translate(-1px, -1px);
+}
+
+/* Words, not numbers — the ten-minute nudge speaks like a friend. */
+.mapper-record-warning {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--status-amber-ink, #a16207);
+}
+
+/* THE MIC — the porch's one big move. A CANDY PLATE like every other CTA
+   (bright --cta-plate fill, warm-black ink, --line-ink edge, hard offset
+   shadow): the soft-black slab with white ink was the one button in the app
+   still wearing the dark-fill recipe vetoed twice as "too dark/stark" (Jul
+   19/20), and it gave the hero's single action no theme colour at all. */
+.mapper-slab-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 13rem;
+  padding: 1.05rem 2rem;
+  /* Tokyo record ink, softened for the porch: MANDARIN, spritz's lighter
+     cousin (Pablo, Sept 28 — spritz read "too heavy an orange" here). Same
+     rim recipe as the table's door (3px carbon, 4px carbon slab, squared 6px
+     corners). Carbon on mandarin is ~8:1. */
+  border-radius: 6px;
+  border: 3px solid var(--ink-carbon);
+  background: var(--ink-mandarin);
+  color: var(--ink-carbon);
+  font-size: 1.02rem;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  box-shadow: 4px 4px 0 0 var(--ink-carbon);
+  transition:
+    transform 120ms ease,
+    box-shadow 120ms ease,
+    background-color 200ms ease;
+  --mapper-scale: 1;
+  --mapper-translate-x: 0px;
+  --mapper-translate-y: 0px;
+  transform: translate(var(--mapper-translate-x), var(--mapper-translate-y))
+    scale(var(--mapper-scale));
+}
+
+.mapper-slab-button:disabled {
+  opacity: 0.55;
+  box-shadow: 2px 2px 0 0 var(--ink-carbon);
+  cursor: not-allowed;
+}
+
+.mapper-slab-button:not(:disabled):hover {
+  --mapper-translate-x: -2px;
+  --mapper-translate-y: -2px;
+  box-shadow: 6px 6px 0 0 var(--ink-carbon);
+}
+
+.mapper-slab-button:not(:disabled):active {
+  --mapper-translate-x: 2px;
+  --mapper-translate-y: 2px;
+  animation: mapperSpring 0.6s
+    linear(
+    0,
+    0.006,
+    0.025 0.9%,
+    0.101 1.8%,
+    0.539 6.5%,
+    0.826 10%,
+    0.967 11.8%,
+    1.037 13.1%,
+    1.078 14.2%,
+    1.103 15.3%,
+    1.115 16.2%,
+    1.118 17.7%,
+    1.114 18.9%,
+    1.106 20%,
+    1.094 21.2%,
+    1.08 22.3%,
+    1.064 23.5%,
+    1.046 24.6%,
+    1.028 25.8%,
+    1.01 26.9%,
+    0.992 28.1%,
+    0.975 29.2%,
+    0.959 30.4%,
+    0.945 31.5%,
+    0.931 32.8%,
+    0.92 33.9%,
+    0.91 35%,
+    0.901 36.2%,
+    0.894 37.3%,
+    0.888 38.5%,
+    0.883 39.6%,
+    0.88 40.8%,
+    0.877 42.2%,
+    0.875 43.5%,
+    0.875 44.9%,
+    0.875 46.2%,
+    0.877 47.6%,
+    0.88 48.9%,
+    0.883 50.3%,
+    0.888 51.6%,
+    0.893 53%,
+    0.9 54.5%,
+    0.907 56%,
+    0.915 57.6%,
+    0.924 59.1%,
+    0.933 60.7%,
+    0.943 62.2%,
+    0.954 63.8%,
+    0.964 65.3%,
+    0.975 67%,
+    0.986 69%,
+    0.996 71%,
+    1.005 73.1%,
+    1.013 75.2%,
+    1.02 77.2%,
+    1.026 79.3%,
+    1.03 81.4%,
+    1.034 83.5%,
+    1.036 85.5%,
+    1.037 87.6%,
+    1.037 89.7%,
+    1.036 91.8%,
+    1.034 93.9%,
+    1.032 95.9%,
+    1.029 97.5%,
+    1.026 98.5%,
+    1.024 99.1%,
+    1.022 99.5%,
+    1.021 99.8%,
+    1.02 100%
+  ) forwards;
+  /* Compressed 3D shadow on press */
+  box-shadow: 2px 2px 0 0 var(--ink-carbon);
+}
+
+.mapper-textarea {
+  padding: 18px;
+  font-size: 15px;
+  line-height: 1.5;
+  border: none; /* border is handled by .mapper-unified-input wrapper */
+  border-radius: 10px;
+  background: transparent; /* sits on cream surface of parent */
+  color: var(--soft-black); /* use unified color system */
+  transition: border-color 160ms ease, background 160ms ease;
+  box-shadow: none; /* shadow is on parent wrapper */
+  outline: none; /* no default outline, parent handles focus states */
+}
+
+.mapper-textarea:focus {
+  background: transparent; /* stay transparent on cream */
+  outline: none;
+}
+
+/* ===================================================================
+   HISTORY DRAWER ITEMS (Warm stationery cards)
+   ================================================================ */
+
+.history-item {
+  padding: 0.78rem 0.88rem;
+  border-radius: 12px;
+  border: 1px solid var(--line-ink-soft);
+  background: var(--paper-cream);
+  box-shadow: none;
+  transition: background 140ms ease, border-color 140ms ease, transform 120ms
+    ease;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .history-item:hover:not(.active) {
+    border-color: rgba(28, 25, 23, 0.28);
+    background: var(--paper-recessed);
+    transform: none;
+  }
+}
+
+/* Tap feedback — hover states are dead on touch, so give a quick press-in on
+   :active so a tap visibly registers on mobile. */
+.history-item:active,
+.history-drawer__item:active {
+  transform: scale(0.98);
+}
+
+.history-item.active {
+  border: 1.5px solid var(--line-ink);
+  background: var(--role-header-wash);
+  box-shadow: none;
+}
+
+@keyframes mapperSpring {
+  0% {
+    --mapper-scale: 1;
+  }
+  35% {
+    --mapper-scale: 0.95;
+  }
+  55% {
+    --mapper-scale: 1.08;
+  }
+  75% {
+    --mapper-scale: 0.99;
+  }
+  100% {
+    --mapper-scale: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mapper-slab-button,
+  .mapper-hero-line {
+    animation: none !important;
+    transition: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+
+  .mapper-slab-button:not(:disabled):hover {
+    transform: none !important;
+  }
+}
+
+/* Theme-harmonious top rule — wears the active palette's trio instead of a
+   clashing fixed 6-hue rainbow. */
+.scroll-progress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 3px;
+  background: linear-gradient(
+    90deg,
+    var(--color-accent),
+    var(--header-band),
+    var(--cta-plate)
+  );
+  z-index: 60;
+  pointer-events: none;
+}
+
+@media (max-width: 640px) {
+  /* A teensy global tighten: 15.5px root = every rem-based size and space
+     shrinks ~3% together, so phone screens fit a little more without any
+     one element reading "small". Form fields are exempt — the 16px
+     anti-zoom guard below is px + !important on purpose. */
+  html {
+    font-size: 15.5px;
+  }
+
+  :root {
+    /* Single-row header now (the title lives in the footer's project slot). */
+    --header-height: 52px;
+  }
+
+  /* Header restack: wordmark + action icons INLINE on row one, the
+     conversation title on its own line below — the single-row squeeze left
+     all three fighting for 390px. display:contents unwraps the lockup so
+     its children become grid items. (.app-header-glass prefix: the base
+     container rules live LATER in the file and would win a same-specificity
+     cascade.) */
+  .app-header-glass .app-header__container {
+    display: grid;
+    /* Wordmark column is auto (natural width, never overlapped); the action
+       cluster gets the REMAINDER. */
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    row-gap: 0;
+    padding-top: 4px;
+    padding-bottom: 0;
+    height: 100%;
+  }
+  .app-header-glass .app-header__lockup {
+    display: contents;
+  }
+  .app-header-glass .app-header__divider {
+    display: none;
+  }
+  .app-header-glass .app-header__brand {
+    grid-row: 1;
+    grid-column: 1;
+    justify-self: start;
+  }
+  .app-header-glass .app-header__actions {
+    grid-row: 1;
+    grid-column: 2;
+    justify-self: end;
+    max-width: 100%;
+  }
+  /* Phones: the conversation title docks in the FOOTER (thumb zone, light
+     single-row header — Pablo's call). The h1 stays in the a11y tree,
+     visually hidden; .app-footer__project carries the visible copy. */
+  .app-header-glass .app-header__title {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
+  }
+  /* Icons shrink into a tight right-edge cluster so the wordmark keeps clear
+     air to its right — the 44px ::after tap boxes are unchanged. */
+  .app-header-glass .header-icon-btn {
+    width: 1.8rem;
+    height: 1.8rem;
+    font-size: 0.82rem;
+  }
+
+  /* Keep overflow visible so Neo-Brutalist button shadows, hover lifts,
+     tooltips, and the Invite/Share popover never clip or fade on the right. */
+  .app-header__actions {
+    gap: 0.4rem;
+    overflow: visible;
+    flex-wrap: nowrap;
+    max-width: 100%;
+  }
+
+  .app-header__title {
+    min-width: 0;
+    flex-shrink: 1;
+  }
+
+  .app-header__brand {
+    flex-shrink: 0;
+  }
+
+  /* Tiny phones (≤ 380px): keep Export fully labelled as the primary CTA, and
+     tuck the secondary Add/Invite spans into clean square icon buttons so
+     everything fits with zero clipping or crowding on a 320px iPhone SE. */
+  @media (max-width: 380px) {
+    .app-header__brand {
+      font-size: var(--small-size);
+      letter-spacing: -0.04em;
+    }
+
+    .header-action-btn > span {
+      display: none;
+    }
+
+    .header-action-btn {
+      padding: 0.38rem;
+      min-width: 2rem;
+    }
+
+    .header-export-btn {
+      padding-inline: 0.52rem;
+      gap: 0.28rem;
+    }
+
+    .app-header__actions {
+      gap: 0.32rem;
+    }
+  }
+
+  .app-header__container > .flex-1 {
+    flex: 1 1 auto;
+  }
+
+  .app-header__actions {
+    flex: 0 1 auto;
+    min-width: 0;
+    /* Clear air between the wordmark and the action cluster. */
+    margin-left: 0.75rem;
+  }
+
+  /* (The dot-only .live-badge phone rule lives NEXT TO its base rules far
+     below — an earlier copy here lost the cascade on file order.) */
+
+  /* iOS zooms the whole page when a focused input's font is < 16px. Force
+     16px on phones (padding still keeps these visually compact).
+     !important on purpose: this is a device-behavior guard, and classed
+     rules (.action-edit-textarea, .export-textarea, .mapper-unified-input
+     textarea…) out-specificity a bare element selector — the guard was
+     silently losing on every styled field. */
+  input[type="text"],
+  input[type="search"],
+  input[type="email"],
+  input[type="password"],
+  input:not([type]),
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
+
+  /* The history search sits in a slide-up sheet — give it a comfortable tap
+     height too (was ~24px). */
+  .action-input--xs {
+    padding-top: 0.55rem;
+    padding-bottom: 0.55rem;
+  }
+
+  /* OPEN AIR is now every width's layout (see THE PORCH) — phones only
+     tighten it. */
+  .mapper-hero {
+    gap: 0.9rem;
+  }
+
+  .mapper-hero-title {
+    font-size: clamp(2.3rem, 10.5vw, 3rem);
+    line-height: 1.02;
+    padding-bottom: 0.1rem;
+  }
+
+  .mapper-hero-desc {
+    /* Calmer on a phone: near-title boldness at near-caption size read as
+       three competing voices stacked in one column. */
+    font-size: 0.95rem;
+    font-weight: 500;
+    line-height: 1.5;
+    max-width: 22rem;
+    /* Even line lengths instead of a ragged orphaned last word. */
+    text-wrap: balance;
+  }
+
+  .mapper-hero-caption {
+    font-size: 0.85rem;
+    line-height: 1.45;
+    text-wrap: balance;
+  }
+
+  /* Phones: the mic spans full width flush with the paste tray below,
+     owning the thumb zone — still the squared Tokyo slab, not a pill. */
+  .mapper-slab-button {
+    width: 100%;
+    min-width: 100%;
+    margin-inline: 0;
+    padding: 0.95rem 1.5rem;
+  }
+
+  /* Keyboard shortcuts on a touchscreen is a joke without a punchline. */
+  .footer-shortcuts-btn {
+    display: none;
+  }
+
+  /* The mic now sits ABOVE the tray, so the fold math that once cost the
+     tray its "+ file" clearance on phones is gone — the base padding (which
+     keeps a long paste's last line out from under the chip) applies here
+     too. Only the placeholder tightens; the field itself is pinned to 16px
+     by the iOS anti-zoom guard above. */
+  .mapper-unified-input textarea::placeholder {
+    font-size: 0.92rem;
+    line-height: 1.42;
+  }
+
+  /* The gist stacks over the mic on a phone — side by side there is no
+     room for either. */
+  .mapper-capture-actions {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.25rem;
+  }
+
+  .mapper-capture-controls {
+    width: 100%;
+    align-items: stretch;
+  }
+
+  .dashboard-card {
+    border-radius: 18px;
+  }
+
+  :root {
+    /* Header paddings via the vars — the flip button + reserve track them.
+       pad-y was 0.85rem: mobile bands rendered 59.2px against desktop's
+       46.4px, so the SMALLER screen carried the taller chrome — ~51px of pure
+       padding tax across the four cards that render every load. The 44px tap
+       target does NOT live in this padding (.card-header-actions button
+       carries its own absolutely-positioned 44px ::after), so trimming costs
+       no reach. 0.55rem lands at 48.05px (the mobile root is 15.5px, NOT
+       16 — see the html font-size tighten above; never do rem math here at
+       16), still roomier than desktop's 46.4px. Measured 48px in-browser. */
+    --header-pad-y: 0.55rem;
+    --header-pad-x: 0.95rem;
+  }
+
+  .dashboard-card-header h3 {
+    font-size: 0.92rem;
+  }
+
+  .board-skeleton__lines {
+    padding: 1rem;
+  }
+
+  .empty-state {
+    padding: 1.35rem 0.75rem;
+  }
+
+  .empty-state-icon {
+    font-size: 2rem;
+    margin-bottom: 0.5rem;
+  }
+
+  .action-items-search {
+    padding: 0.7rem var(--card-padding) 0.25rem;
+  }
+
+  .action-items-scroll {
+    /* Top matches every other module's body; top buffer lives on the border. */
+    padding: calc(var(--card-padding) - 0.35rem) var(--card-padding)
+      var(--card-padding) !important;
+    /* On mobile the page itself scrolls; a nested 384px scroll region traps the
+       list into a double-scroll showing ~2 items. Let it grow naturally — the
+       quick-add bar is a sibling after this container, so the footer is safe. */
+    max-height: none !important;
+    overflow-y: visible !important;
+  }
+
+  .action-item-description {
+    /* One density everywhere — same 13px/1.5 as desktop rows AND the
+       transcript/summary prose (the old 1.45 here contradicted itself). */
+    line-height: 1.5 !important;
+    /* Wrap long words so the description can't overflow the narrow grid track. */
+    overflow-wrap: anywhere;
+  }
+
+  .action-item-description.is-completed {
+    opacity: 0.6;
+    text-decoration-thickness: 2px;
+  }
+
+  .action-item-meta {
+    gap: 0.4rem;
+  }
+
+  .action-item-chip {
+    padding: 0.35rem 0.55rem;
+  }
+
+  .action-item-card .grid {
+    gap: 0.5rem;
+  }
+
+  /* (No checkbox size override here — the base 1.25rem applies everywhere;
+     it can't win anyway, the base rule comes later in the cascade. Touch
+     hits ride the invisible 44px ::before box.) */
+
+  /* The drag handle is desktop chrome — touch sorting rides the long-press
+     on the row itself. Reclaim its column for the words. */
+  /* Drag handles are VISIBLE on touch again (Sept 15, Pablo's call) — a
+     220ms long-press with no affordance was a gesture nobody found. Handle
+     and placeholder must move together: canDrag is
+     `pending && !search && !editing && !readOnly`, so anything not draggable
+     renders .drag-handle-placeholder, and hiding only one of the pair left
+     completed rows, every row while searching, and every row of a read-only
+     shared view sitting 24px right of the pending row above them.
+     Narrower than desktop's 1.5rem so the affordance costs less width. */
+  .action-item-card .drag-handle,
+  .action-item-card .drag-handle-placeholder {
+    width: 1rem;
+    min-width: 1rem;
+  }
+
+  .topic-visualizations-shell,
+  .topic-visualizations-placeholder {
+    min-height: 280px !important;
+  }
+}

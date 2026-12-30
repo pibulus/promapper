@@ -79,14 +79,6 @@ export function hideModule(id: string): void {
   }
 }
 
-export function toggleModule(id: string): void {
-  if (isModuleEnabled(id)) {
-    hideModule(id);
-  } else {
-    showModule(id);
-  }
-}
-
 /** Back to the starter set — called when a new conversation/take replaces
  * the current one, so it opens with the default row rather than an empty
  * rack or the previous conversation's toggles. */

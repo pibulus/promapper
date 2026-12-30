@@ -23,33 +23,6 @@ export function remoteUserName(user: RemoteUser): string {
   return user.alias?.trim() || user.avatar || "Guest";
 }
 
-// Warm, on-brand palette (no neon) for per-user identity dots.
-const USER_COLORS = [
-  "#E8839C",
-  "#5DBEAA",
-  "#9B7EC7",
-  "#D4A01A",
-  "#C4607A",
-  "#5B8DEF",
-  "#52A37F",
-  "#C47C48",
-];
-
-/** Stable hash of a user id (same id → same number everywhere). */
-function hashUserId(userId: string): number {
-  let hash = 0;
-  for (let i = 0; i < userId.length; i++) {
-    hash = (hash << 5) - hash + userId.charCodeAt(i);
-    hash |= 0;
-  }
-  return Math.abs(hash);
-}
-
-/** Stable color for a user id (same id → same color across clients). */
-export function userColor(userId: string): string {
-  return USER_COLORS[hashUserId(userId) % USER_COLORS.length];
-}
-
 // ===================================================================
 // LOCAL IDENTITY (this client's name)
 // ===================================================================
@@ -97,16 +70,4 @@ export function getLocalIdentity(): string {
     // Storage blocked or full — keep in-memory auto-name
   }
   return name;
-}
-
-export function setLocalIdentity(name: string): void {
-  if (typeof localStorage === "undefined") return;
-  const trimmed = name.trim().slice(0, 64);
-  if (trimmed) {
-    try {
-      localStorage.setItem(IDENTITY_KEY, trimmed);
-    } catch {
-      // Ignore blocked or full storage
-    }
-  }
 }

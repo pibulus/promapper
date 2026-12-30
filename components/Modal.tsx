@@ -7,6 +7,7 @@ import { ComponentChildren } from "preact";
 import type { RefObject } from "preact";
 import { useEffect, useRef } from "preact/hooks";
 import BodyPortal from "./BodyPortal.tsx";
+import { useBodyScrollLock } from "../utils/useOverlay.ts";
 
 interface ModalProps {
   open: boolean;
@@ -51,16 +52,8 @@ export default function Modal(
     target?.focus();
   }, [open]);
 
-  // Lock body scroll while open — same pattern as the drawers/ReaderModal.
-  // Without it the page scrolls (and iOS rubber-bands) behind the dialog.
-  useEffect(() => {
-    if (!open) return;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.body.style.overflow = prevOverflow;
-    };
-  }, [open]);
+  // Lock body scroll while open — ref-counted across nested overlays.
+  useBodyScrollLock(open);
 
   // ESC closes
   useEffect(() => {

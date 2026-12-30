@@ -760,6 +760,139 @@ export const DEMO_DUSTY: ConversationData = {
     "Doc Holloway confirmed the tetanus shot took. The pig remains unrepentant regarding root vegetables.",
 };
 
+/* ===================================================================
+   5. D&D CAMPAIGN: THE SUNKEN CRYPT OF MORZAN (Session 14)
+   =================================================================== */
+const DND_CID = "campaign-sunken-crypt";
+const DND_NOW = "2026-09-11T06:00:00.000Z";
+
+const DND_TRANSCRIPT =
+  `GM: You kick open the ironwood door of the Black Raven Tavern. Rain is pouring down outside.
+Valen (Rogue): I check the corners. Is Madame Vesper at her usual table near the hearth?
+GM: She's there, but she's not alone. A hooded dwarf in silver chainmail is sliding a glowing runic tablet across the table.
+Kaela (Wizard): That rune... I cast detect magic. Is it evocation or abjuration?
+GM: It's ancient abjuration. It pulses with a faint azure glow, matching the seal on Morzan's sunken crypt in the marshlands.
+Valen: We need that tablet before the Crimson Hand cultists find out.
+Thorin (Paladin): I step forward and slam my warhammer onto the bench. 'Madame Vesper. We had an agreement.'
+GM: Vesper smirks and tucks the tablet under her velvet cloak. 'The bounty on the Crypt just doubled, Paladin. The Cult of the Serpent offered 500 gold for the Morzan Seal.'
+Kaela: I offer 600 gold from our dragon hoard split. And we deal with the cultists for you.
+GM: Vesper raises an eyebrow. 'Deal. But you head into the marsh before dawn, or the deal is off.'`;
+
+export const DND_DEMO: ConversationData = {
+  conversation: {
+    id: DND_CID,
+    title: "The Sunken Crypt of Morzan (Session 14)",
+    source: "text",
+    transcript: DND_TRANSCRIPT,
+    created_at: DND_NOW,
+  },
+  transcript: {
+    text: DND_TRANSCRIPT,
+    speakers: ["GM", "Valen (Rogue)", "Kaela (Wizard)", "Thorin (Paladin)"],
+  },
+  nodes: [
+    { id: "n1", label: "Madame Vesper", emoji: "🦹‍♀️", color: "#E8839C" },
+    {
+      id: "n2",
+      label: "The Morzan Seal Tablet",
+      emoji: "📜",
+      color: "#F2A65A",
+    },
+    {
+      id: "n3",
+      label: "Sunken Crypt of Morzan",
+      emoji: "🏰",
+      color: "#7C6BAD",
+    },
+    { id: "n4", label: "Crimson Hand Cultists", emoji: "🗡️", color: "#C2555F" },
+    {
+      id: "n5",
+      label: "The Black Raven Tavern",
+      emoji: "🍺",
+      color: "#D9A441",
+    },
+    { id: "n6", label: "500g Cult Bounty", emoji: "💰", color: "#5B9E8F" },
+    { id: "n7", label: "Dragon Hoard Split", emoji: "🐉", color: "#4E8AB8" },
+  ],
+  edges: [
+    { id: "e1", source_topic_id: "n1", target_topic_id: "n2", color: "" },
+    { id: "e2", source_topic_id: "n2", target_topic_id: "n3", color: "" },
+    { id: "e3", source_topic_id: "n2", target_topic_id: "n4", color: "" },
+    { id: "e4", source_topic_id: "n1", target_topic_id: "n5", color: "" },
+    { id: "e5", source_topic_id: "n4", target_topic_id: "n6", color: "" },
+    { id: "e6", source_topic_id: "n1", target_topic_id: "n7", color: "" },
+  ],
+  actionItems: [
+    {
+      id: "a1",
+      conversation_id: DND_CID,
+      description:
+        "Head into the marshlands before dawn to locate the Sunken Crypt",
+      assignee: "The Party",
+      due_date: "before dawn",
+      status: "pending",
+      created_at: DND_NOW,
+      updated_at: DND_NOW,
+    },
+    {
+      id: "a2",
+      conversation_id: DND_CID,
+      description:
+        "Pay Madame Vesper 600g from dragon split for the Morzan Seal",
+      assignee: "Kaela",
+      due_date: "tonight",
+      status: "completed",
+      created_at: DND_NOW,
+      updated_at: DND_NOW,
+      ai_checked: true,
+      checked_reason: "Kaela offered 600g and Vesper accepted the deal.",
+    },
+    {
+      id: "a3",
+      conversation_id: DND_CID,
+      description: "Ambush Crimson Hand scouts tracking the tablet deal",
+      assignee: "Valen",
+      due_date: "tonight",
+      status: "pending",
+      created_at: DND_NOW,
+      updated_at: DND_NOW,
+    },
+    {
+      id: "a4",
+      conversation_id: DND_CID,
+      description: "Decipher ancient abjuration runes on the seal",
+      assignee: "Kaela",
+      due_date: "before marsh arrival",
+      status: "pending",
+      created_at: DND_NOW,
+      updated_at: DND_NOW,
+    },
+  ],
+  statusUpdates: [
+    {
+      id: "a2",
+      description:
+        "Pay Madame Vesper 600g from dragon split for the Morzan Seal",
+      status: "completed",
+      reason: "Kaela offered 600g and Vesper accepted the deal.",
+    },
+  ],
+  summary:
+    "The party confronted Madame Vesper at the Black Raven Tavern after catching her negotiating with a hooded dwarf over the Morzan Seal tablet. The Crimson Hand cult had offered 500 gold for the abjuration artifact to breach the Sunken Crypt of Morzan. Kaela outbid the cult with 600 gold from the dragon hoard split, securing the tablet under the condition that the party reaches the marshlands before dawn. Valen is preparing to intercept any cultist scouts tracking the deal.",
+  notes:
+    "Morzan's seal requires abjuration counter-spell to unlock. Cult of the Serpent is active in the marsh.",
+};
+
+export type DemoPresetKey = "t2" | "sailor" | "wizard" | "dusty" | "dnd";
+
+export const DEMO_PRESETS: Record<DemoPresetKey, ConversationData> = {
+  t2: DEMO_T2,
+  sailor: DEMO_SAILOR_MOON,
+  wizard: DEMO_EVIL_WIZARD,
+  dusty: DEMO_DUSTY,
+  dnd: DND_DEMO,
+};
+
 export const ALL_DEMOS: readonly ConversationData[] = [
   DEMO_T2,
   DEMO_SAILOR_MOON,

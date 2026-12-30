@@ -25,6 +25,7 @@ import {
 import { ensureApiSession } from "../utils/apiAuth.ts";
 import { showToast } from "../utils/toast.ts";
 import { isSpanish } from "../utils/i18n.ts";
+import { useDismissableLayer } from "../utils/useOverlay.ts";
 import ChonkyQrModal from "../components/ChonkyQrModal.tsx";
 
 export default function ShareButton() {
@@ -113,23 +114,9 @@ export default function ShareButton() {
   }
 
   // Dismissable popover: Esc or clicking anywhere outside closes it.
-  useEffect(() => {
-    if (!popoverOpen.value) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") popoverOpen.value = false;
-    };
-    const onClick = (e: PointerEvent) => {
-      if (!containerRef.current?.contains(e.target as Node)) {
-        popoverOpen.value = false;
-      }
-    };
-    globalThis.addEventListener("keydown", onKey);
-    document.addEventListener("pointerdown", onClick);
-    return () => {
-      globalThis.removeEventListener("keydown", onKey);
-      document.removeEventListener("pointerdown", onClick);
-    };
-  }, [popoverOpen.value]);
+  useDismissableLayer(popoverOpen.value, containerRef, () => {
+    popoverOpen.value = false;
+  });
 
   async function handleShare() {
     if (!conversationData.value) return;

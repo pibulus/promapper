@@ -8,7 +8,6 @@
 import type { ConversationData } from "../types/conversation-data.ts";
 import { ts } from "./dates.ts";
 import {
-  clearAllSnapshots,
   deleteSnapshotsFor,
   type ExportSnapshot,
   restoreSnapshots,
@@ -411,22 +410,6 @@ export function getActiveConversationId(): string | null {
     safeSetItem(ACTIVE_ID_KEY, activeId);
   }
   return activeId;
-}
-
-/**
- * Clear all conversations (for debugging/reset)
- */
-export function clearAllConversations(): void {
-  if (typeof window === "undefined") return;
-
-  safeRemoveItem(CONVERSATIONS_KEY);
-  safeRemoveItem(ACTIVE_ID_KEY);
-  safeRemoveItem(LEGACY_CONVERSATIONS_KEY);
-  safeRemoveItem(LEGACY_ACTIVE_ID_KEY);
-  // Saved exports are conversation data too — leaving them behind made
-  // "clear everything" a lie, and left documents on the device after the
-  // user believed they'd wiped it.
-  clearAllSnapshots();
 }
 
 // ===================================================================

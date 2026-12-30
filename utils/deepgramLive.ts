@@ -129,22 +129,6 @@ export function formatLiveTurns(
   );
 }
 
-export function appendTranscript(current: string, next: string): string {
-  const cleanNext = next.trim();
-  if (!cleanNext) return current || "";
-  if (!current) return cleanNext;
-  return `${current} ${cleanNext}`;
-}
-
-export interface DeepgramLiveState {
-  connected: boolean;
-  connecting: boolean;
-  hibernated: boolean;
-  error: string | null;
-  transcript: string;
-  interim: string;
-}
-
 export interface DeepgramLiveClient {
   state: {
     connected: ReturnType<typeof signal<boolean>>;

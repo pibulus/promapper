@@ -5,8 +5,9 @@
  * inside the viewport, and leak-free on rapid open/close.
  */
 
-import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { useLayoutEffect, useRef, useState } from "preact/hooks";
 import BodyPortal from "./BodyPortal.tsx";
+import { useDismissableLayer } from "../utils/useOverlay.ts";
 
 interface ContextMenuProps {
   visible: boolean;
@@ -41,32 +42,11 @@ export default function ContextMenu(
     });
   }, [visible, x, y, items.length]);
 
-  // Close on click outside or Escape (clearing timer prevents listener leaks)
-  useEffect(() => {
-    if (!visible) return;
-
-    const handleClickOutside = () => onClose();
-    const handleEscape = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-
-    let attached = false;
-    const timer = setTimeout(() => {
-      attached = true;
-      document.addEventListener("pointerdown", handleClickOutside);
-      document.addEventListener("contextmenu", handleClickOutside);
-      document.addEventListener("keydown", handleEscape);
-    }, 10);
-
-    return () => {
-      clearTimeout(timer);
-      if (attached) {
-        document.removeEventListener("pointerdown", handleClickOutside);
-        document.removeEventListener("contextmenu", handleClickOutside);
-        document.removeEventListener("keydown", handleEscape);
-      }
-    };
-  }, [visible, onClose]);
+  // Close on click/right-click outside or Escape (deferred slightly so opening gesture doesn't dismiss)
+  useDismissableLayer(visible, menuRef, onClose, {
+    deferMs: 10,
+    dismissOnContextMenu: true,
+  });
 
   if (!visible) return null;
 

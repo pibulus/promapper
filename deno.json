@@ -15,7 +15,6 @@
       "node_modules",
       "**/node_modules",
       ".git",
-      ".partykit",
       ".playwright-mcp",
       "docs",
       "scripts",
@@ -33,9 +32,9 @@
     "check": "deno fmt --check && deno lint && deno check **/*.ts && deno check **/*.tsx",
     "cli": "echo \"import '\\$fresh/src/dev/cli.ts'\" | deno run --unstable -A -",
     "manifest": "deno task cli manifest $(pwd)",
-    "start": "PORT=8003 deno run -A --watch=static/,routes/,islands/,components/,core/,services/,signals/,utils/ dev.ts",
-    "dev": "PORT=8003 deno run -A --watch=static/,routes/,islands/,components/,core/,services/,signals/,utils/ dev.ts",
-    "build:css": "deno run -A npm:tailwindcss@3.4.1 -c tailwind.config.ts -i static/styles.css -o static/styles.build.css --minify",
+    "start": "PORT=8003 deno run -A --watch=static/,styles/,routes/,islands/,components/,core/,services/,signals/,utils/ dev.ts",
+    "dev": "PORT=8003 deno run -A --watch=static/,styles/,routes/,islands/,components/,core/,services/,signals/,utils/ dev.ts",
+    "build:css": "deno run -A npm:tailwindcss@3.4.1 -c tailwind.config.ts -i styles/styles.css -o static/styles.build.css --minify",
     "stamp": "deno run --allow-run --allow-read --allow-write --allow-env scripts/stamp-version.ts",
     "sync:passport": "deno run --allow-read --allow-write scripts/sync-passport-css.ts",
     "build": "deno task stamp && deno task build:css && deno run -A dev.ts build",
@@ -73,14 +72,12 @@
   "exclude": [
     "**/_fresh/*",
     "node_modules/",
-    "party/",
     "workers/",
     "utils/softstack-passport/"
   ],
   "imports": {
     "$fresh/": "https://deno.land/x/fresh@1.7.3/",
     "@std/dotenv": "jsr:@std/dotenv@^0.225.7",
-    "html-to-image": "npm:html-to-image@^1.11.13",
     "partysocket": "npm:partysocket@^1.0.2",
     "@dicebear/core": "npm:@dicebear/core@9.4.3",
     "@dicebear/collection": "npm:@dicebear/collection@9.4.3",
@@ -96,7 +93,6 @@
     "@services/": "./services/",
     "@signals/": "./signals/",
     "@utils/": "./utils/",
-    "@components/": "./components/",
     "@islands/": "./islands/"
   },
   "compilerOptions": {

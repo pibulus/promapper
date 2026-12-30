@@ -11,6 +11,8 @@
  * a crisp Tokyo-stationery title badge.
  */
 
+import { downloadBlob } from "./download.ts";
+
 const SVG_STYLE_PROPS = [
   "fill",
   "fill-opacity",
@@ -219,19 +221,11 @@ export async function exportTopicMapAsPng(
     );
     if (!pngBlob) throw new Error("PNG encoding failed");
 
-    const pngUrl = URL.createObjectURL(pngBlob);
-    try {
-      const link = document.createElement("a");
-      link.href = pngUrl;
-      const slug = safeTitle
-        .replace(/[^a-z0-9]+/gi, "_")
-        .replace(/^_|_$/g, "") || "topic_map";
-      const dateSlug = timestamp.replace(/[\s,:]+/g, "_");
-      link.download = `${slug}_${dateSlug}.png`;
-      link.click();
-    } finally {
-      setTimeout(() => URL.revokeObjectURL(pngUrl), 2000);
-    }
+    const slug = safeTitle
+      .replace(/[^a-z0-9]+/gi, "_")
+      .replace(/^_|_$/g, "") || "topic_map";
+    const dateSlug = timestamp.replace(/[\s,:]+/g, "_");
+    downloadBlob(pngBlob, `${slug}_${dateSlug}.png`);
   } finally {
     URL.revokeObjectURL(svgUrl);
   }

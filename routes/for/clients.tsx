@@ -1,5 +1,5 @@
 import VerticalLandingHead from "../../components/VerticalLandingHead.tsx";
-import VerticalStudioIsland from "../../islands/VerticalStudioIsland.tsx";
+import VerticalLandingPage from "../../components/VerticalLandingPage.tsx";
 
 export default function ClientsLandingPage() {
   return (
@@ -11,7 +11,7 @@ export default function ClientsLandingPage() {
         description="Turn coaching, consulting, freelance, and tutoring sessions into living client boards where homework checks itself off and 1-click PDF or Slide-O-Matic decks export in seconds."
         breadcrumbLabel="Client Sessions & Coaching Maps"
       />
-      <VerticalStudioIsland kind="clients" lang="en" />
+      <VerticalLandingPage kind="clients" lang="en" />
     </>
   );
 }

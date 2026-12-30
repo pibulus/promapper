@@ -1,5 +1,5 @@
 import VerticalLandingHead from "../../components/VerticalLandingHead.tsx";
-import VerticalStudioIsland from "../../islands/VerticalStudioIsland.tsx";
+import VerticalLandingPage from "../../components/VerticalLandingPage.tsx";
 
 export default function ClientesLandingPage() {
   return (
@@ -11,7 +11,7 @@ export default function ClientesLandingPage() {
         description="Convierte sesiones de coaching, consultoría y asesorías en mapas vivos por cliente donde las tareas se palomean solas y exporta resúmenes en PDF o presentaciones en 1 clic."
         breadcrumbLabel="Sesiones con Clientes y Asesorías"
       />
-      <VerticalStudioIsland kind="clients" lang="es" />
+      <VerticalLandingPage kind="clients" lang="es" />
     </>
   );
 }

@@ -76,14 +76,10 @@ export interface Config {
    * Cleared on every settle and by update()/reset, which do want their fit.
    */
   dragSettling?: boolean;
-  onMouseOverNode?: (event: any, d: NodeData) => void;
   onClickNode?: (event: any, d: NodeData) => void;
   onDoubleClickNode?: (event: any, d: NodeData) => void;
   onRightClickNode?: (event: any, d: NodeData) => void;
-  onMouseOverEdge?: (event: any, d: EdgeData) => void;
   onClickEdge?: (event: any, d: EdgeData) => void;
-  onDoubleClickEdge?: (event: any, d: EdgeData) => void;
-  onRightClickEdge?: (event: any, d: EdgeData) => void;
   onBackgroundClick?: (event: any) => void;
   onRightClickBackground?: (event: any) => void;
   /** Called after a drag ends with the full id->position map for all nodes. */
@@ -119,23 +115,12 @@ export const defaultConfig: Config = {
   selectedNodeId: null,
   selectedEdgeId: null,
   linkingSourceId: null,
-  onMouseOverNode: undefined,
   onClickNode: undefined,
   onDoubleClickNode: undefined,
   onRightClickNode: undefined,
-  onMouseOverEdge: undefined,
   onClickEdge: undefined,
-  onDoubleClickEdge: undefined,
-  onRightClickEdge: undefined,
   onBackgroundClick: undefined,
-  onRightClickBackground: (event) => {
-    event.preventDefault();
-    document.dispatchEvent(
-      new CustomEvent("show-background-context-menu", {
-        detail: { clientX: event.clientX, clientY: event.clientY },
-      }),
-    );
-  },
+  onRightClickBackground: undefined,
   onPositionsChange: undefined,
   onMergeNodes: undefined,
 };

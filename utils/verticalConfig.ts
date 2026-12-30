@@ -1,10 +1,13 @@
+import type { DemoPresetKey } from "./demoPresets.ts";
+
 export type VerticalKind =
   | "meetings"
   | "research"
   | "brainstorming"
   | "clients"
   | "care"
-  | "schools";
+  | "schools"
+  | "dnd";
 
 export interface VerticalFaqItem {
   question: string;
@@ -23,6 +26,19 @@ export interface VerticalCompareRow {
   promapper: string;
 }
 
+export interface VerticalHighlight {
+  badge: string;
+  title: string;
+  body: string;
+}
+
+export interface VerticalOffer {
+  name: string;
+  price: string;
+  priceCurrency: string;
+  description: string;
+}
+
 export interface VerticalCopy {
   enPath: string;
   esPath: string;
@@ -39,6 +55,7 @@ export interface VerticalCopy {
   exportSubtitle: string;
   exportIntro: string;
   exportSample: string;
+  highlights?: [VerticalHighlight, VerticalHighlight, VerticalHighlight];
   compareTitle: string;
   compareSubtitle: string;
   compareOtherHeader: string;
@@ -48,13 +65,39 @@ export interface VerticalCopy {
   faqs: [VerticalFaqItem, VerticalFaqItem, VerticalFaqItem];
   footerCta: string;
   footerNote: string;
+  offers?: readonly VerticalOffer[];
 }
 
-export const VERTICAL_CONFIG: Record<
-  VerticalKind,
-  { en: VerticalCopy; es: VerticalCopy }
-> = {
+export interface VerticalEntry {
+  demoKey: DemoPresetKey;
+  applicationCategory: "ProductivityApplication" | "EntertainmentApplication";
+  ctaEmoji?: string;
+  preMountModules?: readonly string[];
+  showQuickD20?: boolean;
+  siblingLink: { emoji: string; en: string; es: string };
+  en: VerticalCopy;
+  es: VerticalCopy;
+}
+
+export const VERTICAL_ORDER: readonly VerticalKind[] = [
+  "meetings",
+  "clients",
+  "care",
+  "schools",
+  "research",
+  "brainstorming",
+  "dnd",
+];
+
+export const VERTICAL_CONFIG: Record<VerticalKind, VerticalEntry> = {
   meetings: {
+    demoKey: "t2",
+    applicationCategory: "ProductivityApplication",
+    siblingLink: {
+      emoji: "📋",
+      en: "Weekly Meetings",
+      es: "Juntas y acuerdos",
+    },
     en: {
       enPath: "/for/meetings",
       esPath: "/es/juntas",
@@ -283,6 +326,13 @@ export const VERTICAL_CONFIG: Record<
     },
   },
   research: {
+    demoKey: "dusty",
+    applicationCategory: "ProductivityApplication",
+    siblingLink: {
+      emoji: "🔍",
+      en: "Research & Interviews",
+      es: "Investigación y entrevistas",
+    },
     en: {
       enPath: "/for/research",
       esPath: "/es/investigacion",
@@ -512,6 +562,13 @@ export const VERTICAL_CONFIG: Record<
     },
   },
   brainstorming: {
+    demoKey: "wizard",
+    applicationCategory: "ProductivityApplication",
+    siblingLink: {
+      emoji: "🎙️",
+      en: "Voice Notes & Ideas",
+      es: "Notas de voz e ideas",
+    },
     en: {
       enPath: "/for/brainstorming",
       esPath: "/es/ideas",
@@ -750,6 +807,13 @@ Piedra fría arriba / Las gárgolas piden fuego / Cera en el papel`,
     },
   },
   clients: {
+    demoKey: "t2",
+    applicationCategory: "ProductivityApplication",
+    siblingLink: {
+      emoji: "🤝",
+      en: "Client Sessions",
+      es: "Clientes y asesorías",
+    },
     en: {
       enPath: "/for/clients",
       esPath: "/es/clientes",
@@ -984,6 +1048,13 @@ Piedra fría arriba / Las gárgolas piden fuego / Cera en el papel`,
     },
   },
   care: {
+    demoKey: "dusty",
+    applicationCategory: "ProductivityApplication",
+    siblingLink: {
+      emoji: "🩺",
+      en: "Doctor & Care Visits",
+      es: "Consultas médicas",
+    },
     en: {
       enPath: "/for/care",
       esPath: "/es/consultas",
@@ -1226,6 +1297,13 @@ Piedra fría arriba / Las gárgolas piden fuego / Cera en el papel`,
     },
   },
   schools: {
+    demoKey: "sailor",
+    applicationCategory: "ProductivityApplication",
+    siblingLink: {
+      emoji: "🍎",
+      en: "Schools & Research Labs",
+      es: "Escuelas y laboratorios",
+    },
     en: {
       enPath: "/for/schools",
       esPath: "/es/escuelas",
@@ -1459,6 +1537,318 @@ Piedra fría arriba / Las gárgolas piden fuego / Cera en el papel`,
       footerCta: "Abrir Tablero de Ejemplo Escolar 🍎",
       footerNote:
         "Hecho para docentes, orientadores escolares, laboratorios universitarios, seminarios de posgrado y grupos de estudio.",
+    },
+  },
+  dnd: {
+    demoKey: "dnd",
+    applicationCategory: "EntertainmentApplication",
+    ctaEmoji: "🐉",
+    preMountModules: ["dice", "sound"],
+    showQuickD20: true,
+    siblingLink: {
+      emoji: "🎲",
+      en: "D&D & TTRPG Campaigns",
+      es: "Partidas de rol y D&D",
+    },
+    en: {
+      enPath: "/for/dnd",
+      esPath: "/es/rol",
+      navBadge: "🎲 D&D 5e • Pathfinder • TTRPGs",
+      kicker: "For Dungeon Masters & Tabletop Campaign Creators",
+      h1: "Turn 4-Hour Chaotic Sessions Into Living Campaign Lore Maps.",
+      subtitle:
+        "Drop in session audio or loose notes. ProMapper extracts NPCs, factions, active quest hooks, and party loot into an interactive lore map with built-in polyhedral dice and atmospheric soundscapes, ready to share on Discord.",
+      ctaDemo: "Explore Interactive Campaign Demo Map",
+      ctaDemoBusy: "Loading Campaign...",
+      ctaStart: "Start a Session Map",
+      pillars: [
+        {
+          emoji: "🦹‍♀️",
+          title: "NPCs & Factions Mapped",
+          body:
+            "Discovers character names, tavern keepers, cultists, and deities mentioned during roleplay, clustering them into visual emoji nodes.",
+        },
+        {
+          emoji: "⚔️",
+          title: "Quest Hooks & Party Loot",
+          body:
+            "Plot hooks and deals turn into action items with party assignees. When a quest objective is completed in a later take, it ticks itself off.",
+        },
+        {
+          emoji: "🎲",
+          title: "Tactile Polyhedral Dice",
+          body:
+            "Built-in rack tray with d4 through d100, count steppers, +/- modifiers, Advantage/Disadvantage, and 1-tap logging straight to session notes.",
+        },
+        {
+          emoji: "🌲",
+          title: "0 KB Procedural Audio",
+          body:
+            "Real-time atmospheric Web Audio synthesis with 0 KB assets: tavern hearths, cavern winds, thunderstorm swells, and arcane woods.",
+        },
+      ],
+      exportBadge: "New Export Preset",
+      exportTitle: "📜 1-Click Campaign Chronicle for Discord & Obsidian",
+      exportSubtitle: "Clean Markdown, Styled PDF & Slide Deck output",
+      exportIntro:
+        "No more hours writing post-session recaps. The Campaign Chronicle preset structures dramatis personae, locations, active quest hooks, and party loot in one clean Markdown file:",
+      exportSample: `# The Sunken Crypt of Morzan (Session 14)
+**Dramatis Personae**: Madame Vesper (Crime Broker), Kaela (Wizard), Valen (Rogue), Thorin (Paladin)
+**Locations & Lore**: The Black Raven Tavern, Sunken Crypt of Morzan, Crimson Hand Cultists
+**Active Quests**:
+  - [ ] Head into the marshlands before dawn to locate the Sunken Crypt (The Party)
+  - [x] Pay Madame Vesper 600g from dragon split for the Morzan Seal (Kaela)
+**Party Loot & Artifacts**: The Morzan Seal Tablet (-600g gold split)
+**The Story So Far**: The party confronted Madame Vesper and outbid the cultists before dawn...`,
+      highlights: [
+        {
+          badge: "4-Hour Marathon Mode",
+          title: "⏱️ Rolling 15-Min Auto-Appends",
+          body:
+            "Long 3-to-4-hour tabletop sessions automatically slice and append every 15 minutes in the background. The lore graph and quest checklist update live while the mic stays open.",
+        },
+        {
+          badge: "Multiplayer Party Room",
+          title: "🎨 Live Voice Room & Sketch Pad",
+          body:
+            "Share one room link so the whole party edits lore nodes, checks off quests, and flips the Topic Map card over to a shared sketch canvas to draw dungeon maps in real time.",
+        },
+        {
+          badge: "Export to Anything",
+          title: "🖨️ 1-Click PDF, Slide Deck & 8 Presets",
+          body:
+            "Turn any session into a styled printable PDF, a 6–9 slide presentation deck (Slide-O-Matic), a Campaign Chronicle, or an Unasked Questions brief.",
+        },
+      ],
+      compareTitle: "ProMapper vs Manual Pen-and-Paper Note Taking",
+      compareSubtitle:
+        "Why Game Masters use live conversation mapping over messy notebooks",
+      compareOtherHeader: "Manual Notes / Notion",
+      compareOurHeader: "ProMapper TTRPG Studio 🎲",
+      compareRows: [
+        {
+          feature: "During Live Play",
+          traditional: "Typing or scribbling breaks the storytelling flow",
+          promapper:
+            "100% hands-free — the recording runs while the table plays",
+        },
+        {
+          feature: "Lore Relationship Graph",
+          traditional: "Wall of text notes, slow to cross-reference",
+          promapper: "Interactive force-directed node graph to drag & merge",
+        },
+        {
+          feature: "Atmosphere & Dice",
+          traditional: "5 open browser tabs (music, dice roller, notes, chat)",
+          promapper:
+            "All-in-one board — procedural ambient soundscapes, tactile dice tray & lore graph",
+        },
+        {
+          feature: "Party Sharing",
+          traditional: "Long documents the party rarely opens",
+          promapper:
+            "Compressed URL share link with interactive map + 0 signups",
+        },
+        {
+          feature: "Campaign Storage",
+          traditional: "Locked behind mandatory cloud accounts",
+          promapper:
+            "100% local-first in browser with optional BYOK key routing",
+        },
+      ],
+      faqTitle: "Frequently Asked Questions",
+      faqs: [
+        {
+          question: "How does ProMapper map a D&D or TTRPG session?",
+          answer:
+            "Drop in session audio or written notes. ProMapper extracts NPCs, factions, active quest objectives, and party loot into an interactive force-directed lore graph where quests tick themselves off as later sessions unfold.",
+        },
+        {
+          question: "How does campaign sharing work for the rest of the party?",
+          answer:
+            "Click Share to generate a compressed link or permanent board URL. Players explore the interactive lore graph, quest log, and session summary on any phone or laptop with zero account signups.",
+        },
+        {
+          question: "Does it export session recaps to Discord and Obsidian?",
+          answer:
+            "Yes. The Campaign Chronicle export preset builds clean Markdown recaps with dramatis personae, locations, active quests, and party loot ready to paste straight into a Discord channel or Obsidian vault.",
+        },
+      ],
+      footerCta: "Open Campaign Board with Dice & Soundscapes 🎲",
+      footerNote:
+        "Works cleanly with D&D 5e, Pathfinder 2e, Call of Cthulhu, Cyberpunk RED, and any homebrew TTRPG.",
+      offers: [
+        {
+          name: "Free Tabletop Campaign Studio",
+          price: "0",
+          priceCurrency: "AUD",
+          description:
+            "Free local-first tabletop campaign mapper with dice tray, ambient soundscapes, and Markdown exports",
+        },
+        {
+          name: "ProMapper 1-Year Solo Pass",
+          price: "49",
+          priceCurrency: "AUD",
+          description:
+            "60 mins/day cloud audio + unlimited On-Device Whisper, multiplayer live rooms, and permanent campaign share links — no auto-renewal",
+        },
+        {
+          name: "ProMapper 1-Year Guild & Party Pass",
+          price: "99",
+          priceCurrency: "AUD",
+          description:
+            "Up to 5 party seats, 4-hour marathon D&D sessions with rolling 15-min auto-appends, 120 hrs/yr cloud audio + unlimited On-Device Whisper",
+        },
+      ],
+    },
+    es: {
+      enPath: "/for/dnd",
+      esPath: "/es/rol",
+      navBadge: "🎲 D&D y juegos de rol",
+      kicker: "Para DMs y directores de juego",
+      h1: "De sesiones caóticas de 4 horas a mapas vivos para la campaña.",
+      subtitle:
+        "Entra el audio de la partida o las notas sueltas. ProMapper saca PNJs, facciones, misiones activas y botín en un mapa interactivo con dados y sonido ambiental, listo para compartir en Discord.",
+      ctaDemo: "Ver partida de ejemplo: La Cripta de Morzan",
+      ctaDemoBusy: "Cargando Campaña...",
+      ctaStart: "Mapear nueva partida",
+      pillars: [
+        {
+          emoji: "🦹‍♀️",
+          title: "PNJs y facciones al instante",
+          body:
+            "Detecta personajes, tabernas, cultos y deidades durante la partida, conectándolos en nodos visuales con emojis.",
+        },
+        {
+          emoji: "⚔️",
+          title: "Misiones y botín al tiro",
+          body:
+            "Los acuerdos y pistas se vuelven tareas con responsables. Si alguien cumple un objetivo más tarde, se marca en automático.",
+        },
+        {
+          emoji: "🎲",
+          title: "Dados poliédricos al toque",
+          body:
+            "Bandeja integrada con d4 hasta d100, modificadores, ventaja/desventaja y guardado directo a notas con un clic.",
+        },
+        {
+          emoji: "🌲",
+          title: "Sonido ambiental sin descargas (0 KB)",
+          body:
+            "Audio ambiental sintetizado al momento en el navegador: chimenea de taberna, viento de cripta, tormentas y bosques arcanos.",
+        },
+      ],
+      exportBadge: "Nuevo formato",
+      exportTitle: "📜 Crónica de campaña en 1 clic para Discord y Obsidian",
+      exportSubtitle: "Exportación limpia en Markdown, PDF y diapositivas",
+      exportIntro:
+        "Sin horas redactando resúmenes después de jugar. Este formato organiza personajes, lugares, misiones pendientes y botín en un solo archivo Markdown impecable:",
+      exportSample: `# The Sunken Crypt of Morzan (Session 14)
+**Dramatis Personae**: Madame Vesper (Crime Broker), Kaela (Wizard), Valen (Rogue), Thorin (Paladin)
+**Locations & Lore**: The Black Raven Tavern, Sunken Crypt of Morzan, Crimson Hand Cultists
+**Active Quests**:
+  - [ ] Head into the marshlands before dawn to locate the Sunken Crypt (The Party)
+  - [x] Pay Madame Vesper 600g from dragon split for the Morzan Seal (Kaela)
+**Party Loot & Artifacts**: The Morzan Seal Tablet (-600g gold split)
+**The Story So Far**: The party confronted Madame Vesper and outbid the cultists before dawn...`,
+      highlights: [
+        {
+          badge: "Maratón de 4 horas",
+          title: "⏱️ Auto-guardado cada 15 min sin cortar el micrófono",
+          body:
+            "Las partidas de 3 a 4 horas se dividen en bloques de 15 minutos en segundo plano. El mapa de lore y las misiones se actualizan en vivo mientras el micrófono sigue grabando.",
+        },
+        {
+          badge: "Sala multijugador",
+          title: "🎨 Sala en vivo con voz y pizarrón compartido",
+          body:
+            "Comparte el enlace de la sala para que todo el grupo edite nodos, marque misiones y voltee el mapa al pizarrón compartido para dibujar calabozos en tiempo real.",
+        },
+        {
+          badge: "Cajón de exportación",
+          title: "🖨️ PDF impreso, presentación y 8 formatos",
+          body:
+            "Convierte cualquier sesión en un PDF con estilo, una presentación de 6 a 9 diapositivas (Slide-O-Matic), Crónica de Campaña o Preguntas No Hechas.",
+        },
+      ],
+      compareTitle: "ProMapper frente a tomar notas a mano a mitad de partida",
+      compareSubtitle:
+        "Por qué los DMs prefieren mapeo visual en vez de libretas caóticas",
+      compareOtherHeader: "Notas a mano / Notion",
+      compareOurHeader: "ProMapper TTRPG Studio 🎲",
+      compareRows: [
+        {
+          feature: "Durante la partida",
+          traditional: "Escribir o teclear corta el ritmo de la narración",
+          promapper: "100% manos libres: el audio corre y la mesa sigue",
+        },
+        {
+          feature: "Conexiones de historia",
+          traditional: "Páginas de texto plano difíciles de cruzar",
+          promapper: "Grafo visual interactivo para mover y conectar",
+        },
+        {
+          feature: "Música y dados",
+          traditional: "Cinco pestañas abiertas (música, dados, notas, chat)",
+          promapper:
+            "Todo en el mismo tablero: sonido ambiental, bandeja de dados y mapa de lore",
+        },
+        {
+          feature: "Compartir con el grupo",
+          traditional: "Documentos pesados que pocos abren",
+          promapper:
+            "Enlace directo sin registro: abre en el cel de cualquiera",
+        },
+        {
+          feature: "Almacenamiento",
+          traditional: "Cuentas obligatorias en la nube",
+          promapper: "Local en el navegador, con opción de llave propia (BYOK)",
+        },
+      ],
+      faqTitle: "Preguntas frecuentes sobre campañas de rol",
+      faqs: [
+        {
+          question: "¿Cómo mapea ProMapper las sesiones de rol?",
+          answer:
+            "Entra el audio de la sesión o las notas escritas. ProMapper extrae PNJs, facciones, misiones activas y botín en un mapa interactivo donde las misiones se palomean solas conforme avanza la campaña.",
+        },
+        {
+          question: "¿Cómo se comparte el tablero con el grupo de juego?",
+          answer:
+            "El botón Compartir genera un enlace directo con el mapa completo. El grupo explora las conexiones de historia, misiones y resumen desde cualquier celular o computadora sin crear cuentas.",
+        },
+        {
+          question: "¿Se pueden exportar crónicas a Discord u Obsidian?",
+          answer:
+            "Sí. El formato Crónica de Campaña arma resúmenes limpios en Markdown con personajes, lugares, misiones y botín listos para pegar en Discord o en una bóveda de Obsidian.",
+        },
+      ],
+      footerCta: "Abre el tablero de campaña con dados y sonido 🎲",
+      footerNote:
+        "Compatible con D&D 5e, Pathfinder 2e, Call of Cthulhu, Cyberpunk y cualquier juego de rol.",
+      offers: [
+        {
+          name: "Estudio Gratuito para Campañas de Rol",
+          price: "0",
+          priceCurrency: "AUD",
+          description:
+            "Mapeador local y gratuito de campañas de rol con bandeja de dados, sonido ambiental y exportación en Markdown",
+        },
+        {
+          name: "Pase Individual ProMapper (1 Año)",
+          price: "49",
+          priceCurrency: "AUD",
+          description:
+            "60 min/día de audio en la nube + Whisper local ilimitado, salas colaborativas en vivo y enlaces permanentes — un solo pago sin cobros automáticos",
+        },
+        {
+          name: "Pase de Gremio y Mesa de Rol (1 Año)",
+          price: "99",
+          priceCurrency: "AUD",
+          description:
+            "Hasta 5 lugares para la mesa, partidas maratónicas de 4 horas con auto-guardado cada 15 min, 120 horas/año en la nube + Whisper local ilimitado",
+        },
+      ],
     },
   },
 };

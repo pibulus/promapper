@@ -1,0 +1,2391 @@
+/* ===================================================================
+   FLIP CARD — 3D front/back for dashboard components
+   The perspective + faces live OUTSIDE .dashboard-card (which clips), so each
+   face is its own .dashboard-card. The wrapper fills the grid cell height so
+   the absolutely-positioned back face matches the front.
+   ================================================================ */
+.flip-card-perspective {
+  perspective: 1600px;
+  height: 100%;
+  /* Anchor for .flip-card-btn, which sits OUTSIDE the rotating inner so the
+     glyph never mirrors during the flip. */
+  position: relative;
+}
+
+/* Full-width Map ↔ Canvas card (~1200px wide) needs deeper perspective so the
+   near edge doesn't loom 1.63× vertically into neighboring rows at 90°. */
+.board-cell--canvas .flip-card-perspective {
+  perspective: 2800px;
+}
+
+/* Lift the active flipping cell above neighbor cards (25) while staying below
+   tooltips (30) and dragged/settling cards (34), so the swinging 3D edge
+   never clips behind later DOM siblings on touch or mouse-out. */
+.board-cell:has(.flip-card-perspective.is-flipping) {
+  z-index: 28;
+}
+
+@keyframes flip-card-lift {
+  0% {
+    scale: 1;
+  }
+  42% {
+    scale: 0.968;
+  }
+  100% {
+    scale: 1;
+  }
+}
+
+@keyframes flip-corner-dip {
+  0% {
+    opacity: 1;
+  }
+  38% {
+    opacity: 0.35;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+.flip-card-perspective.is-flipping {
+  animation: flip-card-lift 560ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.flip-card-perspective.is-flipping .flip-card-inner {
+  will-change: transform;
+}
+
+.flip-card-perspective.is-flipping .dashboard-card {
+  box-shadow: 6px 8px 0 0
+    color-mix(in srgb, var(--line-ink) 78%, transparent);
+}
+
+.flip-card-perspective.is-flipping .flip-card-corner {
+  animation: flip-corner-dip 560ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.flip-card-inner {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 100%;
+  transition: transform 560ms cubic-bezier(0.24, 1.08, 0.36, 1);
+  -webkit-transform-style: preserve-3d;
+  transform-style: preserve-3d;
+}
+
+.flip-card-inner.is-flipped {
+  transform: rotateY(180deg);
+}
+
+/* Every flipped card's header must reserve the corner controls outside the 3D inner —
+   without this, header action icons sit underneath the Flip / Size / Hide cluster. */
+.flip-card-face .dashboard-card-header {
+  padding-right: calc(var(--header-pad-x) + 2.15rem);
+}
+
+/* Optional flipping modules (Sound, paired Notes+Takes) place [×] rightmost
+   outside Flip so close/hide never sits inside the toolbar. */
+.flip-card-perspective.has-flip-hide .flip-card-face .dashboard-card-header {
+  padding-right: calc(var(--header-pad-x) + 4.3rem);
+}
+
+@media (min-width: 768px) {
+  .flip-card-perspective.has-flip-size .flip-card-face .dashboard-card-header {
+    padding-right: calc(var(--header-pad-x) + 4.3rem);
+  }
+  .flip-card-perspective.has-flip-size.has-flip-hide .flip-card-face .dashboard-card-header {
+    padding-right: calc(var(--header-pad-x) + 6.45rem);
+  }
+}
+
+/* Labeled pill flip button (e.g. Map ↔ Canvas) needs room for icon + word. */
+.flip-card-perspective.has-flip-pill .flip-card-face .dashboard-card-header {
+  padding-right: calc(var(--header-pad-x) + 5.6rem + 0.35rem);
+}
+
+/* Cross-engine 3D safety (WebKit/Safari iPad & iPhone):
+   1. Both faces declare explicit rotateY() so WebKit puts BOTH into the 3D
+      plane instead of painting the rotated back on top of an un-transformed front.
+   2. While `.is-flipping`, BOTH faces stay `visibility: visible` so GPU
+      `backface-visibility: hidden` owns the exact mathematical 90° crossover
+      with zero blank-card gap (even on mid-flip reversals). At rest
+      (`:not(.is-flipping)`), the inactive face switches to `visibility: hidden`
+      for WebKit drag/FLIP safety and GPU memory hygiene. */
+.flip-card-face {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+}
+
+.flip-card-front {
+  transform: rotateY(0deg);
+  z-index: 2;
+  visibility: visible;
+  pointer-events: auto;
+}
+
+/* The back face is stacked on top of the front, pre-rotated so it reads
+   correctly once the inner flips. */
+.flip-card-back {
+  position: absolute;
+  inset: 0;
+  transform: rotateY(180deg);
+  z-index: 1;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.flip-card-inner.is-flipped .flip-card-front {
+  z-index: 1;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.flip-card-inner.is-flipped .flip-card-back {
+  z-index: 2;
+  visibility: visible;
+  pointer-events: auto;
+}
+
+/* Active flip phase: both faces visible so backface-visibility performs the
+   exact 90° handoff with zero blank frames, while suppressing ghost clicks
+   on rotating faces mid-turn. */
+.flip-card-perspective.is-flipping .flip-card-front,
+.flip-card-perspective.is-flipping .flip-card-back {
+  visibility: visible;
+  pointer-events: none;
+}
+
+/* Mobile (< 768px): cards size naturally to content (grid-row: auto). Let a
+   flipped back face own flow height at rest, while keeping BOTH faces
+   absolutely positioned during `.is-flipping` so FlipCard.tsx smoothly
+   interpolates container height instead of snapping at t = 0ms. */
+@media (max-width: 767px) {
+  .flip-card-perspective:not(.is-flipping) .flip-card-inner.is-flipped .flip-card-front {
+    position: absolute;
+    inset: 0;
+  }
+  .flip-card-perspective:not(.is-flipping) .flip-card-inner.is-flipped .flip-card-back {
+    position: relative;
+    inset: auto;
+  }
+  .flip-card-perspective.is-flipping .flip-card-front,
+  .flip-card-perspective.is-flipping .flip-card-back {
+    position: absolute;
+    inset: 0;
+  }
+}
+
+/* Corner control slot — stays upright outside the rotating 3D plane.
+   Holds optional inline size button, Flip control, and optional [×] Hide button. */
+.flip-card-corner {
+  position: absolute;
+  top: 0;
+  right: var(--header-pad-x);
+  height: 3rem;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+/* Corner flip button — Tier 3 ghost at rest for icon-only, flat 1.5px pill for mode switches */
+.flip-card-btn {
+  position: relative;
+  width: 1.9rem;
+  height: 1.9rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  border-radius: 999px;
+  border: var(--elev-3-border);
+  background: var(--elev-3-bg);
+  color: var(--elev-3-ink);
+  box-shadow: var(--elev-3-shadow);
+  font-family: var(--font-display);
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition:
+    transform 120ms ease,
+    background 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease;
+}
+
+@media (pointer: coarse) {
+  .flip-card-btn::after,
+  .flip-card-hide-btn::after {
+    content: "";
+    position: absolute;
+    inset: 50%;
+    width: 44px;
+    height: 44px;
+    transform: translate(-50%, -50%);
+  }
+}
+
+/* Matching rightmost [×] button on optional flipping modules — Tier 3 ghost */
+.flip-card-hide-btn {
+  position: relative;
+  width: 1.9rem;
+  height: 1.9rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  border: var(--elev-3-border);
+  background: var(--elev-3-bg);
+  color: var(--elev-3-ink);
+  box-shadow: var(--elev-3-shadow);
+  font-size: 0.82rem;
+  cursor: pointer;
+  transition:
+    transform 120ms ease,
+    background 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease;
+}
+
+.flip-card-hide-btn:hover {
+  background: var(--elev-3-hover-bg);
+  border-color: transparent;
+  color: var(--elev-3-ink-hover);
+  transform: none;
+  box-shadow: none;
+}
+
+.flip-card-hide-btn:active {
+  background: var(--elev-3-active-bg);
+  transform: scale(0.95);
+  box-shadow: none;
+}
+
+.flip-card-hide-btn:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.flip-card-btn--pill {
+  width: auto;
+  min-width: 5.1rem;
+  padding: 0 0.65rem;
+  border-radius: 999px;
+  border: 1.5px solid var(--line-ink);
+  background: var(--paper-cream);
+  color: var(--ink-carbon);
+  box-shadow: none;
+}
+
+@media (max-width: 380px) {
+  .flip-card-perspective.has-flip-pill .flip-card-face .dashboard-card-header {
+    padding-right: calc(var(--header-pad-x) + 4.65rem + 0.25rem);
+    gap: 0.3rem;
+  }
+  .flip-card-perspective.has-flip-pill .card-header-actions {
+    gap: 0.2rem;
+  }
+  .flip-card-btn--pill {
+    min-width: 4.3rem;
+    padding: 0 0.48rem;
+    gap: 0.26rem;
+    font-size: 0.72rem;
+  }
+}
+
+.flip-card-btn:hover {
+  background: var(--elev-3-hover-bg);
+  border-color: transparent;
+  color: var(--elev-3-ink-hover);
+  transform: none;
+  box-shadow: none;
+}
+
+.flip-card-btn--pill:hover {
+  background: color-mix(in srgb, var(--role-enamel) 45%, var(--paper-cream));
+  border-color: var(--line-ink);
+  color: var(--ink-carbon);
+  box-shadow: none;
+}
+
+.flip-card-btn.is-flipped {
+  border: 1.5px solid var(--line-ink);
+  background: color-mix(in srgb, var(--role-enamel) 60%, var(--paper-cream));
+  color: var(--ink-carbon);
+  box-shadow: none;
+}
+
+.flip-card-btn.is-flipped:hover {
+  background: var(--role-enamel);
+  border-color: var(--line-ink);
+  color: var(--ink-carbon);
+  box-shadow: none;
+}
+
+.flip-card-btn:active {
+  background: var(--elev-3-active-bg);
+  box-shadow: none;
+}
+
+.flip-card-btn:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+/* Tactile icon feedback without flipping fa-rotate-left upside down into a 'G'. */
+.flip-card-btn__icon {
+  display: inline-block;
+  font-size: 0.82rem;
+  line-height: 1;
+  transition: transform var(--transition-fast);
+}
+
+.flip-card-btn:hover .flip-card-btn__icon {
+  transform: scale(1.1);
+}
+
+.flip-card-btn.is-flipped:not(.flip-card-btn--pill):hover .flip-card-btn__icon {
+  transform: rotate(-28deg);
+}
+
+.flip-card-btn--pill:hover .flip-card-btn__icon {
+  transform: scale(1.08);
+}
+
+/* News dot — something landed on the face you're not looking at. */
+.flip-card-btn__dot {
+  position: absolute;
+  top: -0.15rem;
+  right: -0.15rem;
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  background: var(--accent-strong, var(--color-accent));
+  border: 1.5px solid var(--paper-cream);
+  animation: flip-dot-arrive 300ms ease;
+}
+@keyframes flip-dot-arrive {
+  from {
+    transform: scale(0);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .flip-card-btn__dot {
+    animation: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .flip-card-inner,
+  .flip-card-face {
+    transition: none;
+  }
+  .flip-card-perspective.is-flipping,
+  .flip-card-perspective.is-flipping .flip-card-corner {
+    animation: none;
+  }
+  .flip-card-btn:hover .flip-card-btn__icon {
+    transform: none;
+  }
+}
+
+.dashboard-card-header {
+  /* Role 2: luminous frosted glass header wash with a soft warm hairline */
+  background: var(--role-header-wash);
+  color: var(--ink-primary);
+  padding: 0.54rem var(--header-pad-x);
+  border-bottom: 1px solid color-mix(in srgb, var(--line-ink) 16%, transparent);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 3rem;
+  flex-shrink: 0;
+}
+
+.dashboard-grid .dashboard-card-header {
+  background: var(--role-header-wash);
+}
+
+.card-header-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.card-header-icon {
+  width: 1.55rem;
+  height: 1.55rem;
+  border-radius: 7px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  font-size: 0.76rem;
+  background: var(--paper-cream);
+  color: var(--accent-ink);
+  border: 1px solid rgba(28, 25, 23, 0.2);
+  box-shadow: none;
+}
+
+.dashboard-card-header h3,
+.card-header-heading {
+  font-family: var(--font-display);
+  font-size: 0.88rem;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  line-height: 1.2;
+  color: var(--soft-black);
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.card-header-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.1rem 0.48rem;
+  border-radius: 999px;
+  font-family: var(--font-display);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--ink-secondary, #52525B);
+  background: color-mix(in srgb, var(--surface-white-warm) 78%, transparent);
+  border: 1px solid color-mix(in srgb, var(--line-ink) 18%, transparent);
+  white-space: nowrap;
+}
+
+/* Sub-text in the header (e.g. "1 of 4 done") */
+.dashboard-card-header :is(span, small, p):not(.soft-kicker-pill):not(.card-header-icon):not(.card-header-heading):not(.card-header-count) {
+  color: var(--ink-secondary, #52525B);
+  font-family: var(--font-display);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.74rem;
+}
+
+/* Warm Soft Neo Toybrut status/kicker pill (replaces industrial ALL-CAPS stamped-tab) */
+.soft-kicker-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-family: var(--font-display);
+  font-size: 0.76rem;
+  font-weight: 700;
+  letter-spacing: -0.005em;
+  line-height: 1.2;
+  padding: 0.26rem 0.68rem;
+  border-radius: 999px;
+  border: 1.5px solid var(--line-ink);
+  color: var(--ink-carbon);
+  background: var(--paper-cream);
+  box-shadow: none;
+  user-select: none;
+}
+
+.soft-kicker-pill--accent {
+  background: color-mix(in srgb, var(--role-enamel) 55%, var(--paper-cream));
+}
+
+.soft-kicker-pill--live {
+  background: color-mix(in srgb, var(--ink-mandarin) 38%, var(--paper-cream));
+}
+
+.dashboard-card-body {
+  /* Transparent top buffer preserves frosted glass continuity while keeping the
+     first line of scrollable prose cleanly clear of the card header rule. */
+  border-top: 0.45rem solid transparent;
+  padding: calc(var(--card-padding) - 0.35rem) var(--card-padding)
+    var(--card-padding);
+  scroll-padding-top: 0.65rem;
+  max-height: 30rem;
+  overflow-y: auto;
+}
+
+@media (min-width: 768px) {
+  .dashboard-card {
+    display: flex;
+    flex-direction: column;
+  }
+  .dashboard-card-body {
+    flex: 1 1 auto;
+    height: 0;
+    min-height: 14rem;
+    max-height: none;
+  }
+}
+
+/* Card header action cluster — Tier 3 borderless ghost icons, ~70% ink at rest */
+.card-header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  color: var(--elev-3-ink);
+  flex-shrink: 0;
+}
+
+.card-header-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.32rem;
+  width: 1.9rem;
+  height: 1.9rem;
+  flex-shrink: 0;
+  position: relative;
+  border-radius: 999px;
+  border: var(--elev-3-border);
+  background: var(--elev-3-bg);
+  color: var(--elev-3-ink);
+  box-shadow: var(--elev-3-shadow);
+  font-family: var(--font-display);
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition:
+    transform 120ms ease,
+    background 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease;
+}
+
+.card-header-actions button i {
+  font-size: 0.82rem;
+  line-height: 1;
+}
+
+.card-header-actions button.card-header-btn--pill {
+  width: auto;
+  padding: 0 0.55rem;
+  border: 1.5px solid var(--line-ink);
+  background: var(--paper-cream);
+  color: var(--ink-carbon);
+  box-shadow: none;
+}
+
+.card-header-actions button.card-header-btn--ghost {
+  background: var(--elev-3-bg);
+  border: var(--elev-3-border);
+  box-shadow: var(--elev-3-shadow);
+  color: var(--elev-3-ink);
+}
+
+@media (pointer: coarse) {
+  .card-header-actions button::after {
+    content: "";
+    position: absolute;
+    inset: 50%;
+    width: 44px;
+    height: 44px;
+    transform: translate(-50%, -50%);
+  }
+}
+
+.card-header-actions button:hover:not(:disabled) {
+  background: var(--elev-3-hover-bg);
+  border-color: transparent;
+  color: var(--elev-3-ink-hover);
+  transform: none;
+  box-shadow: none;
+}
+
+.card-header-actions button.card-header-btn--pill:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--role-enamel) 45%, var(--paper-cream));
+  border-color: var(--line-ink);
+  color: var(--ink-carbon);
+  box-shadow: none;
+}
+
+.card-header-actions button.is-active:not(:disabled) {
+  background: color-mix(in srgb, var(--role-enamel) 60%, var(--paper-cream));
+  border: 1.5px solid var(--line-ink);
+  color: var(--ink-carbon);
+  box-shadow: none;
+}
+
+.card-header-actions button.is-active:hover:not(:disabled) {
+  background: var(--role-enamel);
+  border-color: var(--line-ink);
+  color: var(--ink-carbon);
+  box-shadow: none;
+}
+
+/* Inline S/M/L size cycler inside module headers — Tier 3 ghost icon */
+.card-size-btn {
+  position: relative;
+  width: 1.9rem;
+  height: 1.9rem;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  border: var(--elev-3-border);
+  background: var(--elev-3-bg);
+  color: var(--elev-3-ink);
+  box-shadow: var(--elev-3-shadow);
+  cursor: pointer;
+  transition:
+    transform 120ms ease,
+    background 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease;
+}
+
+@media (pointer: coarse) {
+  .card-size-btn::after {
+    content: "";
+    position: absolute;
+    inset: 50%;
+    width: 44px;
+    height: 44px;
+    transform: translate(-50%, -50%);
+  }
+}
+
+.card-size-btn:hover {
+  background: var(--elev-3-hover-bg);
+  border-color: transparent;
+  color: var(--elev-3-ink-hover);
+  box-shadow: none;
+}
+
+.card-size-btn:active {
+  background: var(--elev-3-active-bg);
+  transform: scale(0.95);
+  box-shadow: none;
+}
+
+.card-size-btn:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.card-size-btn__icon {
+  display: block;
+}
+
+.card-size-btn__bar {
+  transition: width 160ms ease, opacity 160ms ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card-size-btn__bar {
+    transition: none;
+  }
+}
+
+@media (max-width: 767px) {
+  button.card-size-btn,
+  .card-header-actions button.card-size-btn {
+    display: none;
+  }
+}
+
+.card-header-actions button:active:not(:disabled) {
+  transform: scale(0.95);
+  background: var(--elev-3-active-bg);
+  box-shadow: none;
+}
+
+.card-header-actions button:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.card-header-actions button:disabled {
+  opacity: 0.35;
+  cursor: default;
+  box-shadow: none;
+}
+
+/* ── READER MODAL ───────────────────────────────────────────────────
+   Roomy fullscreen reader for long transcript/summary content. */
+.reader-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: clamp(1rem, 4vw, 3rem);
+  background: var(--scrim);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  animation: fadeIn 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.reader-panel {
+  width: min(56rem, 100%);
+  max-height: 88vh;
+  display: flex;
+  flex-direction: column;
+  border: 2px solid var(--line-ink);
+  border-radius: var(--border-radius-lg);
+  background: var(--surface-white-warm, #fffef7);
+  box-shadow: var(--shadow-slab);
+  overflow: hidden;
+  animation: panel-rise 210ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.reader-panel__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.7rem var(--card-padding);
+  border-bottom: 1px solid var(--color-border);
+  border-left: 3px solid var(--color-accent);
+}
+
+.reader-panel__header h3 {
+  margin: 0;
+  font-size: var(--heading-size);
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+.reader-panel__close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  border: none;
+  border-radius: var(--border-radius-sm);
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  transition: color var(--transition-fast), background var(--transition-fast);
+}
+
+.reader-panel__close:hover {
+  color: var(--accent-ink);
+  background: color-mix(in srgb, var(--color-accent) 10%, transparent);
+}
+
+.reader-panel__body {
+  padding: var(--card-padding) calc(var(--card-padding) * 1.4);
+  overflow-y: auto;
+  line-height: 1.7;
+  color: var(--color-text);
+}
+
+.reader-panel__body.is-mono {
+  font-family: var(--font-mono);
+  font-size: var(--small-size);
+  white-space: pre-wrap;
+}
+
+.action-items-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding-bottom: 0.25rem;
+}
+
+/* Chunky, colorful, unmistakably tactile & draggable task tiles */
+.action-item-card {
+  position: relative;
+  padding: 0.72rem 0.68rem 0.72rem 0.62rem;
+  border: 1.5px solid color-mix(in srgb, var(--line-ink) 22%, transparent);
+  border-left: 4px solid var(--row-accent, var(--color-accent));
+  border-radius: 12px;
+  background: linear-gradient(
+    135deg,
+    rgba(255, 253, 245, 0.94) 0%,
+    color-mix(in srgb, var(--row-accent, var(--color-accent)) 6%, #fbf1e4) 100%
+  );
+  box-shadow:
+    0 3px 10px -6px rgba(30, 23, 20, 0.14),
+    1.5px 2px 0px color-mix(in srgb, var(--line-ink) 18%, transparent);
+  color: var(--ink-carbon);
+  transition:
+    transform 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 160ms ease,
+    border-color 160ms ease,
+    background 160ms ease,
+    opacity 160ms ease;
+  cursor: pointer;
+  font-family: var(--font-display);
+}
+
+.action-items-list > .action-item-card:last-child,
+.porch-actions .action-item-card:last-child,
+.action-item-card:has(+ .action-done-toggle),
+.action-item-card:has(+ .action-item-card.is-editing) {
+  border-bottom-color: color-mix(in srgb, var(--line-ink) 22%, transparent);
+}
+
+.action-item-card:hover {
+  transform: translateY(-1px);
+  border-color: color-mix(in srgb, var(--line-ink) 44%, transparent);
+  border-left-color: var(--row-accent, var(--color-accent));
+  box-shadow:
+    0 6px 16px -6px color-mix(in srgb, var(--row-accent, var(--color-accent))
+    28%, rgba(30, 23, 20, 0.14)),
+    2px 3px 0px color-mix(in srgb, var(--line-ink) 28%, transparent);
+  background: linear-gradient(
+    135deg,
+    #fffdf7 0%,
+    color-mix(in srgb, var(--row-accent, var(--color-accent)) 10%, #fbf1e4) 100%
+  );
+}
+
+.action-item-card.is-completed {
+  opacity: 0.62;
+  background: color-mix(in srgb, var(--paper-recessed) 68%, transparent);
+  border: 1px dashed color-mix(in srgb, var(--line-ink) 18%, transparent);
+  border-left: 3px solid color-mix(in srgb, var(--line-ink) 22%, transparent);
+  box-shadow: none;
+  transform: none;
+  transition:
+    opacity 300ms ease,
+    transform 300ms ease,
+    box-shadow 300ms ease,
+    background 300ms ease,
+    border-color 300ms ease;
+}
+
+.action-item-card.is-completed:hover {
+  opacity: 0.84;
+  transform: none;
+  box-shadow: none;
+  background: color-mix(in srgb, var(--paper-recessed) 85%, transparent);
+  border-color: color-mix(in srgb, var(--line-ink) 28%, transparent);
+}
+
+.action-item-card.is-completed .action-item-description {
+  text-decoration: line-through;
+  opacity: 0.75;
+}
+
+.action-item-card.is-completed :is(.action-person-chip, .action-color-dot, .action-tag-chip) {
+  filter: grayscale(1);
+  opacity: 0.65;
+  background: var(--paper-recessed) !important;
+  color: var(--ink-secondary) !important;
+  border-color: var(--line-ink-soft) !important;
+}
+
+/* Quiet keyboard/tap selection stays flat; only active editing lifts into a focus card. */
+.action-item-card.is-selected:not(.is-editing) {
+  background: var(--paper-recessed);
+  border-radius: 8px;
+  border-bottom-color: transparent;
+  box-shadow: none;
+}
+
+/* Tactile focus card ONLY when actively editing this single row. */
+.action-item-card.is-editing {
+  margin: 0.45rem 0;
+  padding: 0.78rem 0.85rem;
+  background: var(--paper-cream);
+  border: 1.5px solid var(--line-ink);
+  border-radius: 11px;
+  box-shadow: 2px 2px 0px var(--line-ink);
+  z-index: 3;
+  cursor: default;
+}
+
+.action-item-card.is-editing:hover {
+  background: var(--paper-cream);
+  border-color: var(--line-ink);
+  box-shadow: 2px 2px 0px var(--line-ink);
+}
+
+/* Pointer-drag states (usePointerSortable). The lifted row gets a crisp
+   ink lift without modifying static rest rows. */
+.action-item-card.is-lifting {
+  background: var(--paper-cream) !important;
+  border: 1.5px solid var(--line-ink) !important;
+  border-radius: 10px !important;
+  padding: 0.78rem 0.6rem;
+  box-shadow: 4px 4px 0px 0px var(--line-ink) !important;
+  cursor: grabbing;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.action-item-card.is-dragging {
+  /* The dragging row is transform-controlled by JS; don't let the base
+     transition fight the live pointer-follow. */
+  transition: none;
+}
+
+/* Uses standalone CSS `scale` (not `transform: scale(...)`) so this subtle
+   landing pulse composes cleanly with `usePointerSortable`'s inline
+   `transform: translate3d(...)` FLIP glide instead of overriding it. */
+.action-item-card.is-settling {
+  animation: action-item-settle 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@keyframes action-item-settle {
+  0% {
+    scale: 1.02;
+  }
+  50% {
+    scale: 0.99;
+  }
+  100% {
+    scale: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .action-item-card.is-settling {
+    animation: none;
+  }
+}
+
+/* Left-rail drag handle — visibly inviting at rest so rows feel unmistakably draggable */
+.drag-handle {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.25rem;
+  height: 1.55rem;
+  border-radius: 6px;
+  opacity: 0.44;
+  color: var(--ink-secondary);
+  background: color-mix(in srgb, var(--line-ink) 5%, transparent);
+  font-size: 0.82rem;
+  cursor: grab;
+  touch-action: none;
+  transition:
+    opacity 150ms ease,
+    background 140ms ease,
+    color 140ms ease,
+    transform 140ms ease;
+}
+
+.action-item-card:hover .drag-handle,
+.action-item-card:focus-within .drag-handle,
+.action-item-card.is-selected .drag-handle,
+.action-item-card.is-lifting .drag-handle {
+  opacity: 0.92;
+  background: color-mix(in srgb, var(--row-accent, var(--color-accent)) 16%,
+    var(--paper-cream));
+  color: var(--ink-carbon);
+}
+
+.drag-handle:hover {
+  opacity: 1;
+  background: var(--elev-3-hover-bg);
+  color: var(--ink-carbon) !important;
+  transform: none;
+}
+
+@media (hover: none), (pointer: coarse) {
+  .drag-handle {
+    opacity: 0.4;
+  }
+  /* Generous touch target around the visible grip without encroaching on the
+     checkbox to its right (shifted left on the rail). */
+  .drag-handle::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 35%;
+    width: 28px;
+    height: 42px;
+    transform: translate(-50%, -50%);
+  }
+}
+
+.drag-handle:active {
+  cursor: grabbing;
+  color: var(--ink-carbon) !important;
+  transform: none;
+}
+
+.drag-handle-placeholder {
+  width: 1.15rem;
+  height: 1.5rem;
+}
+
+/* Date presets quiet at rest, revealed on row hover/focus — keeps rows calm. */
+/* #tag chips — ONE theme colour (Sept 15), not eight.
+   tagColor() hashed each tag into SPEAKER_PALETTE, the very same 8-hue
+   identity system @person uses — so a row with three tags showed three
+   unrelated hues, none of them the theme's, competing with the person chip
+   that legitimately owns that palette. Knowingly reverses "tag colors ride
+   the spritzy speaker rainbow".
+   Solid --accent-strong + warm white, NOT a wash: the wash recipes were
+   measured and they fail. --accent-2 (the harmony companion) is raw
+   neonAt(), never contrast-solved, and bottomed out at 1.81:1 over 300
+   rolls; keeping --accent-ink over any tint of cream eroded to 4.05-4.20:1
+   because deriveStrong() is solved with ZERO headroom against cream exactly.
+   This pair is already test-guarded — random_theme_test.ts:226, "white on
+   the solved --accent-strong passes AA for every roll".
+   Hierarchy now reads in three tiers: @person keeps the identity palette,
+   #tag is one theme badge, when-text stays quiet ink. */
+.action-tag-chip {
+  display: inline-block;
+  padding: 0 0.4rem;
+  margin: 0 0.05rem;
+  border: none;
+  border-radius: 999px;
+  background: var(--accent-strong);
+  color: var(--surface-white-warm);
+  font-family: inherit;
+  font-size: 0.95em;
+  font-weight: 700;
+  line-height: 1.35;
+  cursor: pointer;
+  transition:
+    background var(--transition-fast),
+    transform var(--transition-fast);
+}
+.action-tag-chip:hover,
+.action-tag-chip:focus-visible {
+  background: color-mix(in srgb, var(--accent-strong) 85%, var(--soft-black));
+  transform: translateY(-1px);
+}
+
+/* @person chip — carries dynamic theme-derived --person-color + AA-solved --person-text */
+.action-person-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.16rem 0.56rem;
+  border-radius: 999px;
+  background: color-mix(
+    in srgb,
+    var(--person-color, var(--color-accent)) 15%,
+    var(--paper-cream)
+  );
+  color: var(
+    --person-text,
+    color-mix(in srgb, var(--person-color, var(--ink-secondary)) 62%,
+    var(--soft-black))
+  );
+  border: 1.5px solid
+    color-mix(in srgb, var(--person-color, var(--border-subtle)) 52%,
+    transparent);
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--person-color, transparent) 22%,
+    transparent);
+  font-family: var(--font-mono);
+  font-size: var(--tiny-size);
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+/* The color dot — replaces the typed "when" field (Sept 30 2026). No fixed
+   meaning: DOT_COLORS (utils/actionTags.ts) is the same 5-hue palette as
+   NibNab's capture buckets, and what each color means is up to whoever's
+   using it. A solid dot once set; click to reopen the swatch picker. */
+.action-color-dot {
+  width: 0.95rem;
+  height: 0.95rem;
+  border-radius: 999px;
+  border: 1.5px solid var(--line-ink);
+  background: var(--dot-color);
+  cursor: pointer;
+  padding: 0;
+  flex-shrink: 0;
+  transition: transform var(--transition-fast);
+}
+.action-color-dot:hover,
+.action-color-dot:focus-visible {
+  transform: scale(1.15);
+  outline: none;
+}
+
+/* The swatch picker — one row of the 5 dots, tap one to set it. Reused
+   as-is inside the row's meta strip and inside the inline edit form. */
+.action-color-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+.action-color-swatch {
+  width: 1rem;
+  height: 1rem;
+  border-radius: 999px;
+  border: 1.5px solid var(--line-ink);
+  background: var(--dot-color);
+  cursor: pointer;
+  padding: 0;
+  flex-shrink: 0;
+  opacity: 0.55;
+  transition: transform var(--transition-fast), opacity var(--transition-fast);
+}
+.action-color-swatch:hover,
+.action-color-swatch:focus-visible {
+  opacity: 1;
+  transform: scale(1.15);
+  outline: none;
+}
+.action-color-swatch.is-selected {
+  opacity: 1;
+  box-shadow: 0 0 0 2px var(--paper-cream), 0 0 0 4px var(--dot-color);
+}
+
+.action-item-description {
+  /* List density: task text reads at the card's small mono size, not 16px
+     body copy — rows come out uniform instead of headline-vs-chip soup. */
+  font-size: var(--small-size);
+  line-height: 1.5;
+  /* TWO lines before truncating — one-line amputation ("Sheriff…") told
+     nobody anything. Tapping the text still expands the full item. */
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+  transition:
+    opacity 400ms ease,
+    color 400ms ease,
+    text-decoration-color 400ms ease;
+  text-decoration: line-through transparent 1.5px;
+}
+
+/* Touch tap-to-read: the clamp opens without entering the editor. */
+.action-item-description.is-expanded {
+  -webkit-line-clamp: unset;
+  display: block;
+}
+
+.action-item-description.is-completed {
+  text-decoration: line-through
+    color-mix(in srgb, var(--color-accent) 70%, transparent) 1.5px;
+  opacity: 0.6;
+}
+
+/* ── Inline editor — elevated row card with softly recessed textarea and
+   one tight meta control strip beneath it. No nested shadowed boxes. ── */
+.action-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+/* The words: softly recessed warm surface with subtle focus ring (zero drop shadow). */
+.action-edit-text {
+  width: 100%;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: #f6f2e8;
+  padding: 0.48rem 0.6rem;
+  font-family: inherit;
+  font-size: var(--small-size);
+  line-height: 1.5;
+  color: var(--ink-carbon);
+  box-shadow: none;
+  resize: none;
+  overflow: hidden;
+  min-height: 2.5rem;
+  transition:
+    border-color 140ms ease,
+    box-shadow 140ms ease,
+    background 140ms ease;
+}
+.action-edit-text:focus {
+  outline: none;
+  border-color: rgba(31, 28, 24, 0.22);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-accent) 22%,
+    transparent);
+}
+
+/* The unfold: chips + actions rise out of the row (grid-track 0fr → 1fr is
+   the only clean way to animate to an intrinsic height). Overflow clips only
+   DURING the animation — the keyframe carries it — so the assignee dropdown
+   is never caged afterwards. */
+.action-edit-extras {
+  display: grid;
+  grid-template-rows: 1fr;
+  animation: edit-unfold 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.action-edit-extras-inner {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  animation: edit-unfold-clip 240ms step-end;
+}
+@keyframes edit-unfold {
+  from {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+  to {
+    grid-template-rows: 1fr;
+    opacity: 1;
+  }
+}
+@keyframes edit-unfold-clip {
+  from {
+    overflow: hidden;
+  }
+  to {
+    overflow: hidden;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .action-edit-extras,
+  .action-edit-extras-inner {
+    animation: none;
+  }
+}
+
+.action-edit-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+/* @who chip inside active edit — flat warm pill matching metadata language. */
+.action-edit-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.22rem 0.58rem;
+  border-radius: 9999px;
+  border: 1px solid rgba(28, 25, 23, 0.16);
+  background: var(--paper-recessed);
+  color: var(--ink-secondary);
+  font-family: var(--font-mono);
+  font-size: var(--tiny-size);
+  font-weight: 600;
+  box-shadow: none;
+  cursor: text;
+  transition:
+    border-color 140ms ease,
+    color 140ms ease,
+    background 140ms ease;
+}
+.action-edit-chip i {
+  font-size: 0.7rem;
+}
+.action-edit-chip:focus-within,
+.action-edit-chip--btn:hover {
+  border-color: var(--line-ink);
+  color: var(--ink-carbon);
+  background: var(--paper-cream);
+}
+.action-edit-chip--btn {
+  cursor: pointer;
+}
+.action-edit-chip.has-value {
+  color: var(--ink-carbon);
+  border-color: var(--line-ink);
+  background: var(--paper-cream);
+}
+.action-edit-chip-input {
+  background: transparent;
+  border: none;
+  outline: none;
+  padding: 0;
+  /* Narrow fallback (Safari has no field-sizing): "Pablo"/"Me" fit and the
+     chip row survives 320px; long names scroll within the field. */
+  width: 4.5rem;
+  min-width: 3.5rem;
+  font-size: inherit;
+  color: inherit;
+}
+/* Where supported, the chip grows with the name instead of clipping it. */
+@supports (field-sizing: content) {
+  .action-edit-chip-input {
+    field-sizing: content;
+    width: auto;
+    max-width: 12rem;
+  }
+}
+
+.action-edit-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.4rem;
+  padding-top: 0.38rem;
+  border-top: 1px solid rgba(31, 28, 24, 0.08);
+}
+
+.action-edit-cancel {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 1.85rem;
+  padding: 0 0.62rem;
+  border: 1.5px solid transparent;
+  border-radius: 9999px;
+  background: transparent;
+  color: var(--ink-secondary);
+  font-family: var(--font-display);
+  font-size: var(--tiny-size);
+  font-weight: 700;
+  box-shadow: none;
+  cursor: pointer;
+  transition: background 130ms ease, color 130ms ease;
+}
+
+.action-edit-cancel:hover,
+.action-edit-cancel:focus-visible {
+  outline: none;
+  background: var(--elev-3-hover-bg);
+  color: var(--ink-carbon);
+  box-shadow: none;
+}
+
+.action-edit-save {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 1.85rem;
+  padding: 0 0.85rem;
+  border: 1.5px solid var(--line-ink);
+  border-radius: 9999px;
+  background: var(--role-enamel);
+  color: var(--role-enamel-ink);
+  font-family: var(--font-display);
+  font-size: var(--tiny-size);
+  font-weight: 700;
+  box-shadow: 1.5px 1.5px 0px var(--line-ink);
+  cursor: pointer;
+  transition:
+    background 130ms ease,
+    transform 120ms ease,
+    box-shadow 120ms ease;
+}
+
+.action-edit-save:not(:disabled):hover,
+.action-edit-save:not(:disabled):focus-visible {
+  outline: none;
+  background: var(--role-enamel-hover);
+  transform: translate(-0.5px, -0.5px);
+  box-shadow: 2px 2px 0px var(--line-ink);
+}
+
+.action-edit-save:not(:disabled):active {
+  transform: translate(1px, 1px);
+  box-shadow: 1px 1px 0px var(--line-ink);
+}
+
+.action-edit-save:disabled {
+  opacity: 0.45;
+  box-shadow: none;
+  transform: none;
+  cursor: not-allowed;
+}
+
+@media (pointer: coarse) {
+  .action-edit-cancel,
+  .action-edit-save {
+    min-height: 2.15rem;
+  }
+}
+
+/* Flat Tier 2 metadata chips */
+.action-item-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--font-size-xs);
+  padding: 0.35rem 0.65rem;
+  border-radius: 9999px;
+  background: var(--elev-2-bg);
+  border: var(--elev-2-border);
+  color: var(--ink-secondary);
+  box-shadow: var(--elev-2-shadow);
+  transition:
+    background 180ms ease,
+    border-color 180ms ease,
+    color 180ms ease;
+}
+
+.action-item-chip--btn {
+  cursor: pointer;
+}
+
+.action-item-chip--btn:hover {
+  border-color: rgba(28, 25, 23, 0.28);
+  color: var(--ink-carbon);
+  background: var(--paper-cream);
+  transform: none;
+  box-shadow: none;
+}
+
+.action-item-chip.has-value {
+  color: var(--ink-carbon);
+  border: 1.5px solid var(--line-ink);
+  box-shadow: none;
+  background: var(--paper-cream);
+}
+
+.action-item-chip.has-value:hover {
+  border-color: var(--accent-ink);
+  box-shadow: none;
+}
+
+/* Tactile flat checkbox — crisp 1.5px ink square, snaps to enamel on check */
+.action-item-checkbox-button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  border: 1.5px solid var(--line-ink);
+  border-radius: 5px;
+  background: var(--paper-cream);
+  color: var(--paper-cream);
+  cursor: pointer;
+  box-shadow: none;
+  transition:
+    background 160ms ease,
+    border-color 160ms ease,
+    color 160ms ease,
+    transform 160ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.action-item-checkbox-button::before {
+  content: "";
+  position: absolute;
+  inset: 50%;
+  width: 28px;
+  height: 28px;
+  transform: translate(-50%, -50%);
+}
+
+@media (pointer: coarse) {
+  .action-item-checkbox-button::before {
+    width: 40px;
+    height: 40px;
+  }
+}
+
+.action-item-checkbox-button:hover,
+.action-item-checkbox-button:focus-visible {
+  border-color: var(--ink-carbon);
+  background: color-mix(in srgb, var(--role-enamel) 22%, var(--paper-cream));
+  color: var(--ink-carbon);
+  outline: none;
+  transform: scale(1.06);
+  box-shadow: none;
+}
+
+.action-item-checkbox-button.is-checked {
+  background: var(--role-enamel);
+  border-color: var(--line-ink);
+  color: var(--role-enamel-ink);
+  box-shadow: none;
+}
+
+.action-item-checkbox-button.is-checked:hover {
+  background: var(--role-enamel-hover);
+  transform: scale(1.06);
+  box-shadow: none;
+}
+
+.action-item-checkbox-button.is-popping {
+  animation: checkbox-pop 250ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes checkbox-pop {
+  0% {
+    transform: scale(1);
+  }
+  35% {
+    transform: scale(1.35) rotate(-5deg);
+  }
+  65% {
+    transform: scale(0.9) rotate(5deg);
+  }
+  85% {
+    transform: scale(1.05);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .action-item-checkbox-button.is-popping {
+    animation: none;
+  }
+}
+
+.action-item-checkbox-button i {
+  font-size: 0.7rem;
+}
+
+.action-item-checkbox-button.is-checked i {
+  animation: checkmark-pop 220ms cubic-bezier(0.175, 0.885, 0.32, 1.275) both;
+}
+
+@keyframes checkmark-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0) rotate(-20deg);
+  }
+  70% {
+    transform: scale(1.2) rotate(10deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+/* "Done · N" divider before completed items — dashed rules flanking a soft
+   label, with a light Clear action. Warm + scannable (borrowed from ziplist). */
+/* ===================================================================
+   CARD BACK — shared vocabulary for flip-card back faces (FlipCard).
+   Every card's back composes from these so backs stay consistent and we don't
+   re-invent "section label / stat row / mini bar / bulk button" per card.
+   ================================================================ */
+
+.flip-card-back .dashboard-card-body {
+  display: flex;
+  flex-direction: column;
+  padding: calc(var(--card-padding) - 0.4rem) var(--card-padding) 0.72rem;
+}
+
+.flip-card-back .dashboard-card-body:has(> .card-back-sections) {
+  padding-bottom: 0;
+}
+
+/* Vertical stack of sections on a back face. */
+.card-back-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 0.56rem;
+  flex: 1 0 auto;
+}
+
+/* Top 3-column mini-stat tile grid */
+.card-back-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.45rem;
+}
+
+.card-back-kpi {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.1rem;
+  padding: 0.42rem 0.35rem;
+  border-radius: 10px;
+  background: var(--paper-recessed);
+  border: var(--elev-2-border);
+  box-shadow: none;
+  text-align: center;
+  min-width: 0;
+}
+
+.card-back-kpi__value {
+  font-family: var(--font-mono);
+  font-size: 0.96rem;
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-carbon);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.card-back-kpi__label {
+  font-family: var(--font-display);
+  font-size: 0.6rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-secondary);
+  line-height: 1.15;
+}
+
+@media (max-width: 380px) {
+  .card-back-kpi {
+    padding: 0.5rem 0.25rem;
+  }
+
+  .card-back-kpi__value {
+    font-size: 0.9rem;
+  }
+}
+
+/* Small uppercase section label (the one true tiny-label style). */
+.card-back-label {
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-secondary);
+}
+
+.card-back-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.35rem;
+}
+
+.card-back-section-meta {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--ink-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.card-back-distill {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.42rem 0.62rem;
+  border-radius: 8px;
+  background: var(--paper-recessed);
+  border: var(--elev-2-border);
+  font-size: 0.74rem;
+  color: var(--ink-secondary);
+  box-shadow: none;
+}
+
+.card-back-distill__value {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  color: var(--ink-carbon);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Combined 100% stacked share ribbon */
+.card-back-ribbon {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  height: 11px;
+  width: 100%;
+  margin-bottom: 0.42rem;
+  border-radius: 999px;
+  background: var(--paper-track);
+  border: 1px solid rgba(28, 25, 23, 0.2);
+  box-shadow: none;
+  overflow: hidden;
+}
+
+.card-back-ribbon__seg {
+  flex: 1 1 0;
+  min-width: 6px;
+  height: 100%;
+  border: none;
+  padding: 0;
+  border-radius: 2px;
+  cursor: pointer;
+  box-shadow: inset 0 -1px 0 rgba(31, 28, 24, 0.14);
+  transition: filter 120ms ease, opacity 120ms ease;
+}
+
+.card-back-ribbon__seg:hover {
+  filter: brightness(0.92);
+}
+
+.card-back-ribbon__seg:focus-visible {
+  outline: none;
+  filter: brightness(0.92);
+  box-shadow: inset 0 0 0 2px var(--line-ink);
+}
+
+/* Interactive speaker rows & breakdown meters */
+.card-back-speaker-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.18rem;
+}
+
+.card-back-speaker-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.78rem;
+  line-height: 1.2;
+  color: var(--ink-carbon);
+}
+
+.card-back-speaker-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.42rem;
+  min-width: 0;
+  font-weight: 650;
+  color: var(--ink-carbon);
+}
+
+.card-back-speaker-dot {
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 999px;
+  border: 1px solid rgba(28, 25, 23, 0.24);
+  flex-shrink: 0;
+}
+
+.card-back-speaker-nums {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.45rem;
+  flex-shrink: 0;
+}
+
+.card-back-speaker-words {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--ink-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.card-back-speaker-pct {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: var(--ink-carbon);
+  min-width: 2.35rem;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Bottom-anchored Voices footer strip */
+.card-back-footer {
+  margin-top: auto;
+  padding: 0.42rem 0 0.45rem;
+  border-top: 1px solid rgba(31, 28, 24, 0.1);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.3rem 0.6rem;
+}
+
+.card-back-footer__lead {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+  font-size: 0.75rem;
+  color: var(--ink-carbon);
+}
+
+.card-back-footer__turns {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--ink-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.card-back-footer__hint {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.71rem;
+  color: var(--ink-secondary);
+}
+
+.card-back-footer__clear {
+  margin-left: auto;
+  padding: 0.1rem 0.45rem;
+  border: 1px solid rgba(28, 25, 23, 0.18);
+  border-radius: 999px;
+  background: var(--paper-recessed);
+  color: var(--ink-carbon);
+  font-size: 0.68rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* A label/value row (e.g. "Alice ........ 3"). */
+.card-back-stat {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: var(--small-size);
+  color: var(--ink-carbon);
+}
+.card-back-stat-value {
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+  font-weight: 700;
+  color: var(--color-text-secondary);
+}
+
+/* Chunky tactile progress / proportion bar. Width set inline via --fill (a %). */
+.card-back-bar {
+  height: 10px;
+  border-radius: 999px;
+  background: var(--paper-track);
+  border: 1px solid rgba(28, 25, 23, 0.16);
+  box-shadow: none;
+  overflow: hidden;
+}
+.card-back-bar-fill {
+  width: var(--fill, 0%);
+  height: 100%;
+  border-radius: 999px;
+  background: var(--role-enamel);
+  box-shadow: inset 0 -1px 0 rgba(31, 28, 24, 0.14);
+  transition: width var(--transition-slow);
+}
+
+/* Bulk-action button on a back face. .is-danger uses the quiet danger tokens. */
+.card-back-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.42rem;
+  width: 100%;
+  padding: 0.48rem 0.75rem;
+  border-radius: 10px;
+  border: var(--elev-2-border);
+  background: var(--elev-2-bg);
+  color: var(--ink-carbon);
+  box-shadow: var(--elev-2-shadow);
+  font-family: var(--font-display);
+  font-size: var(--tiny-size);
+  font-weight: 700;
+  cursor: pointer;
+  transition:
+    background var(--transition-fast),
+    border-color var(--transition-fast),
+    color var(--transition-fast);
+}
+.card-back-btn:hover:not(:disabled) {
+  background: var(--role-enamel);
+  color: var(--role-enamel-ink);
+  border-color: var(--line-ink);
+  transform: none;
+  box-shadow: none;
+}
+.card-back-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+  box-shadow: none;
+}
+/* Destructive bulk button: the QUIETEST control — recedes, no red. Hover only
+   reveals a faint warm-rose wash. Safety comes from the undo toast, not alarm. */
+.card-back-btn.is-danger {
+  background: var(--paper-cream);
+  border: var(--elev-2-border);
+  box-shadow: var(--elev-2-shadow);
+  color: var(--ink-secondary);
+  font-weight: 600;
+}
+.card-back-btn.is-danger:hover:not(:disabled) {
+  background: var(--accent-rose-wash-soft);
+  border-color: rgba(28, 25, 23, 0.28);
+  color: var(--accent-ink);
+  transform: none;
+  box-shadow: none;
+}
+
+/* Section divider above an actions block. */
+.card-back-actions {
+  position: sticky;
+  bottom: 0;
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding: 0.65rem 0 0.72rem;
+  background: var(--paper-cream);
+  border-top: 1.5px dashed color-mix(in srgb, var(--line-ink) 22%, transparent);
+  z-index: 2;
+}
+
+.card-back-actions__row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.45rem;
+}
+
+/* Status pill (overdue / due soon) — a warm amber DATA POINT, not a siren.
+   Both states share the amber so they read as "status"; the label differentiates. */
+.action-status-pill {
+  font-size: var(--tiny-size);
+  font-weight: 700;
+  padding: 0.2rem 0.6rem;
+  border-radius: 999px;
+  background: var(--ink-spritz);
+  border: 1.5px solid var(--ink-carbon);
+  color: var(--ink-carbon);
+}
+/* ===================================================================
+   ACTION ITEMS CARD — quick-add, done drawer, focus ring, overdue
+   ================================================================ */
+
+/* Click-to-edit: the words open their own editor, so they carry the text
+   cursor as the hint. (The old corner-button + padding-right clearance
+   system is gone — edit/delete live in the row grid now.) */
+.action-item-description {
+  cursor: text;
+}
+
+.action-items-search {
+  padding: 0.7rem var(--card-padding) 0.25rem;
+  flex-shrink: 0;
+}
+
+.action-items-search__input {
+  border: var(--elev-2-border);
+  background: var(--paper-recessed);
+  color: var(--ink-carbon);
+  font-size: var(--tiny-size);
+  box-shadow: none;
+  transition: border-color 140ms ease, background 140ms ease;
+}
+
+.action-items-search__input:focus {
+  border-color: var(--line-ink);
+  background: var(--paper-cream);
+}
+
+/* Vertical list — sideways overflow (sub-pixel rounding, focus card edges)
+   must never grow a horizontal scrollbar under the items. */
+.action-items-scroll {
+  overflow-x: hidden;
+  border-top: 0.5rem solid var(--paper-cream);
+  padding: calc(var(--card-padding) - 0.35rem) var(--card-padding) 0;
+  scroll-padding-top: 0.65rem;
+}
+
+/* Same equal-height treatment as .dashboard-card-body: the list fills the
+   card (quick-add stays pinned to the bottom) while its intrinsic size stays
+   capped so a 40-item list can't inflate the whole row. */
+@media (min-width: 768px) {
+  .action-items-scroll {
+    flex: 1 1 auto;
+    height: 0;
+    min-height: 24rem;
+    max-height: none;
+  }
+}
+
+/* Focus ring for the list container */
+.action-items-scroll:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+}
+
+/* The Actions card is a flex column so the quiet add row PINS to its foot —
+   the list flexes and scrolls, the input never leaves view. (The base
+   .dashboard-card just stacks and clips; the old max-h-96 pushed anything
+   after the list below the fold.) */
+.action-items-card {
+  display: flex;
+  flex-direction: column;
+}
+.action-items-card .action-items-scroll {
+  flex: 1;
+  min-height: 0;
+}
+
+/* The quiet add row — always at the card's foot, just type. Wears the same
+   dashed language the ghost add-row spoke; typing/focus firms it solid. */
+.action-quickadd {
+  padding: 0.4rem var(--card-padding) 0.75rem;
+  flex-shrink: 0;
+}
+.action-quickadd-input {
+  width: 100%;
+  padding: 0.42rem 0.85rem;
+  border: 1.5px dashed rgba(31, 28, 24, 0.24);
+  border-radius: var(--border-radius-sm);
+  background: transparent;
+  color: var(--ink-carbon);
+  font-family: var(--font-family);
+  font-size: var(--small-size);
+  transition:
+    border-color var(--transition-fast),
+    background var(--transition-fast);
+}
+.action-quickadd-input::placeholder {
+  color: var(--color-text-secondary);
+  opacity: 0.75;
+}
+.action-quickadd-input:focus-visible {
+  outline: none;
+  border-style: solid;
+  border-color: var(--line-ink);
+  background: var(--paper-cream);
+}
+
+/* Done drawer toggle — a slim dashed seam at the list's tail holding the
+   completed group. Same dashed language as the add-row above it; the label
+   bumps when a checked item tucks itself in. */
+.action-done-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  /* Full-width row, but still needs real tap height — tiny text + thin
+     padding alone computed to ~25px. */
+  min-height: 2.25rem;
+  padding: 0.25rem 0.85rem;
+  border: none;
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-size: var(--tiny-size);
+  border-radius: var(--border-radius-sm);
+  cursor: pointer;
+  transition: color var(--transition-fast);
+}
+.action-done-toggle::before,
+.action-done-toggle::after {
+  content: "";
+  flex: 1;
+  border-top: 2px dashed
+    color-mix(in srgb, var(--color-border) 45%, transparent);
+  transition: border-color var(--transition-fast);
+}
+.action-done-toggle:hover,
+.action-done-toggle:focus-visible {
+  color: var(--accent-ink);
+}
+.action-done-toggle:hover::before,
+.action-done-toggle:hover::after {
+  border-color: color-mix(in srgb, var(--accent-ink) 45%, transparent);
+}
+.action-done-toggle i {
+  display: inline-block;
+  font-size: 0.6rem;
+  transition: transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.action-done-toggle.is-open i {
+  transform: rotate(180deg);
+}
+.action-done-toggle span {
+  display: inline-block;
+}
+.action-done-toggle.is-bumping span,
+.action-done-toggle.is-bumping i {
+  animation: done-toggle-bump 420ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+@keyframes done-toggle-bump {
+  0% {
+    transform: scale(1);
+  }
+  35% {
+    transform: scale(1.25);
+  }
+  70% {
+    transform: scale(0.94);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+/* Drawer reveal — completed rows unfurl with a tiny stagger. `backwards`
+   keeps delayed rows hidden until their turn; delay capped so a long
+   graveyard doesn't turn into a slideshow. */
+.action-item-card.done-enter {
+  animation: done-rise 240ms ease backwards;
+  animation-delay: min(calc(var(--stagger, 0) * 45ms), 360ms);
+}
+@keyframes done-rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.985);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .action-item-card.done-enter,
+  .action-done-toggle.is-bumping span,
+  .action-done-toggle.is-bumping i {
+    animation: none;
+  }
+}
+
+/* ── ACTION ITEMS — modal & form shared styles ──────────────────── */
+
+/* ===================================================================
+   CENTER QUICK-ACTION MODAL (Rename, Shortcuts, Module Toggle, etc.)
+   Standardized overlay: fit-content up to 85vh ceiling, centered, tactile
+   ================================================================ */
+.modal-content {
+  width: 100%;
+  max-width: 480px;
+  height: fit-content;
+  max-height: 85vh;
+  margin: auto;
+  background: var(--paper-cream);
+  border: var(--elev-1-border);
+  border-radius: 12px;
+  box-shadow: var(--elev-1-shadow-popover);
+  overflow-y: auto;
+  position: relative;
+  animation: panel-rise 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.modal-close-btn {
+  position: absolute;
+  top: 0.75rem;
+  right: 0.75rem;
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  border: var(--elev-3-border);
+  background: var(--elev-3-bg);
+  color: var(--elev-3-ink);
+  box-shadow: var(--elev-3-shadow);
+  cursor: pointer;
+  font-size: 0.85rem;
+  transition:
+    background-color var(--transition-fast, 150ms ease),
+    color var(--transition-fast, 150ms ease),
+    border-color var(--transition-fast, 150ms ease),
+    transform var(--transition-fast, 150ms ease);
+  z-index: 10;
+}
+
+.modal-close-btn:hover {
+  background: var(--elev-3-hover-bg);
+  color: var(--elev-3-ink-hover);
+  border-color: transparent;
+}
+
+/* Modal heading inside a dashboard-card panel (delete, clear-done, add-item). */
+.modal-heading {
+  font-size: var(--heading-size);
+  font-weight: var(--heading-weight);
+  color: var(--color-text);
+  margin-bottom: 0.5rem;
+}
+
+/* Vertical stack layout inside a modal panel. */
+.modal-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+/* Action button row inside a modal panel. */
+.modal-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+/* Modal body paragraph for description text. */
+.modal-description {
+  font-size: var(--small-size);
+  color: var(--color-text-secondary);
+  margin-bottom: 1.25rem;
+  line-height: var(--line-height);
+}
+
+/* ── RENAME SPEAKER MODAL — compact warm Toybrut dialog ──────────── */
+.modal-content.rename-speaker-modal {
+  max-width: 23.5rem;
+  padding: 1.15rem 1.2rem 1.15rem !important;
+  border-radius: 14px;
+}
+.rename-speaker-modal .modal-close-btn {
+  top: 0.7rem;
+  right: 0.7rem;
+}
+.rename-speaker-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+.rename-speaker-header {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding-right: 2rem;
+}
+.rename-speaker-badge {
+  width: 1.85rem;
+  height: 1.85rem;
+  border-radius: 9px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  background: var(--header-band);
+  color: var(--line-ink);
+  border: 1.5px solid var(--line-ink);
+  font-size: 0.78rem;
+}
+.rename-speaker-title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 800;
+  line-height: 1.2;
+  color: var(--color-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rename-speaker-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.42rem;
+}
+.rename-speaker-label {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--color-text-secondary);
+}
+.rename-speaker-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+.rename-speaker-pill {
+  padding: 0.34rem 0.75rem;
+  font-size: var(--small-size);
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--color-text);
+  background: var(--paper-recessed);
+  border: 1.5px solid var(--line-ink);
+  border-radius: 999px;
+  box-shadow: 2px 2px 0 var(--line-ink);
+  cursor: pointer;
+  transition:
+    transform var(--transition-fast),
+    box-shadow var(--transition-fast),
+    background-color var(--transition-fast);
+}
+.rename-speaker-pill:hover {
+  background: var(--header-band);
+  transform: translate(-1px, -1px);
+  box-shadow: 3px 3px 0 var(--line-ink);
+}
+.rename-speaker-pill:active {
+  transform: translate(1px, 1px);
+  box-shadow: 1px 1px 0 var(--line-ink);
+}
+.rename-speaker-input {
+  width: 100%;
+  min-height: 2.55rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 10px;
+  border: 2px solid var(--line-ink);
+  background: var(--paper-recessed);
+  color: var(--color-text);
+  font-size: var(--text-size);
+  font-weight: 600;
+  box-sizing: border-box;
+  transition:
+    background-color var(--transition-fast),
+    box-shadow var(--transition-fast);
+}
+.rename-speaker-input:focus {
+  background: var(--paper-cream);
+}
+.rename-speaker-actions {
+  display: flex;
+  gap: 0.55rem;
+  padding-top: 0.15rem;
+}
+.rename-speaker-cancel {
+  flex: 0 0 auto;
+  min-width: 5.5rem;
+  border: 2px solid var(--line-ink) !important;
+  background: var(--paper-cream) !important;
+}
+
+/* Bordered input (2px, theme token, text-size). */
+.action-input {
+  font-size: var(--text-size);
+  border: 2px solid var(--color-border);
+}
+.action-input--sm {
+  font-size: var(--small-size);
+  border: 2px solid var(--color-border);
+}
+.action-input--xs {
+  font-size: var(--tiny-size);
+  border: 2px solid var(--color-border);
+}
+
+/* Compact date-preset pill (Today / Tmrw / Clear). */
+.action-date-preset {
+  padding: 0.1rem 0.45rem;
+  font-size: var(--tiny-size);
+}
+/* Modal primary action (soft-black button — delete / clear-done). */
+.btn--dark-action {
+  background: var(--soft-black);
+  border: 2px solid var(--border-cream-strong);
+  font-size: var(--small-size);
+  transition:
+    background-color var(--transition-fast),
+    border-color var(--transition-fast),
+    transform var(--transition-fast);
+}
+.btn--dark-action:hover {
+  background: var(--soft-brown);
+}
+
+/* Modal cancel button (quiet companion). */
+.btn--modal-cancel {
+  border: 2px solid var(--color-border);
+  font-size: var(--small-size);
+  transition:
+    background-color var(--transition-fast),
+    border-color var(--transition-fast),
+    color var(--transition-fast),
+    transform var(--transition-fast);
+  color: var(--color-text);
+}
+
+.topic-visualizations-shell {
+  /* Fill the card body exactly (the card is a fixed-height flex column with
+     overflow:hidden). The canvas used to set its own viewport-clamped height,
+     which overflowed the card — clipping the map's bottom edge, the control
+     cluster, and the node detail panel. No padding: the canvas bleeds to the
+     card's inner edges. */
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 0;
+}
+
+/* Full-bleed map: no border/rounding of its own — the card's chunky border +
+   overflow:hidden frame and clip it, so the canvas fills the whole area below
+   the header edge-to-edge. */
+.topic-map-canvas--bleed {
+  border: none;
+  border-radius: 0;
+}
+
+.topic-visualizations-placeholder {
+  min-height: 360px;
+  background-color: var(--paper-cream);
+}

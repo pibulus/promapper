@@ -1,0 +1,1761 @@
+/* ===================================================================
+   HISTORY DRAWER — slide-out conversation list (Pattern B Inspector)
+   ================================================================ */
+
+/* Warm light translucent scrim behind the Saved Maps drawer. */
+.history-drawer-backdrop {
+  z-index: calc(var(--z-header) + 5);
+  background: var(--scrim-drawer);
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+}
+
+/* Drawer shell — physical warm-paper folder sliding from the right. */
+.history-drawer-panel {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  z-index: calc(var(--z-header) + 10);
+  width: min(420px, 100vw);
+  max-width: 100vw;
+  background: var(--paper-cream);
+  border-left: 2px solid var(--line-ink);
+  box-shadow: -8px 0 28px rgba(31, 28, 24, 0.12);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Drawer header — matches .dashboard-card-header Role 2 wash and height. */
+.history-drawer-header {
+  background: var(--role-header-wash);
+  color: var(--ink-primary);
+  border-bottom: 1.5px solid var(--line-ink);
+  padding: 0.52rem var(--header-pad-x);
+  min-height: 3rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  flex-shrink: 0;
+}
+
+/* Close (✕) button — Tier 3 ghost icon. */
+.history-drawer-close {
+  background: var(--elev-3-bg);
+  border: var(--elev-3-border);
+  border-radius: 999px;
+  box-shadow: var(--elev-3-shadow);
+  width: 1.9rem;
+  height: 1.9rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease, transform 80ms ease;
+  color: var(--elev-3-ink);
+  font-size: 0.9rem;
+}
+.history-drawer-close:hover {
+  background: var(--elev-3-hover-bg);
+  color: var(--elev-3-ink-hover);
+  border-color: transparent;
+  transform: none;
+  box-shadow: none;
+}
+.history-drawer-close:active {
+  transform: scale(0.95);
+  background: var(--elev-3-active-bg);
+  box-shadow: none;
+}
+.history-drawer-close:focus-visible {
+  outline: 2px solid var(--line-ink);
+  outline-offset: 2px;
+}
+
+/* "New conversation" Tier 1 Enamel CTA. */
+.history-drawer__new {
+  padding: 0.8rem 1rem 0.55rem;
+  flex-shrink: 0;
+  background: var(--paper-cream);
+}
+
+.history-drawer-new-btn {
+  width: 100%;
+  padding: 0.68rem 1.1rem;
+  font-family: var(--font-display);
+  font-size: var(--small-size);
+  font-weight: 700;
+  border: 2px solid var(--cta-plate-border);
+  border-radius: 12px;
+  background: var(--role-enamel);
+  color: var(--role-enamel-ink);
+  cursor: pointer;
+  box-shadow: var(--elev-1-shadow-cta);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  transition:
+    transform var(--transition-fast),
+    box-shadow var(--transition-fast),
+    background var(--transition-fast);
+}
+.history-drawer-new-btn:hover {
+  background: var(--role-enamel-hover);
+  transform: translate(-1px, -1px);
+  box-shadow: var(--elev-1-shadow-cta-hover);
+}
+.history-drawer-new-btn:active {
+  transform: translate(1px, 1px);
+  box-shadow: var(--elev-1-shadow-cta-active);
+}
+.history-drawer-new-btn:focus-visible {
+  outline: 2px solid var(--line-ink);
+  outline-offset: 2px;
+}
+
+/* All / Starred segmented pill — exact visual sibling of Map | Threads. */
+.history-filter-row {
+  padding: 0.35rem 1rem 0.5rem;
+  flex-shrink: 0;
+  background: var(--paper-cream);
+}
+
+.history-filter-segmented {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 0.18rem;
+  padding: 0.22rem;
+  border: 1.5px solid var(--line-ink);
+  border-radius: 9999px;
+  background: var(--paper-cream);
+  box-shadow: none;
+}
+
+.history-filter-btn {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.34rem;
+  height: 1.85rem;
+  padding: 0 0.68rem;
+  border: 1.5px solid transparent;
+  border-radius: 9999px;
+  background: transparent;
+  color: var(--ink-secondary);
+  font-family: var(--font-display);
+  font-size: 0.75rem;
+  font-weight: 700;
+  box-shadow: none;
+  cursor: pointer;
+  transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+.history-filter-btn:hover {
+  color: var(--ink-carbon);
+}
+.history-filter-btn.is-active {
+  border: 1.5px solid var(--line-ink);
+  background: var(--role-enamel);
+  color: var(--role-enamel-ink);
+  box-shadow: none;
+}
+.history-filter-btn:focus-visible {
+  outline: 2px solid var(--line-ink);
+  outline-offset: 2px;
+}
+@media (pointer: coarse) {
+  .history-filter-btn {
+    height: 2.25rem;
+  }
+}
+
+/* Search input inside the Saved Maps drawer — crisp ink border on cream paper. */
+.history-search {
+  padding: 0.15rem 1rem 0.7rem;
+  border-bottom: 1px solid var(--line-ink-soft);
+  flex-shrink: 0;
+  background: var(--paper-cream);
+}
+
+.history-search-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.history-search__icon {
+  position: absolute;
+  left: 0.72rem;
+  font-size: 0.75rem;
+  color: var(--ink-muted);
+  pointer-events: none;
+}
+
+.history-search-input {
+  width: 100%;
+  padding: 0.46rem 2rem 0.46rem 2rem;
+  border-radius: 10px;
+  border: 1.5px solid var(--line-ink);
+  background: var(--paper-cream);
+  color: var(--ink-carbon);
+  font-family: var(--font-display);
+  font-size: 0.8rem;
+  line-height: 1.35;
+  box-shadow: none;
+  transition: background 120ms ease, box-shadow 120ms ease;
+}
+.history-search-input::placeholder {
+  color: var(--ink-muted);
+}
+.history-search-input:focus {
+  outline: none;
+  background: var(--paper-cream);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--role-enamel) 45%, transparent);
+}
+
+.history-search__clear {
+  position: absolute;
+  right: 0.35rem;
+  width: 1.55rem;
+  height: 1.55rem;
+  border-radius: 999px;
+  border: none;
+  background: transparent;
+  color: var(--elev-3-ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.78rem;
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease;
+}
+.history-search__clear:hover {
+  background: var(--elev-3-hover-bg);
+  color: var(--ink-carbon);
+}
+.history-search__clear:focus-visible {
+  outline: 2px solid var(--line-ink);
+  outline-offset: 1px;
+}
+
+/* Scrollable saved maps list */
+.history-drawer__list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0.75rem 1rem 1rem;
+  background: var(--paper-cream);
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Date-group header in the history drawer. */
+.history-date-group {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+  padding: 0.25rem 0 0.4rem;
+}
+
+.history-group-items {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.history-item-main:focus-visible {
+  outline: 2px solid var(--line-ink);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+/* Conversation item title. */
+.history-item-heading {
+  font-family: var(--font-display);
+  font-weight: 700;
+  color: var(--ink-carbon);
+  font-size: 0.86rem;
+  margin: 0 0 0.35rem;
+  line-height: 1.3;
+}
+
+/* Metadata badge (topic count / items count). */
+.history-item-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.14rem 0.48rem;
+  border-radius: 999px;
+  font-family: var(--font-display);
+  font-size: 0.7rem;
+  font-weight: 600;
+  line-height: 1.3;
+  border: 1px solid var(--line-ink-soft);
+}
+
+/* Date line under title. */
+.history-item-date {
+  font-size: 0.72rem;
+  color: var(--ink-secondary);
+  margin: 0.42rem 0 0;
+  font-weight: 500;
+}
+
+.history-item-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+/* Item action button (star / delete) — Tier 3 ghost with invisible 44px hit zone. */
+.history-action-btn {
+  background: var(--elev-3-bg);
+  border: var(--elev-3-border);
+  box-shadow: none;
+  border-radius: 999px;
+  color: var(--elev-3-ink);
+  padding: 0;
+  cursor: pointer;
+  transition: background 140ms ease, color 140ms ease, transform 80ms ease;
+  font-size: 0.85rem;
+  width: 2rem;
+  height: 2rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+}
+.history-action-btn::after {
+  content: "";
+  position: absolute;
+  inset: 50%;
+  width: 44px;
+  height: 44px;
+  transform: translate(-50%, -50%);
+}
+.history-action-btn:focus-visible {
+  outline: 2px solid var(--line-ink);
+  outline-offset: 2px;
+}
+
+.history-star-btn:hover {
+  background: var(--elev-3-hover-bg);
+  color: var(--ink-carbon);
+  transform: none;
+}
+.history-star-btn.is-starred {
+  background: rgba(245, 158, 11, 0.14);
+  border-color: transparent;
+  color: #b45309;
+}
+
+/* Delete button — warm-rose hover wash, never alarm red. */
+.history-delete-btn:hover {
+  background: var(--accent-rose-wash);
+  color: var(--ink-carbon);
+  transform: none;
+}
+
+/* Empty state inside Saved Maps */
+.history-empty-state {
+  text-align: center;
+  padding: 2.5rem 1rem;
+  color: var(--ink-secondary);
+}
+
+.history-empty-icon {
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 10px;
+  border: var(--elev-2-border);
+  background: var(--role-header-wash);
+  color: var(--ink-carbon);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.95rem;
+  margin: 0 auto 0.65rem;
+}
+
+.history-empty-copy {
+  font-size: var(--small-size);
+  font-weight: 500;
+  line-height: 1.5;
+  color: var(--ink-secondary);
+  margin: 0;
+}
+
+/* Grounded drawer footer: storage bar + labeled backup utility pills. */
+.history-drawer-footer {
+  padding: 0.75rem 1rem;
+  border-top: 1px solid var(--line-ink-soft);
+  background: var(--paper-recessed);
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  flex-shrink: 0;
+}
+
+.history-storage {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.history-storage__meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.5rem;
+  font-size: 0.72rem;
+  color: var(--ink-secondary);
+  font-weight: 600;
+}
+
+.history-storage__size {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.7rem;
+}
+
+.history-storage__track {
+  height: 6px;
+  border-radius: 9999px;
+  background: var(--paper-track);
+  border: 1px solid rgba(28, 25, 23, 0.12);
+  overflow: hidden;
+}
+
+.history-storage__fill {
+  height: 100%;
+  border-radius: 9999px;
+  background: var(--role-enamel);
+  transition: width var(--transition-fast);
+}
+
+.history-storage__fill.is-high {
+  background: color-mix(in srgb, var(--role-enamel) 45%, var(--ink-secondary));
+  opacity: 0.85;
+}
+
+.history-backup-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+/* Labeled backup utility pills (Import / Export backup). */
+.history-backup-btn {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.42rem;
+  min-height: 2.25rem;
+  padding: 0.35rem 0.78rem;
+  font-family: var(--font-display);
+  font-size: 0.76rem;
+  font-weight: 700;
+  border-radius: 9999px;
+  border: 1.5px solid var(--line-ink-soft);
+  background: var(--paper-cream);
+  color: var(--ink-carbon);
+  box-shadow: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease, transform 80ms
+    ease;
+}
+@media (hover: hover) {
+  .history-backup-btn:hover {
+    border-color: var(--line-ink);
+    background: color-mix(
+      in srgb,
+      var(--role-header-wash) 65%,
+      var(--paper-cream)
+    );
+    color: var(--ink-carbon);
+    box-shadow: none;
+  }
+}
+.history-backup-btn:active {
+  transform: scale(0.97);
+}
+.history-backup-btn:focus-visible {
+  outline: 2px solid var(--line-ink);
+  outline-offset: 2px;
+}
+@media (pointer: coarse) {
+  .history-backup-btn {
+    min-height: 2.75rem;
+  }
+}
+
+/* Delete confirmation dialog above the drawer — solid cream, no glassmorphism. */
+.history-delete-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal, 100);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  background: var(--scrim-drawer);
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+}
+
+.history-delete-dialog {
+  background: var(--paper-cream);
+  border: var(--elev-1-border);
+  border-radius: 16px;
+  box-shadow: var(--elev-1-shadow-popover);
+  padding: 1.4rem 1.5rem;
+  max-width: 380px;
+  width: 100%;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.history-delete-dialog__title {
+  font-family: var(--font-display);
+  font-size: 1rem;
+  font-weight: 800;
+  margin: 0 0 0.5rem;
+  color: var(--ink-carbon);
+  line-height: 1.25;
+}
+
+.history-delete-dialog__copy {
+  font-size: 0.84rem;
+  color: var(--ink-secondary);
+  margin: 0 0 1.25rem;
+  line-height: 1.48;
+}
+
+.history-delete-dialog__actions {
+  display: flex;
+  gap: 0.65rem;
+}
+
+.history-delete-dialog__btn {
+  flex: 1;
+  padding: 0.62rem 1rem;
+  border-radius: 9999px;
+  font-family: var(--font-display);
+  font-size: 0.84rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 120ms ease, transform 100ms ease, box-shadow 120ms
+    ease;
+}
+.history-delete-dialog__btn:focus-visible {
+  outline: 2px solid var(--line-ink);
+  outline-offset: 2px;
+}
+
+.history-delete-dialog__btn--confirm {
+  background: var(--accent-rose-wash);
+  border: 1.5px solid var(--line-ink);
+  color: var(--ink-carbon);
+  box-shadow: var(--elev-1-shadow-cta);
+}
+.history-delete-dialog__btn--confirm:hover {
+  transform: translate(-1px, -1px);
+  box-shadow: var(--elev-1-shadow-cta-hover);
+}
+.history-delete-dialog__btn--confirm:active {
+  transform: translate(1px, 1px);
+  box-shadow: var(--elev-1-shadow-cta-active);
+}
+
+.history-delete-dialog__btn--cancel {
+  background: var(--paper-recessed);
+  border: 1.5px solid var(--line-ink-soft);
+  color: var(--ink-carbon);
+  box-shadow: none;
+}
+.history-delete-dialog__btn--cancel:hover {
+  border-color: var(--line-ink);
+  background: var(--paper-cream);
+}
+.history-delete-dialog__btn--cancel:active {
+  transform: scale(0.97);
+}
+
+/* Mobile Saved Maps becomes a bottom sheet — placed after base panel rules so cascade wins cleanly. */
+@media (max-width: 640px) {
+  .history-drawer.history-drawer-panel {
+    inset: auto 0 0 0;
+    top: auto;
+    width: 100%;
+    max-width: 100vw;
+    height: min(82vh, 760px);
+    height: min(82svh, 760px);
+    border-left: none;
+    border-top: 2px solid var(--line-ink);
+    border-radius: 22px 22px 0 0;
+    box-shadow: 0 -10px 28px rgba(31, 28, 24, 0.14);
+    overflow: hidden;
+    transform: translateY(100%);
+  }
+
+  .history-drawer.history-drawer-panel.is-open {
+    transform: translateY(0);
+  }
+
+  .history-drawer.history-drawer-panel.is-closed {
+    transform: translateY(100%);
+  }
+
+  .history-drawer-header,
+  .history-drawer__new,
+  .history-filter-row,
+  .history-search,
+  .history-drawer-footer {
+    padding-left: 1rem;
+    padding-right: 1rem;
+  }
+
+  .history-drawer__list {
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: none;
+    padding: 0.7rem 1rem 1rem;
+  }
+
+  .history-search-input {
+    padding-top: 0.55rem;
+    padding-bottom: 0.55rem;
+  }
+
+  .history-drawer-footer {
+    padding-bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));
+  }
+
+  .history-drawer__item .history-item-main {
+    min-height: 44px;
+  }
+}
+
+/* ===================================================================
+   SHARE POPOVER — floating share-link panel
+   ================================================================ */
+
+/* Desktop: a FIXED sheet hung under the header, same trick the phone rule
+   below already used. `position: relative` here silently beat the element's
+   own Tailwind `absolute top-full`, so the panel laid out in normal flow
+   inside the header's scrollable action cluster — measured at top:-58px with
+   its first row above the viewport once the panel grew. Anchoring to the
+   button's right edge keeps it under Invite without inheriting that
+   scroll-content coordinate space. */
+.share-popover {
+  position: fixed;
+  top: calc(var(--header-height) + 10px);
+  right: 0.75rem;
+  padding-top: 2.15rem;
+  border-radius: var(--border-radius);
+  border: var(--elev-1-border);
+  background: color-mix(in srgb, var(--paper-cream) 92%, transparent);
+  backdrop-filter: blur(18px) saturate(135%);
+  -webkit-backdrop-filter: blur(18px) saturate(135%);
+  box-shadow: var(--elev-1-shadow-popover);
+}
+
+/* Phones: break OUT of the header's scrollable icon cluster. Anchored
+   absolute positioning resolves in the cluster's scroll-content coordinate
+   space, which shoved the panel half off-screen (and the cluster's
+   overflow clipped it). Fixed sheet under the header instead. The
+   .app-header__actions prefix outranks the Tailwind placement utilities. */
+@media (max-width: 640px) {
+  .app-header__actions .share-popover {
+    position: fixed;
+    left: 0.75rem;
+    right: 0.75rem;
+    top: calc(var(--header-height) + 10px);
+    width: auto;
+    margin-top: 0;
+    box-shadow: var(--shadow-xl);
+  }
+}
+.share-popover-close {
+  position: absolute;
+  top: 0.4rem;
+  right: 0.4rem;
+  width: 1.6rem;
+  height: 1.6rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  transition: color var(--transition-fast), background var(--transition-fast);
+}
+.share-popover-close:hover {
+  color: var(--color-text);
+  background: var(--surface-cream-hover);
+}
+
+/* Local-only shares keep a warm tinted frosted cream surface — legible, never see-through. */
+.share-popover.is-local {
+  background: color-mix(
+    in srgb,
+    #ffe7b8 24%,
+    color-mix(in srgb, var(--paper-cream) 94%, transparent)
+  );
+  backdrop-filter: blur(18px) saturate(135%);
+  -webkit-backdrop-filter: blur(18px) saturate(135%);
+}
+
+/* Share URL read-only input. */
+.share-url-input {
+  border-radius: var(--border-radius-sm);
+  border: 2px solid var(--border-cream);
+  background: var(--surface-white-warm);
+  color: var(--color-text);
+}
+
+/* Copy button in share popover. */
+.share-copy-btn {
+  border-radius: var(--border-radius-sm);
+  border: none;
+  background: var(--accent-fill);
+  color: var(--surface-white-warm);
+}
+.share-copy-btn:hover {
+  filter: brightness(1.1);
+}
+
+/* ===================================================================
+   LIVE LAYOUT — two-pane grid for meeting rooms
+   ================================================================ */
+
+/* Main grid: sidebar (voice) | main (dashboard + sketch pad).
+   On narrow screens, stacks vertically. */
+
+/* Root panel. */
+.voice-panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+/* Header row: title + connection dot. */
+.voice-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.voice-panel-title {
+  font-size: var(--small-size);
+  font-weight: 700;
+  color: var(--color-text);
+  margin: 0;
+}
+
+.voice-connection-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  display: inline-block;
+  transition: background 0.3s ease;
+}
+
+/* Scrollable body with peer list. */
+.voice-panel-body {
+  flex: 1;
+  padding: 0.75rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  overflow-y: auto;
+}
+
+/* Join button (full-width primary). */
+.voice-join-btn {
+  width: 100%;
+  justify-content: center;
+}
+
+/* Local mute/unmute row. */
+.voice-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+/* Mute/unmute button. */
+.voice-btn {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.4rem 0.75rem;
+  border-radius: var(--border-radius-sm);
+  border: 2px solid var(--color-border);
+  background: var(--surface-cream);
+  color: var(--color-text);
+  font-size: var(--tiny-size);
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.voice-btn:hover {
+  background: var(--soft-cream-dark);
+}
+
+/* Muted state — warm-rose tint (not red). */
+.voice-btn.is-muted {
+  border-color: var(--color-accent-warm, #e8839c);
+  color: var(--color-accent-warm, #e8839c);
+}
+
+.voice-btn.is-muted:hover {
+  background: rgba(232, 131, 156, 0.07);
+}
+
+/* Mute/unmute label text. */
+.voice-btn-label {
+  font-size: var(--tiny-size);
+}
+
+/* Local speaking indicator (name + pulsing dot effect done inline). */
+.voice-speaking-indicator {
+  font-size: var(--tiny-size);
+  color: var(--color-text-secondary);
+}
+
+.voice-speaking-indicator.is-speaking {
+  color: var(--color-accent-green, #52a37f);
+  font-weight: 600;
+}
+
+/* Peer entry in the list. */
+.voice-peer {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.3rem 0;
+  font-size: var(--tiny-size);
+}
+
+/* Peer status dot (green when speaking). */
+.voice-peer-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--color-border);
+  flex-shrink: 0;
+  transition: background 0.2s ease;
+}
+
+.voice-peer-dot.is-speaking {
+  background: var(--color-accent-green, #52a37f);
+}
+
+/* Peer display name. */
+.voice-peer-name {
+  color: var(--color-text);
+  font-weight: 500;
+}
+
+/* Muted mic icon next to a peer. */
+.voice-peer-muted {
+  color: var(--color-text-secondary);
+  font-size: 0.7em;
+  margin-left: auto;
+}
+
+/* Empty state when no peers. */
+.voice-no-peers {
+  font-size: var(--tiny-size);
+  color: var(--color-text-secondary);
+  text-align: center;
+  margin: 0.5rem 0;
+}
+
+/* Leave button at bottom. */
+.voice-leave-btn {
+  margin-top: auto;
+  width: 100%;
+  justify-content: center;
+}
+
+/* ===================================================================
+   SHARED SKETCH PAD — native lean warm-paper drawing surface
+   ================================================================ */
+
+.shared-whiteboard,
+.sketch-pad {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 240px;
+  background-color: var(--paper-cream);
+  outline: none;
+}
+
+.sketch-pad:focus-visible {
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--role-enamel) 45%,
+    transparent);
+}
+
+.sketch-pad__canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: crosshair;
+}
+
+.sketch-pad[data-tool="note"] .sketch-pad__canvas {
+  cursor: text;
+}
+
+.sketch-pad.is-readonly .sketch-pad__canvas {
+  cursor: grab;
+}
+
+.sketch-pad__empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  padding: 0 1.5rem 2.5rem;
+  text-align: center;
+  color: var(--ink-muted);
+  font-family: var(--font-display);
+  font-size: var(--small-size);
+  font-weight: 500;
+}
+
+.sketch-pad__editor {
+  position: absolute;
+  z-index: 3;
+  width: 186px;
+  min-height: 58px;
+  padding: 0.5rem 0.65rem;
+  border-radius: 10px;
+  border: 1.5px solid var(--line-ink);
+  background: var(--paper-cream);
+  color: var(--ink-carbon);
+  box-shadow: var(--elev-1-shadow-cta);
+  font-family: var(--font-display);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.3;
+  resize: none;
+}
+
+.sketch-pad__editor::placeholder {
+  color: var(--ink-muted);
+}
+
+.sketch-pad__editor:focus {
+  outline: none;
+}
+
+.sketch-pad__readonly {
+  position: absolute;
+  right: 0.75rem;
+  bottom: 0.75rem;
+  padding: 0.24rem 0.65rem;
+  border-radius: 9999px;
+  border: 1px solid var(--line-ink-soft);
+  background: var(--paper-cream);
+  color: var(--ink-secondary);
+  font-family: var(--font-display);
+  font-size: 0.72rem;
+  font-weight: 700;
+  pointer-events: none;
+}
+
+/* ===================================================================
+   LOCKABLE DETECTIVE MAP OVERLAY & SNAPSHOTS BAR
+   ================================================================ */
+
+.topic-annotate-toggle,
+.card-header-actions button.topic-annotate-toggle,
+.card-header-actions button.topic-remap-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.34rem;
+  width: auto;
+  min-width: fit-content;
+  height: 1.85rem;
+  padding: 0 0.68rem;
+  border-radius: 999px;
+  border: 1.5px solid color-mix(in srgb, var(--line-ink) 38%, transparent);
+  background: rgba(255, 253, 245, 0.9);
+  color: var(--ink-carbon);
+  font-family: var(--font-display);
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background 140ms ease, border-color 140ms ease,
+    box-shadow 140ms ease, transform 120ms ease;
+}
+
+.topic-annotate-toggle:hover,
+.card-header-actions button.topic-annotate-toggle:hover:not(:disabled),
+.card-header-actions button.topic-remap-btn:hover:not(:disabled) {
+  border-color: var(--line-ink);
+  background: color-mix(in srgb, var(--role-enamel) 34%, var(--paper-cream));
+  color: var(--ink-carbon);
+  transform: translateY(-1px);
+}
+
+.topic-annotate-toggle.is-locked,
+.card-header-actions button.topic-annotate-toggle.is-locked,
+.card-header-actions button.topic-remap-btn.is-active {
+  border-color: var(--line-ink);
+  background: linear-gradient(
+    130deg,
+    var(--role-enamel) 0%,
+    color-mix(in srgb, var(--role-enamel) 58%, var(--glow-secondary, #ffe64d))
+    100%
+  );
+  color: var(--role-enamel-ink);
+  box-shadow:
+    0 3px 12px -3px color-mix(in srgb, var(--glow-primary, var(--color-accent))
+    45%, transparent),
+    1.5px 1.5px 0 color-mix(in srgb, var(--line-ink) 68%, transparent);
+}
+
+.topic-map-header-actions {
+  gap: 0.38rem;
+}
+
+@media (max-width: 639px) {
+  .card-header-actions button.topic-annotate-toggle,
+  .card-header-actions button.topic-remap-btn {
+    width: 1.9rem;
+    min-width: 1.9rem;
+    padding: 0;
+  }
+}
+
+.topic-map-canvas.is-map-locked {
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.topic-map-stage.is-detective-locked::after,
+.topic-map-fullscreen__stage.is-detective-locked::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 16;
+  box-shadow: inset 0 0 0 2.5px color-mix(in srgb, var(--color-accent) 68%,
+    var(--glow-secondary, #ffe64d));
+  border-radius: 0 0 14px 14px;
+}
+
+.detective-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 17;
+}
+
+.detective-overlay.is-passive {
+  pointer-events: none;
+  z-index: 12;
+}
+
+.sketch-pad--overlay {
+  background-color: transparent !important;
+  background-image: none !important;
+}
+
+.sketch-pad--overlay.is-passive {
+  pointer-events: none;
+}
+
+.sketch-pad--overlay.is-passive .sketch-pad__canvas {
+  pointer-events: none;
+  cursor: default;
+}
+
+.detective-bar {
+  position: absolute;
+  top: 0.65rem;
+  right: 0.7rem;
+  z-index: 19;
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  max-width: calc(100% - 11.5rem);
+  padding: 0.28rem 0.42rem;
+  border-radius: 999px;
+  border: 1.5px solid color-mix(in srgb, var(--line-ink) 36%, transparent);
+  background: color-mix(in srgb, var(--paper-cream) 86%, transparent);
+  backdrop-filter: blur(16px) saturate(1.25);
+  -webkit-backdrop-filter: blur(16px) saturate(1.25);
+  box-shadow:
+    0 8px 22px -8px rgba(30, 23, 20, 0.18),
+    1.5px 2px 0 color-mix(in srgb, var(--line-ink) 22%, transparent);
+}
+
+.detective-bar.is-locked {
+  border-color: color-mix(in srgb, var(--color-accent) 62%, var(--line-ink));
+}
+
+.detective-bar__status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.34rem;
+  padding: 0.12rem 0.48rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-accent) 16%, var(--paper-cream));
+  color: var(--ink-carbon);
+  font-family: var(--font-display);
+  font-size: 0.7rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.detective-bar__dot {
+  width: 0.46rem;
+  height: 0.46rem;
+  border-radius: 999px;
+  background: var(--color-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent) 26%,
+    transparent);
+}
+
+.detective-bar__snaps {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.24rem;
+  overflow-x: auto;
+  max-width: 24rem;
+  scrollbar-width: none;
+}
+.detective-bar__snaps::-webkit-scrollbar {
+  display: none;
+}
+
+.detective-snap-pill,
+.detective-snap-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.18rem;
+  height: 1.6rem;
+  padding: 0 0.5rem;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--line-ink) 18%, transparent);
+  background: rgba(255, 253, 245, 0.75);
+  color: var(--ink-secondary);
+  font-family: var(--font-display);
+  font-size: 0.71rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.detective-snap-chip {
+  padding: 0 0.26rem 0 0.48rem;
+}
+
+.detective-snap-pill.is-active,
+.detective-snap-chip.is-active {
+  background: color-mix(in srgb, var(--role-enamel) 42%, var(--paper-cream));
+  border-color: color-mix(in srgb, var(--line-ink) 62%, transparent);
+  color: var(--ink-carbon);
+}
+
+.detective-snap-chip__btn {
+  background: transparent;
+  border: none;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.detective-snap-input {
+  width: 5.2rem;
+  padding: 0.04rem 0.26rem;
+  border: 1px solid var(--line-ink);
+  border-radius: 6px;
+  background: var(--paper-cream);
+  color: var(--ink-carbon);
+  font-family: var(--font-display);
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+.detective-snap-chip__del {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.1rem;
+  height: 1.1rem;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-secondary);
+  font-size: 0.62rem;
+  cursor: pointer;
+  opacity: 0.65;
+}
+.detective-snap-chip__del:hover {
+  opacity: 1;
+  background: var(--accent-rose-wash);
+  color: var(--ink-carbon);
+}
+
+.detective-bar__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+}
+
+.detective-save-btn,
+.detective-unlock-btn,
+.detective-vis-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  height: 1.65rem;
+  padding: 0 0.58rem;
+  border-radius: 999px;
+  border: 1.5px solid color-mix(in srgb, var(--line-ink) 45%, transparent);
+  background: var(--paper-cream);
+  color: var(--ink-carbon);
+  font-family: var(--font-display);
+  font-size: 0.71rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 120ms ease, transform 110ms ease, border-color 120ms
+    ease;
+}
+
+.detective-save-btn {
+  background: linear-gradient(
+    130deg,
+    var(--role-enamel) 0%,
+    color-mix(in srgb, var(--role-enamel) 58%, var(--glow-secondary, #ffe64d))
+    100%
+  );
+  border-color: var(--line-ink);
+}
+
+.detective-save-btn:hover,
+.detective-unlock-btn:hover,
+.detective-vis-btn:hover {
+  transform: translateY(-1px);
+  border-color: var(--line-ink);
+}
+
+.detective-vis-btn.is-on {
+  background: color-mix(in srgb, var(--role-enamel) 28%, var(--paper-cream));
+}
+
+@media (max-width: 640px) {
+  .detective-bar {
+    left: 0.55rem;
+    right: 0.55rem;
+    top: 3.15rem;
+    max-width: calc(100% - 1.1rem);
+    border-radius: 14px;
+    justify-content: space-between;
+  }
+}
+
+/* Frosted glass bottom stationery dock */
+.sketch-dock {
+  position: absolute;
+  left: 0.5rem;
+  right: 0.5rem;
+  bottom: 0.65rem;
+  width: fit-content;
+  max-width: calc(100% - 1rem);
+  margin-inline: auto;
+  z-index: 2;
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.28rem;
+  padding: 0.3rem 0.48rem;
+  border: 1.5px solid color-mix(in srgb, var(--line-ink) 52%, transparent);
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--paper-cream) 88%, transparent);
+  backdrop-filter: blur(18px) saturate(1.25);
+  -webkit-backdrop-filter: blur(18px) saturate(1.25);
+  box-shadow:
+    0 10px 26px -8px color-mix(in srgb, var(--glow-primary, var(--color-accent))
+    28%, rgba(30, 23, 20, 0.2)),
+    2px 2.5px 0 color-mix(in srgb, var(--line-ink) 28%, transparent);
+}
+
+@media (max-width: 480px) {
+  .sketch-dock {
+    border-radius: 16px;
+    padding: 0.28rem 0.42rem;
+    gap: 0.18rem;
+  }
+}
+
+.sketch-dock__group {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.16rem;
+}
+
+.sketch-dock__sep {
+  width: 1px;
+  height: 1.15rem;
+  background: var(--line-ink-soft);
+  margin: 0 0.12rem;
+}
+
+.sketch-tool-btn,
+.sketch-util-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.85rem;
+  height: 1.85rem;
+  position: relative;
+  border: var(--elev-3-border);
+  border-radius: 9999px;
+  background: var(--elev-3-bg);
+  color: var(--elev-3-ink);
+  box-shadow: none;
+  font-size: 0.78rem;
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease, border-color 120ms ease,
+    transform 80ms ease;
+}
+
+@media (hover: hover) {
+  .sketch-tool-btn:hover:not(:disabled):not(.is-active),
+  .sketch-util-btn:hover:not(:disabled) {
+    background: var(--elev-3-hover-bg);
+    color: var(--elev-3-ink-hover);
+  }
+  .sketch-util-btn--quiet:hover:not(:disabled) {
+    background: var(--accent-rose-wash);
+    color: var(--ink-carbon);
+  }
+}
+
+.sketch-tool-btn.is-active {
+  background: var(--role-enamel);
+  color: var(--role-enamel-ink);
+  border: 1.5px solid var(--line-ink);
+  box-shadow: none;
+}
+
+.sketch-tool-btn:disabled,
+.sketch-util-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.sketch-tool-btn:focus-visible,
+.sketch-util-btn:focus-visible,
+.sketch-swatch:focus-visible,
+.sketch-nib-btn:focus-visible {
+  outline: 2px solid var(--line-ink);
+  outline-offset: 2px;
+}
+
+.sketch-swatch {
+  width: 1.32rem;
+  height: 1.32rem;
+  padding: 0;
+  margin: 0 0.14rem;
+  border-radius: 9999px;
+  border: 1.5px solid rgba(31, 28, 24, 0.26);
+  box-shadow: 0 2px 6px -2px rgba(30, 23, 20, 0.22);
+  cursor: pointer;
+  position: relative;
+  transition: transform 120ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    border-color 120ms ease, box-shadow 120ms ease;
+}
+
+.sketch-swatch.is-selected {
+  border: 2px solid var(--line-ink);
+  transform: scale(1.18);
+  box-shadow: 0 0 0 2px var(--paper-cream), 0 4px 10px -2px rgba(30, 23, 20,
+    0.28);
+}
+
+.sketch-nib-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.65rem;
+  height: 1.65rem;
+  margin-left: 0.08rem;
+  border-radius: 9999px;
+  border: 1px solid var(--line-ink-soft);
+  background: var(--paper-recessed);
+  cursor: pointer;
+  position: relative;
+  transition: background 120ms ease, border-color 120ms ease;
+}
+
+@media (hover: hover) {
+  .sketch-nib-btn:hover {
+    border-color: var(--line-ink);
+  }
+}
+
+.sketch-nib-btn__dot {
+  width: 4px;
+  height: 4px;
+  border-radius: 9999px;
+  background: var(--ink-carbon);
+  transition: width 120ms ease, height 120ms ease;
+}
+
+.sketch-nib-btn.is-bold .sketch-nib-btn__dot {
+  width: 8px;
+  height: 8px;
+}
+
+@media (pointer: coarse) {
+  .sketch-tool-btn::after,
+  .sketch-util-btn::after,
+  .sketch-nib-btn::after {
+    content: "";
+    position: absolute;
+    inset: 50%;
+    width: 40px;
+    height: 40px;
+    transform: translate(-50%, -50%);
+  }
+  .sketch-swatch {
+    margin: 0 0.2rem;
+  }
+  .sketch-swatch::after {
+    content: "";
+    position: absolute;
+    inset: 50%;
+    width: 30px;
+    height: 40px;
+    transform: translate(-50%, -50%);
+  }
+}
+
+/* ===================================================================
+   CHAT SIDEBAR — floating chat panel for live-collab rooms
+   ================================================================ */
+
+/* Collapsed chat FAB (floating action button). */
+.chat-fab {
+  position: fixed;
+  right: 1rem;
+  bottom: 1rem;
+  z-index: 45;
+  padding: 0.6rem 0.9rem;
+  border-radius: 999px;
+  /* accent-strong: white label must pass contrast on every theme */
+  background: var(--accent-strong);
+  color: var(--surface-white-warm);
+  font-weight: 700;
+  box-shadow: var(--shadow-lg);
+  cursor: pointer;
+}
+.chat-fab-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.2rem;
+  height: 1.2rem;
+  margin-left: 0.35rem;
+  padding: 0 0.3rem;
+  border-radius: 999px;
+  background: var(--surface-white-warm);
+  color: var(--accent-strong);
+  font-size: var(--tiny-size);
+  font-weight: 800;
+}
+
+/* Open chat panel (floating card, bottom-right). */
+.chat-panel {
+  position: fixed;
+  right: 1rem;
+  bottom: 1rem;
+  z-index: 45;
+  width: min(320px, calc(100vw - 2rem));
+  height: min(420px, 60vh);
+  display: flex;
+  flex-direction: column;
+  background: var(--surface-cream);
+  border: 2px solid var(--color-border);
+  border-radius: var(--border-radius);
+  box-shadow: var(--shadow-xl);
+  overflow: hidden;
+}
+
+/* Phones: near-full-width sheet that clears the footer bar (the input row
+   was typing INTO the footer), sized in svh so the iOS URL bar can't hide
+   the message field. */
+@media (max-width: 640px) {
+  .chat-panel {
+    left: 0.5rem;
+    right: 0.5rem;
+    width: auto;
+    /* 86px clears the footer WITH its title strip (live sessions always
+       have a titled conversation, so the strip is always there). */
+    bottom: calc(86px + env(safe-area-inset-bottom, 0px));
+    height: min(420px, 52svh);
+  }
+}
+
+/* Chat header bar. */
+.chat-header {
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid var(--color-border);
+  background: var(--soft-cream-dark);
+}
+
+/* Chat header title. */
+.chat-header-title {
+  font-weight: 700;
+  font-size: var(--small-size);
+}
+
+/* Minimize button in chat header. */
+.chat-minimize-btn {
+  cursor: pointer;
+  color: var(--color-text-secondary);
+}
+
+/* Scrollable message log. */
+.chat-log {
+  flex: 1;
+  overflow-y: auto;
+  padding: 0.5rem 0.75rem;
+}
+
+/* Empty state inside chat. */
+.chat-empty {
+  font-size: var(--tiny-size);
+  color: var(--color-text-secondary);
+  text-align: center;
+  margin-top: 1rem;
+}
+
+/* Sender name row (dot + name). */
+.chat-sender-name {
+  font-size: var(--tiny-size);
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+/* Message text body. */
+.chat-message-body {
+  font-size: var(--small-size);
+  color: var(--color-text);
+  word-break: break-word;
+}
+
+/* Input area at bottom of chat panel. */
+.chat-input-row {
+  padding: 0.5rem 0.75rem;
+  border-top: 1px solid var(--color-border);
+}
+
+/* Chat message text input. */
+.chat-message-input {
+  font-size: var(--small-size);
+  border: 2px solid var(--color-border);
+  background: var(--soft-cream);
+}
+
+/* Send button in chat input. */
+.chat-send-btn {
+  background: var(--accent-strong);
+  color: var(--surface-white-warm);
+  cursor: pointer;
+  padding: 0 0.75rem;
+  border-radius: var(--border-radius-sm);
+  font-weight: 700;
+}
+
+/* ===================================================================
+   VOICE DRAWER — slide-out voice panel with spring bounce
+   ================================================================ */
+
+.voice-drawer {
+  position: fixed;
+  bottom: 0;
+  right: 0;
+  top: var(--header-height);
+  z-index: var(--z-drawer, 40);
+  width: 280px;
+  max-width: 85vw;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface-cream);
+  border-left: 2px solid var(--color-border);
+  box-shadow: var(--shadow-xl);
+  transform: translateX(100%);
+  transition: transform 420ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.voice-drawer.is-open {
+  transform: translateX(0);
+}
+
+/* Tap-to-close backdrop — sits just under the drawer. */
+.voice-drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: calc(var(--z-drawer, 40) - 1);
+  background: var(--scrim);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 280ms ease;
+}
+
+.voice-drawer-backdrop.is-open {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* Visible close affordance — always reachable, never trapped. */
+.voice-drawer-close {
+  position: absolute;
+  top: 0.6rem;
+  right: 0.6rem;
+  width: 44px;
+  height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  font-size: 1rem;
+  transition: background var(--transition-fast), color var(--transition-fast);
+}
+
+.voice-drawer-close:hover {
+  background: color-mix(in srgb, var(--color-accent) 12%, transparent);
+  color: var(--color-text);
+}
+
+/* Mobile: drawer becomes a bottom sheet, matching the history drawer. */
+@media (max-width: 640px) {
+  .voice-drawer {
+    inset: auto 0 0 0;
+    top: auto;
+    width: 100%;
+    max-width: 100%;
+    /* Hug the content: pre-join the sheet holds one button — a fixed 72vh
+       was 500px of empty cream. It grows with participants up to the cap
+       (svh so the iOS URL bar can't hide the bottom controls). */
+    height: auto;
+    max-height: min(72vh, 620px);
+    max-height: min(72svh, 620px);
+    border-left: none;
+    border-top: 2px solid var(--color-border);
+    border-radius: 22px 22px 0 0;
+    transform: translateY(100%);
+    padding-bottom: env(safe-area-inset-bottom, 0);
+  }
+
+  .voice-drawer.is-open {
+    transform: translateY(0);
+  }
+}
+
+/* ===================================================================
+   TOAST — slide-in from right with spring bounce
+   ================================================================ */
+
+.toast-pop {
+  animation: toast-slide-in 420ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+@keyframes toast-slide-in {
+  from {
+    transform: translateX(120%) scale(0.88);
+    opacity: 0;
+  }
+  to {
+    transform: translateX(0) scale(1);
+    opacity: 1;
+  }
+}
+
+.animate-slide-out-right {
+  animation: toast-slide-out 260ms cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+
+@keyframes toast-slide-out {
+  to {
+    transform: translateX(120%) scale(0.9);
+    opacity: 0;
+  }
+}
+
+/* ===================================================================
+   CONTEXT MENU — right-click popover, must sit above everything
+   ================================================================ */
+
+.context-menu {
+  position: fixed;
+  z-index: var(--z-context-menu);
+  background: var(--paper-cream);
+  border: 2px solid var(--color-accent);
+  border-radius: var(--border-radius-sm);
+  box-shadow: var(--elev-1-shadow-popover);
+  padding: 0.35rem 0;
+  min-width: 180px;
+}
+
+.context-menu__item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  text-align: left;
+  padding: 0.35rem 0.85rem;
+  background: transparent;
+  border: none;
+  color: var(--color-text);
+  font-size: var(--small-size);
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 120ms ease;
+}
+
+.context-menu__item:hover {
+  background: color-mix(in srgb, var(--color-accent) 12%, transparent);
+}

@@ -1,5 +1,5 @@
 import VerticalLandingHead from "../../components/VerticalLandingHead.tsx";
-import VerticalStudioIsland from "../../islands/VerticalStudioIsland.tsx";
+import VerticalLandingPage from "../../components/VerticalLandingPage.tsx";
 
 export default function SchoolsLandingPage() {
   return (
@@ -11,7 +11,7 @@ export default function SchoolsLandingPage() {
         description="Turn university seminars, PhD research lab meetings, IEP conferences, and study groups into shared visual concept maps, 1-click Slide-O-Matic presentation decks, and printable PDF guides."
         breadcrumbLabel="Schools, IEP Conferences & Research Labs"
       />
-      <VerticalStudioIsland kind="schools" lang="en" />
+      <VerticalLandingPage kind="schools" lang="en" />
     </>
   );
 }
