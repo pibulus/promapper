@@ -9,9 +9,11 @@
  *   - Board Magnetism (zero extra AI calls): selecting a topic surfaces voices,
  *     matching transcript quotes (click to jump!), related actions, 1-tap
  *     "+ Action", and 1-tap "Ask about this"
+ *   - Zoom-locked Detective Board overlay (lazy-loaded only when needed!)
  *   - Crisp 2× retina SVG-to-PNG export & rock-solid Fullscreen modal
  */
 
+import type { ComponentType } from "preact";
 import { useEffect, useRef } from "preact/hooks";
 import { useComputed, useSignal } from "@preact/signals";
 import {
@@ -21,8 +23,9 @@ import {
   undoLastMutation,
 } from "@signals/conversationStore.ts";
 import {
-  EmojimapHandle,
+  type EmojimapHandle,
   forceDirectedEmojimap,
+  type ViewportTransform,
 } from "../utils/forceDirectedEmojimap.ts";
 import type { LayoutMode } from "../utils/emojimap/types.ts";
 import {
@@ -46,169 +49,36 @@ import {
   mapAnnotationsVisible,
   setActiveTopic,
 } from "@signals/topicLensStore.ts";
-import { MAX_LABEL_LENGTH } from "@core/orchestration/conversation-ops.ts";
-import { EDGE_KINDS, type EdgeKind, edgePhrase } from "@core/types/edge.ts";
 import type { DetectiveSnapshot } from "@core/types/conversation-data.ts";
 import { parseSketchElements } from "@core/realtime/whiteboardScene.ts";
-import { speakerColor } from "@core/theme/speakerColors.ts";
 import { matchTopicEvidence } from "@utils/topicMatch.ts";
 import { exportTopicMapAsPng } from "@utils/exportMapPng.ts";
 import { showToast, showUndoToast } from "@utils/toast.ts";
 import { soundBloom, soundTick, soundToggle } from "@utils/sound.ts";
+import { ConstellationSkeleton } from "../components/BoardSkeleton.tsx";
 import BodyPortal from "../components/BodyPortal.tsx";
 import ContextMenu from "../components/ContextMenu.tsx";
-import Modal from "../components/Modal.tsx";
-import SharedWhiteboard, { type SketchPadHandle } from "./SharedWhiteboard.tsx";
+import TopicNodeInspector from "../components/topic-map/TopicNodeInspector.tsx";
+import TopicEdgeInspector from "../components/topic-map/TopicEdgeInspector.tsx";
+import TopicMapControls, {
+  LAYOUT_ORDER,
+  LAYOUT_PRESETS,
+  TopicDetectiveBar,
+  TopicLinkingBanner,
+  TopicSearchBox,
+} from "../components/topic-map/TopicMapControls.tsx";
+import AddTopicModal from "../components/topic-map/AddTopicModal.tsx";
+import type {
+  SharedWhiteboardProps,
+  SketchPadHandle,
+} from "./SharedWhiteboard.tsx";
 
 interface ForceDirectedGraphProps {
   loading?: boolean;
 }
 
 const EDGE_INK = "#1f1c18";
-
-const QUICK_EMOJIS = [
-  "✨",
-  "💡",
-  "🎯",
-  "🧭",
-  "🔥",
-  "⚡",
-  "🧩",
-  "📌",
-  "🛠️",
-  "📣",
-  "🌱",
-  "🧠",
-  "🗓️",
-  "⚖️",
-  "🚧",
-  "💬",
-];
-
-const LAYOUT_ORDER: LayoutMode[] = ["organic", "spread", "radial"];
-
-const LAYOUT_PRESETS: Record<
-  LayoutMode,
-  {
-    label: string;
-    tip: string;
-    linkDistance: number;
-    chargeStrength: number;
-    collisionRadius: number;
-  }
-> = {
-  organic: {
-    label: "Organic",
-    tip: "Organic layout — click to switch to Spread",
-    linkDistance: 118,
-    chargeStrength: -960,
-    collisionRadius: 76,
-  },
-  spread: {
-    label: "Spread",
-    tip: "Spread layout — click to switch to Radial hub",
-    linkDistance: 185,
-    chargeStrength: -1850,
-    collisionRadius: 98,
-  },
-  radial: {
-    label: "Radial",
-    tip: "Radial hub layout — click to switch to Organic",
-    linkDistance: 132,
-    chargeStrength: -720,
-    collisionRadius: 78,
-  },
-};
-
-const EDGE_KIND_ENTRIES = Object.entries(EDGE_KINDS) as [EdgeKind, string][];
-
-// Crisp 14×14 inline SVG micro-icons (zero FA subset ambiguity)
-function CrosshairIcon() {
-  return (
-    <svg
-      width="15"
-      height="15"
-      viewBox="0 0 16 16"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="1.8"
-      stroke-linecap="round"
-      aria-hidden="true"
-    >
-      <circle cx="8" cy="8" r="4.2" />
-      <path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2" />
-    </svg>
-  );
-}
-
-function ZoomOutIcon() {
-  return (
-    <svg
-      width="14"
-      height="14"
-      viewBox="0 0 16 16"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="2"
-      stroke-linecap="round"
-      aria-hidden="true"
-    >
-      <path d="M3.5 8h9" />
-    </svg>
-  );
-}
-
-function ZoomInIcon() {
-  return (
-    <svg
-      width="14"
-      height="14"
-      viewBox="0 0 16 16"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="2"
-      stroke-linecap="round"
-      aria-hidden="true"
-    >
-      <path d="M8 3.5v9M3.5 8h9" />
-    </svg>
-  );
-}
-
-function RadialIcon() {
-  return (
-    <svg
-      width="14"
-      height="14"
-      viewBox="0 0 16 16"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="1.7"
-      aria-hidden="true"
-    >
-      <circle cx="8" cy="8" r="2.2" fill="currentColor" stroke="none" />
-      <circle cx="8" cy="8" r="5.8" stroke-dasharray="2.5 2" />
-    </svg>
-  );
-}
-
-function LabelsPillIcon() {
-  return (
-    <svg
-      width="15"
-      height="15"
-      viewBox="0 0 16 16"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="1.7"
-      stroke-linecap="round"
-      aria-hidden="true"
-    >
-      <rect x="2" y="4.2" width="12" height="7.6" rx="3.8" />
-      <path d="M5.2 8h5.6" />
-    </svg>
-  );
-}
+const MAX_DETECTIVE_SNAPSHOTS = 12;
 
 export default function ForceDirectedGraph(
   { loading = false }: ForceDirectedGraphProps,
@@ -219,9 +89,13 @@ export default function ForceDirectedGraph(
   const positionDebounceTimerRef = useRef<number | undefined>(undefined);
   const emojimapHandleRef = useRef<EmojimapHandle | null>(null);
   const lastLayoutModeRef = useRef<LayoutMode>("organic");
+  const viewportTransformRef = useRef<ViewportTransform>({ x: 0, y: 0, k: 1 });
 
   const isFullscreen = useSignal(false);
   const overlayMarkCount = useSignal(0);
+  const OverlayWhiteboard = useSignal<
+    ComponentType<SharedWhiteboardProps> | null
+  >(null);
   const renamingSnapId = useSignal<string | null>(null);
   const renamingSnapValue = useSignal("");
   const selectedNodeId = useSignal<string | null>(null);
@@ -399,11 +273,16 @@ export default function ForceDirectedGraph(
     const preset = LAYOUT_PRESETS[layoutMode.value];
     lastLayoutModeRef.current = layoutMode.value;
     lastGraphSigRef.current = computeGraphSig();
+    lastNodeIdsRef.current = new Set(topics.value.map((n) => n.id));
 
     emojimapHandleRef.current = forceDirectedEmojimap(container, {
       nodes: topics.value,
       edges: buildD3Edges(),
       seedPositions,
+      onZoomTransform: (t) => {
+        viewportTransformRef.current = t;
+        overlayPadRef.current?.syncViewport(t);
+      },
       config: {
         width,
         height,
@@ -477,6 +356,10 @@ export default function ForceDirectedGraph(
       },
     });
 
+    const synced = emojimapHandleRef.current.getZoomTransform();
+    viewportTransformRef.current = synced;
+    overlayPadRef.current?.syncViewport(synced);
+
     if (focusedNodeId.value) {
       emojimapHandleRef.current.setFocus(focusedNodeId.value);
     }
@@ -539,6 +422,42 @@ export default function ForceDirectedGraph(
     return data.mapAnnotations;
   });
 
+  const shouldRenderOverlay = !loading && topics.value.length > 0 &&
+    (mapAnnotateLocked.value ||
+      (mapAnnotationsVisible.value &&
+        (overlayMarkCount.value > 0 || activeSnapId.value !== null)));
+
+  // Lazy-load SharedWhiteboard only when the Detective overlay actually renders.
+  useEffect(() => {
+    if (!shouldRenderOverlay || OverlayWhiteboard.value) return;
+    let cancelled = false;
+    import("./SharedWhiteboard.tsx")
+      .then((mod) => {
+        if (!cancelled) {
+          OverlayWhiteboard.value = mod.default;
+        }
+      })
+      .catch((err) => {
+        console.error("Failed to load Detective annotation overlay:", err);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [shouldRenderOverlay]);
+
+  // Immediately push the live D3 camera transform whenever the overlay mounts or remounts.
+  useEffect(() => {
+    if (!shouldRenderOverlay || !OverlayWhiteboard.value) return;
+    const t = emojimapHandleRef.current?.getZoomTransform() ??
+      viewportTransformRef.current;
+    overlayPadRef.current?.syncViewport(t);
+  }, [
+    shouldRenderOverlay,
+    OverlayWhiteboard.value,
+    isFullscreen.value,
+    activeSnapId.value,
+  ]);
+
   // Keep overlayMarkCount synced with the active scene (even before locking)
   useEffect(() => {
     const activeEls = parseSketchElements(activeOverlayScene.value).filter(
@@ -594,17 +513,31 @@ export default function ForceDirectedGraph(
     overlayPadRef.current?.flush();
     const current = conversationData.value;
     if (!current) return;
+    const existing = current.detectiveSnapshots ?? [];
+    if (existing.length >= MAX_DETECTIVE_SNAPSHOTS) {
+      showToast(
+        `Snapshot cap reached (${MAX_DETECTIVE_SNAPSHOTS}) — clear an older case first`,
+        "warning",
+      );
+      return;
+    }
     const scene = overlayPadRef.current?.getScene() ??
       activeOverlayScene.value ??
       JSON.stringify({
         elements: [],
         appState: { viewBackgroundColor: "#fffdf5" },
       });
-    const existing = current.detectiveSnapshots ?? [];
-    const nextNum = existing.length + 1;
+    let maxCaseNum = 0;
+    for (const s of existing) {
+      const match = /^Case\s+(\d+)$/i.exec(s.name.trim());
+      if (match) {
+        const parsed = Number.parseInt(match[1], 10);
+        if (Number.isFinite(parsed) && parsed > maxCaseNum) maxCaseNum = parsed;
+      }
+    }
     const snap: DetectiveSnapshot = {
       id: `snap_${crypto.randomUUID().slice(0, 8)}`,
-      name: `Case ${nextNum}`,
+      name: `Case ${maxCaseNum + 1}`,
       createdAt: new Date().toISOString(),
       scene,
       nodePositions: captureNodePositions(),
@@ -626,7 +559,6 @@ export default function ForceDirectedGraph(
       ? (current.detectiveSnapshots ?? []).find((s) => s.id === snapId) ?? null
       : null;
 
-    // Restore captured node positions if the snapshot recorded them
     if (
       nextSnap?.nodePositions && Object.keys(nextSnap.nodePositions).length > 0
     ) {
@@ -983,48 +915,13 @@ export default function ForceDirectedGraph(
   // ===================================================================
 
   if (loading) {
-    const NODES = [
-      { cx: 26, cy: 62, r: 7 },
-      { cx: 50, cy: 30, r: 9 },
-      { cx: 74, cy: 58, r: 6 },
-      { cx: 40, cy: 88, r: 5 },
-      { cx: 88, cy: 88, r: 6 },
-    ];
-    const EDGES = [[0, 1], [1, 2], [0, 3], [2, 4]];
-
     return (
       <div
         class="flex h-full items-center justify-center"
         aria-hidden="true"
         style="opacity: 0.6;"
       >
-        <svg
-          class="board-skeleton__constellation"
-          viewBox="0 0 114 114"
-          preserveAspectRatio="xMidYMid meet"
-        >
-          {EDGES.map(([a, b], i) => (
-            <line
-              key={`e${i}`}
-              x1={NODES[a].cx}
-              y1={NODES[a].cy}
-              x2={NODES[b].cx}
-              y2={NODES[b].cy}
-              class="board-skeleton__edge"
-              style={`--i:${i}`}
-            />
-          ))}
-          {NODES.map((n, i) => (
-            <circle
-              key={`n${i}`}
-              cx={n.cx}
-              cy={n.cy}
-              r={n.r}
-              class="board-skeleton__node"
-              style={`--i:${i}`}
-            />
-          ))}
-        </svg>
+        <ConstellationSkeleton />
       </div>
     );
   }
@@ -1112,7 +1009,7 @@ export default function ForceDirectedGraph(
     ];
 
   const selectedNode = selectedNodeId.value
-    ? topics.value.find((node) => node.id === selectedNodeId.value)
+    ? topics.value.find((node) => node.id === selectedNodeId.value) ?? null
     : null;
 
   const connectedEntries = selectedNode
@@ -1156,17 +1053,19 @@ export default function ForceDirectedGraph(
   const selectedEdge = selectedEdgeId.value
     ? relationships.value.find((edge, index) =>
       getRelationshipId(edge, index) === selectedEdgeId.value
-    )
+    ) ?? null
     : null;
   const edgeSource = selectedEdge
-    ? topics.value.find((node) => node.id === selectedEdge.source_topic_id)
+    ? topics.value.find((node) => node.id === selectedEdge.source_topic_id) ??
+      null
     : null;
   const edgeTarget = selectedEdge
-    ? topics.value.find((node) => node.id === selectedEdge.target_topic_id)
+    ? topics.value.find((node) => node.id === selectedEdge.target_topic_id) ??
+      null
     : null;
 
   const linkingSourceNode = linkingFromId.value
-    ? topics.value.find((n) => n.id === linkingFromId.value)
+    ? topics.value.find((n) => n.id === linkingFromId.value) ?? null
     : null;
 
   const searchMatches = searchQuery.value.trim()
@@ -1178,990 +1077,229 @@ export default function ForceDirectedGraph(
     )
     : topics.value;
 
-  function renderLinkingBanner() {
-    if (!linkingSourceNode) return null;
+  function renderInspectors() {
     return (
-      <div class="topic-map-banner" role="status" aria-live="polite">
-        <i class="fa fa-link" aria-hidden="true"></i>
-        <span>
-          Linking from{" "}
-          <strong>
-            {linkingSourceNode.emoji || "✨"} {linkingSourceNode.label}
-          </strong>{" "}
-          — tap another topic
-        </span>
-        <button
-          type="button"
-          class="topic-map-banner__cancel"
-          onClick={() => (linkingFromId.value = null)}
-        >
-          Cancel
-        </button>
-      </div>
-    );
-  }
-
-  function renderSearchBox() {
-    if (topics.value.length < 5 && !isFullscreen.value) return null;
-    return (
-      <div class="topic-map-search-wrap">
-        {searchOpen.value
-          ? (
-            <div class="topic-map-search-box">
-              <i class="fa fa-magnifying-glass" aria-hidden="true"></i>
-              <input
-                type="search"
-                value={searchQuery.value}
-                onInput={(e) =>
-                  searchQuery.value = (e.target as HTMLInputElement).value}
-                placeholder="Jump to topic…"
-                aria-label="Jump to topic"
-                autoFocus
-              />
-              <button
-                type="button"
-                class="topic-map-search-close"
-                onClick={() => {
-                  searchOpen.value = false;
-                  searchQuery.value = "";
-                }}
-                aria-label="Close topic search"
-              >
-                <i class="fa fa-xmark" aria-hidden="true"></i>
-              </button>
-              {searchQuery.value.trim() && (
-                <div class="topic-map-search-results" role="listbox">
-                  {searchMatches.length === 0
-                    ? (
-                      <div class="topic-map-search-empty">
-                        No matching topics
-                      </div>
-                    )
-                    : (
-                      searchMatches.slice(0, 6).map((t) => (
-                        <button
-                          type="button"
-                          key={t.id}
-                          role="option"
-                          class="topic-map-search-item"
-                          onClick={() => {
-                            selectedNodeId.value = t.id;
-                            selectedEdgeId.value = null;
-                            searchOpen.value = false;
-                            searchQuery.value = "";
-                            emojimapHandleRef.current?.focusNodeInView(t.id);
-                          }}
-                        >
-                          <span>{t.emoji || "✨"}</span>
-                          <span class="truncate">{t.label}</span>
-                        </button>
-                      ))
-                    )}
-                </div>
-              )}
-            </div>
-          )
-          : (
-            <button
-              type="button"
-              class="topic-map-search-trigger tooltip-btn"
-              data-tip="Find topic"
-              data-tip-align="right"
-              aria-label="Find topic"
-              onClick={() => (searchOpen.value = true)}
-            >
-              <i class="fa fa-magnifying-glass" aria-hidden="true"></i>
-            </button>
-          )}
-      </div>
-    );
-  }
-
-  function renderNodeDetail() {
-    if (!selectedNode) return null;
-    const isFocused = focusedNodeId.value === selectedNode.id;
-    const evidence = selectedEvidence;
-
-    return (
-      <aside class="topic-node-detail" aria-live="polite">
-        <button
-          type="button"
-          class="topic-node-detail__close"
-          onClick={() => {
-            selectedNodeId.value = null;
-            isRenamingInline.value = false;
-            editingEmoji.value = false;
-            pickingMerge.value = false;
-            pickingLinkTarget.value = false;
-          }}
-          aria-label="Close topic details"
-        >
-          <i class="fa fa-xmark" aria-hidden="true"></i>
-        </button>
-
-        <div class="topic-node-detail__head">
-          <button
-            type="button"
-            class={`topic-node-detail__emoji ${
-              !readOnly ? "is-editable" : ""
-            } ${editingEmoji.value ? "is-open" : ""}`}
-            onClick={() => {
+      <>
+        {selectedNode && (
+          <TopicNodeInspector
+            node={selectedNode}
+            readOnly={readOnly}
+            isFocused={focusedNodeId.value === selectedNode.id}
+            connectedEntries={connectedEntries}
+            otherTopics={otherTopics}
+            evidence={selectedEvidence}
+            speakers={speakers}
+            isRenaming={isRenamingInline.value}
+            renameValue={inlineRenameValue.value}
+            editingEmoji={editingEmoji.value}
+            customEmojiValue={customEmojiValue.value}
+            pickingMerge={pickingMerge.value}
+            pickingLinkTarget={pickingLinkTarget.value}
+            quickLinkedLabel={quickLinkedLabel.value}
+            onClose={() => {
+              selectedNodeId.value = null;
+              isRenamingInline.value = false;
+              editingEmoji.value = false;
+              pickingMerge.value = false;
+              pickingLinkTarget.value = false;
+            }}
+            onToggleEmojiPicker={() => {
               if (readOnly) return;
               editingEmoji.value = !editingEmoji.value;
               pickingMerge.value = false;
               pickingLinkTarget.value = false;
               customEmojiValue.value = selectedNode.emoji || "";
             }}
-            title={!readOnly ? "Change emoji" : undefined}
-            aria-label={!readOnly ? "Change topic emoji" : undefined}
-            disabled={readOnly}
-          >
-            {selectedNode.emoji || "✨"}
-          </button>
-
-          <div class="min-w-0 flex-1 pr-6">
-            {isRenamingInline.value && !readOnly
-              ? (
-                <div class="topic-node-rename-row">
-                  <input
-                    type="text"
-                    class="topic-node-rename-input"
-                    value={inlineRenameValue.value}
-                    onInput={(e) =>
-                      inlineRenameValue.value =
-                        (e.target as HTMLInputElement).value}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") commitInlineRename();
-                      if (e.key === "Escape") {
-                        e.stopPropagation();
-                        isRenamingInline.value = false;
-                      }
-                    }}
-                    maxLength={MAX_LABEL_LENGTH}
-                    aria-label="Topic name"
-                    autoFocus
-                  />
-                  <div class="topic-node-rename-btns">
-                    <button
-                      type="button"
-                      class="topic-node-rename-btn is-save"
-                      onClick={commitInlineRename}
-                      disabled={!inlineRenameValue.value.trim()}
-                      aria-label="Save topic name"
-                    >
-                      <i class="fa fa-check" aria-hidden="true"></i>
-                    </button>
-                    <button
-                      type="button"
-                      class="topic-node-rename-btn"
-                      onClick={() => (isRenamingInline.value = false)}
-                      aria-label="Cancel rename"
-                    >
-                      <i class="fa fa-xmark" aria-hidden="true"></i>
-                    </button>
-                  </div>
-                </div>
-              )
-              : (
-                <h4
-                  class={!readOnly ? "is-editable" : ""}
-                  onClick={() => {
-                    if (!readOnly) startInlineRename(selectedNode.id);
-                  }}
-                  title={!readOnly ? "Click to rename" : undefined}
-                >
-                  {selectedNode.label}
-                </h4>
-              )}
-            <p class="topic-node-detail__sub">
-              {connectedEntries.length === 0
-                ? "Standalone thread"
-                : `${connectedEntries.length} ${
-                  connectedEntries.length === 1 ? "link" : "links"
-                }`}
-              {evidence && evidence.mentions.length > 0 &&
-                ` · ${evidence.mentions.length} ${
-                  evidence.mentions.length === 1 ? "mention" : "mentions"
-                }`}
-            </p>
-            {!!selectedNode.aliases?.length && (
-              <p class="topic-node-detail__aliases">
-                Merged: {selectedNode.aliases.join(", ")}
-              </p>
-            )}
-          </div>
-        </div>
-
-        {/* Inline emoji swap drawer */}
-        {editingEmoji.value && !readOnly && (
-          <div class="topic-node-subdrawer">
-            <div class="topic-emoji-grid">
-              {QUICK_EMOJIS.map((em) => (
-                <button
-                  type="button"
-                  key={em}
-                  class={`topic-emoji-choice ${
-                    selectedNode.emoji === em ? "is-current" : ""
-                  }`}
-                  onClick={() => applyEmoji(selectedNode.id, em)}
-                >
-                  {em}
-                </button>
-              ))}
-            </div>
-            <div class="topic-emoji-custom-row">
-              <input
-                type="text"
-                value={customEmojiValue.value}
-                onInput={(e) =>
-                  customEmojiValue.value = (e.target as HTMLInputElement).value}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    applyEmoji(selectedNode.id, customEmojiValue.value);
-                  }
-                }}
-                placeholder="Any emoji…"
-                maxLength={16}
-                aria-label="Custom emoji"
-              />
-              <button
-                type="button"
-                class="topic-node-action"
-                onClick={() =>
-                  applyEmoji(selectedNode.id, customEmojiValue.value)}
-                disabled={!customEmojiValue.value.trim()}
-              >
-                Use
-              </button>
-            </div>
-          </div>
+            onCustomEmojiInput={(val) => (customEmojiValue.value = val)}
+            onApplyEmoji={(em) => applyEmoji(selectedNode.id, em)}
+            onStartRename={() => startInlineRename(selectedNode.id)}
+            onRenameInput={(val) => (inlineRenameValue.value = val)}
+            onCommitRename={commitInlineRename}
+            onCancelRename={() => (isRenamingInline.value = false)}
+            onToggleFocus={() => {
+              focusedNodeId.value = focusedNodeId.value === selectedNode.id
+                ? null
+                : selectedNode.id;
+            }}
+            onToggleMergePicker={() => {
+              pickingMerge.value = !pickingMerge.value;
+              pickingLinkTarget.value = false;
+              linkingFromId.value = null;
+              editingEmoji.value = false;
+            }}
+            onMergeInto={(targetId) =>
+              mergeTopicInto(selectedNode.id, targetId)}
+            onRemove={() => removeTopicWithUndo(selectedNode.id)}
+            onToggleLinkPicker={() => {
+              const next = !pickingLinkTarget.value;
+              pickingLinkTarget.value = next;
+              linkingFromId.value = next ? selectedNode.id : null;
+              pickingMerge.value = false;
+              editingEmoji.value = false;
+            }}
+            onQuickLinkedLabelInput={(val) => (quickLinkedLabel.value = val)}
+            onConnectNewTopic={() => connectNewTopic(selectedNode.id)}
+            onConnectExisting={(targetId) =>
+              connectTopics(selectedNode.id, targetId)}
+            onSelectEdge={(edgeId) => {
+              selectedEdgeId.value = edgeId;
+              selectedNodeId.value = null;
+            }}
+            onUnlinkEdge={(sourceId, targetId, peerLabel) => {
+              deleteEdge(sourceId, targetId);
+              if (canUndo()) {
+                showUndoToast(`Unlinked "${peerLabel}"`, undoLastMutation);
+              }
+            }}
+            onSelectPeer={(peerId) => (selectedNodeId.value = peerId)}
+            onFilterSpeaker={(voice) => {
+              if (isFullscreen.value) isFullscreen.value = false;
+              filterTranscriptBySpeaker(voice);
+            }}
+            onJumpToTranscript={(turnIndex) => {
+              if (isFullscreen.value) isFullscreen.value = false;
+              jumpToTranscript(turnIndex, selectedNode.label);
+            }}
+            onCreateAction={(voice) =>
+              createActionForTopic(selectedNode.label, voice)}
+            onAskAbout={() => {
+              if (isFullscreen.value) isFullscreen.value = false;
+              askAboutTopic(selectedNode.label);
+            }}
+          />
         )}
-
-        {/* Primary actions — 3 roomy actions + detached warm-rose delete button */}
-        <div class="topic-node-actions-row">
-          <div class="topic-node-detail__actions">
-            <button
-              type="button"
-              class={`topic-node-action ${isFocused ? "is-active" : ""}`}
-              onClick={() => {
-                focusedNodeId.value = isFocused ? null : selectedNode.id;
-              }}
-            >
-              <i class="fa fa-compass" aria-hidden="true"></i>
-              <span>{isFocused ? "Unfocus" : "Focus"}</span>
-            </button>
-
-            {!readOnly && (
-              <button
-                type="button"
-                class="topic-node-action"
-                onClick={() => startInlineRename(selectedNode.id)}
-              >
-                <i class="fa fa-pen" aria-hidden="true"></i>
-                <span>Rename</span>
-              </button>
-            )}
-
-            {!readOnly && otherTopics.length > 0 && (
-              <button
-                type="button"
-                class={`topic-node-action ${
-                  pickingMerge.value ? "is-active" : ""
-                }`}
-                onClick={() => {
-                  pickingMerge.value = !pickingMerge.value;
-                  pickingLinkTarget.value = false;
-                  linkingFromId.value = null;
-                  editingEmoji.value = false;
-                }}
-              >
-                <i class="fa fa-compress" aria-hidden="true"></i>
-                <span>Merge</span>
-              </button>
-            )}
-          </div>
-
-          {!readOnly && (
-            <button
-              type="button"
-              class="topic-node-delete-btn"
-              onClick={() => removeTopicWithUndo(selectedNode.id)}
-              aria-label="Remove topic"
-              title="Remove topic (Delete)"
-            >
-              <i class="fa fa-trash-can" aria-hidden="true"></i>
-            </button>
-          )}
-        </div>
-
-        {/* Inline connect drawer — link to existing OR sprout a brand-new linked topic */}
-        {pickingLinkTarget.value && !readOnly && (
-          <div class="topic-node-subdrawer">
-            <div class="topic-node-section-label">
-              Connect to a new topic:
-            </div>
-            <div class="topic-emoji-custom-row">
-              <input
-                type="text"
-                value={quickLinkedLabel.value}
-                onInput={(e) =>
-                  quickLinkedLabel.value = (e.target as HTMLInputElement).value}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") connectNewTopic(selectedNode.id);
-                }}
-                placeholder="Type a new concept…"
-                maxLength={MAX_LABEL_LENGTH}
-                aria-label="New connected topic name"
-              />
-              <button
-                type="button"
-                class="topic-node-action"
-                onClick={() => connectNewTopic(selectedNode.id)}
-                disabled={!quickLinkedLabel.value.trim()}
-              >
-                Add
-              </button>
-            </div>
-            {otherTopics.length > 0 && (
-              <>
-                <div class="topic-node-section-label">
-                  Or pick one below (or tap on map):
-                </div>
-                <div class="topic-node-picker-list">
-                  {otherTopics.map((t) => (
-                    <button
-                      type="button"
-                      key={t.id}
-                      class="topic-node-picker-chip"
-                      onClick={() => connectTopics(selectedNode.id, t.id)}
-                    >
-                      <span>{t.emoji || "✨"}</span>
-                      <span>{t.label}</span>
-                    </button>
-                  ))}
-                </div>
-              </>
-            )}
-          </div>
+        {selectedEdge && (
+          <TopicEdgeInspector
+            edge={selectedEdge}
+            edgeSource={edgeSource}
+            edgeTarget={edgeTarget}
+            readOnly={readOnly}
+            onClose={() => (selectedEdgeId.value = null)}
+            onSetKind={(kind) => {
+              if (!edgeSource || !edgeTarget) return;
+              updateEdge(edgeSource.id, edgeTarget.id, { kind });
+            }}
+            onFlipDirection={() => {
+              if (!edgeSource || !edgeTarget) return;
+              updateEdge(edgeSource.id, edgeTarget.id, { reverse: true });
+            }}
+            onUnlink={() => {
+              if (!edgeSource || !edgeTarget) return;
+              const srcLabel = edgeSource.label || "topic";
+              const tgtLabel = edgeTarget.label || "topic";
+              deleteEdge(edgeSource.id, edgeTarget.id);
+              selectedEdgeId.value = null;
+              if (canUndo()) {
+                showUndoToast(
+                  `Unlinked "${srcLabel}" and "${tgtLabel}"`,
+                  undoLastMutation,
+                );
+              }
+            }}
+            onSelectEndpoint={(topicId) => {
+              selectedNodeId.value = topicId;
+              selectedEdgeId.value = null;
+            }}
+          />
         )}
-
-        {/* Accessible merge picker */}
-        {pickingMerge.value && !readOnly && otherTopics.length > 0 && (
-          <div class="topic-node-subdrawer">
-            <div class="topic-node-section-label">
-              Merge "{selectedNode.label}" into:
-            </div>
-            <div class="topic-node-picker-list">
-              {otherTopics.map((t) => (
-                <button
-                  type="button"
-                  key={t.id}
-                  class="topic-node-picker-chip"
-                  onClick={() => mergeTopicInto(selectedNode.id, t.id)}
-                >
-                  <span>{t.emoji || "✨"}</span>
-                  <span>{t.label}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* Scrollable evidence & relationships body */}
-        <div class="topic-node-detail__body">
-          {/* Direct concept links — clear 2-line rows, never cramped */}
-          <div class="topic-node-section">
-            <div class="topic-node-section-row">
-              <span class="topic-node-section-label">
-                Linked concepts{connectedEntries.length > 0
-                  ? ` (${connectedEntries.length})`
-                  : ""}
-              </span>
-              {!readOnly && (
-                <button
-                  type="button"
-                  class="topic-bridge-btn"
-                  onClick={() => {
-                    const next = !pickingLinkTarget.value;
-                    pickingLinkTarget.value = next;
-                    linkingFromId.value = next ? selectedNode.id : null;
-                    pickingMerge.value = false;
-                    editingEmoji.value = false;
-                  }}
-                >
-                  <i class="fa fa-plus" aria-hidden="true"></i>
-                  <span>Link</span>
-                </button>
-              )}
-            </div>
-            {connectedEntries.length > 0
-              ? (
-                <div class="topic-node-detail__links">
-                  {connectedEntries.map(({ edge, edgeId, peer, dir }) => (
-                    <div key={edgeId} class="topic-node-link-card">
-                      <div class="topic-node-link-card__top">
-                        <button
-                          type="button"
-                          class="topic-node-link-verb-pill"
-                          title={!readOnly
-                            ? "Change link type or flip direction"
-                            : undefined}
-                          onClick={() => {
-                            selectedEdgeId.value = edgeId;
-                            selectedNodeId.value = null;
-                          }}
-                        >
-                          <span>
-                            {dir === "out" ? "→" : "←"} {edgePhrase(edge.kind)}
-                          </span>
-                          {!readOnly && (
-                            <i class="fa fa-pen" aria-hidden="true"></i>
-                          )}
-                        </button>
-                        {!readOnly && (
-                          <button
-                            type="button"
-                            class="topic-node-link-unlink"
-                            aria-label={`Unlink ${peer.label}`}
-                            title="Remove link"
-                            onClick={() => {
-                              deleteEdge(
-                                edge.source_topic_id,
-                                edge.target_topic_id,
-                              );
-                              if (canUndo()) {
-                                showUndoToast(
-                                  `Unlinked "${peer.label}"`,
-                                  undoLastMutation,
-                                );
-                              }
-                            }}
-                          >
-                            <i class="fa fa-xmark" aria-hidden="true"></i>
-                          </button>
-                        )}
-                      </div>
-                      <button
-                        type="button"
-                        class="topic-node-link-card__peer"
-                        onClick={() => (selectedNodeId.value = peer.id)}
-                      >
-                        <span class="topic-node-link-card__emoji">
-                          {peer.emoji || "•"}
-                        </span>
-                        <span class="topic-node-link-card__name">
-                          {peer.label}
-                        </span>
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )
-              : (
-                <p class="topic-node-empty-hint">
-                  No links yet — tap Link to connect another concept.
-                </p>
-              )}
-          </div>
-
-          {/* Voices — clickable to filter Transcript */}
-          {evidence && evidence.voices.length > 0 && (
-            <div class="topic-node-section">
-              <div class="topic-node-section-label">Brought up by</div>
-              <div class="topic-node-voices">
-                {evidence.voices.slice(0, 5).map((voice) => (
-                  <button
-                    type="button"
-                    key={voice}
-                    class="topic-voice-pill topic-voice-pill--btn"
-                    title={`Filter transcript to ${voice}`}
-                    onClick={() => {
-                      if (isFullscreen.value) isFullscreen.value = false;
-                      filterTranscriptBySpeaker(voice);
-                    }}
-                  >
-                    <span
-                      class="topic-voice-pill__dot"
-                      style={{
-                        backgroundColor: speakerColor(voice, speakers),
-                      }}
-                    />
-                    {voice}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* Transcript snippets (click to jump!) */}
-          {evidence && evidence.mentions.length > 0 && (
-            <div class="topic-node-section">
-              <div class="topic-node-section-label">In transcript</div>
-              <div class="topic-node-mentions">
-                {evidence.mentions.slice(0, 2).map((m) => (
-                  <button
-                    type="button"
-                    key={`${m.turnIndex}`}
-                    class="topic-node-mention-btn"
-                    style={m.speaker
-                      ? {
-                        "--mention-accent": speakerColor(m.speaker, speakers),
-                      }
-                      : undefined}
-                    onClick={() => {
-                      if (isFullscreen.value) isFullscreen.value = false;
-                      jumpToTranscript(m.turnIndex, selectedNode.label);
-                    }}
-                  >
-                    {m.speaker && <strong>{m.speaker}:</strong>}
-                    <span>“{m.excerpt}”</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* Related tasks + quiet footer follow-up */}
-          <div class="topic-node-section">
-            <div class="topic-node-section-row">
-              <span class="topic-node-section-label">Related tasks</span>
-              {!readOnly && (
-                <button
-                  type="button"
-                  class="topic-bridge-btn"
-                  onClick={() =>
-                    createActionForTopic(
-                      selectedNode.label,
-                      evidence?.voices[0],
-                    )}
-                >
-                  <i class="fa fa-plus" aria-hidden="true"></i>
-                  <span>Task</span>
-                </button>
-              )}
-            </div>
-            {evidence && evidence.relatedActions.length > 0 && (
-              <ul class="topic-node-actions-list">
-                {evidence.relatedActions.slice(0, 3).map((item) => (
-                  <li
-                    key={item.id}
-                    class={item.status === "completed" ? "is-done" : ""}
-                  >
-                    <span class="topic-node-action-dot" aria-hidden="true" />
-                    <span class="truncate">{item.description}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-
-          <div class="topic-node-ask-footer">
-            <button
-              type="button"
-              class="topic-node-ask-btn"
-              onClick={() => {
-                if (isFullscreen.value) isFullscreen.value = false;
-                askAboutTopic(selectedNode.label);
-              }}
-            >
-              <i class="fa fa-comment" aria-hidden="true"></i>
-              <span>Ask about “{selectedNode.label}”</span>
-            </button>
-          </div>
-        </div>
-      </aside>
+      </>
     );
   }
 
-  function renderEdgeDetail() {
-    if (!selectedEdge) return null;
+  function renderStageChrome() {
     return (
-      <aside class="topic-node-detail topic-edge-detail" aria-live="polite">
-        <button
-          type="button"
-          class="topic-node-detail__close"
-          onClick={() => (selectedEdgeId.value = null)}
-          aria-label="Close relationship details"
-        >
-          <i class="fa fa-xmark" aria-hidden="true"></i>
-        </button>
-
-        <div class="topic-node-detail__head">
-          <div class="topic-node-detail__emoji">→</div>
-          <div class="min-w-0 flex-1 pr-6">
-            <h4>Connection</h4>
-            <p class="topic-node-detail__sub">
-              {(edgeSource || edgeTarget)
-                ? `${edgeSource?.emoji || "•"} ${
-                  edgeSource?.label || "Topic"
-                } ${edgePhrase(selectedEdge.kind)} ${
-                  edgeTarget?.emoji || "•"
-                } ${edgeTarget?.label || "Topic"}.`
-                : "Links two related topics."}
-            </p>
-          </div>
-        </div>
-
-        <div class="topic-node-detail__body">
-          {/* Interactive 1-tap relationship kind switcher */}
-          {edgeSource && edgeTarget && !readOnly && (
-            <div class="topic-node-section">
-              <div class="topic-node-section-label">Relationship type</div>
-              <div class="topic-edge-kind-grid">
-                {EDGE_KIND_ENTRIES.map(([kindKey, phrase]) => {
-                  const isCurrent = selectedEdge.kind === kindKey;
-                  return (
-                    <button
-                      type="button"
-                      key={kindKey}
-                      class={`topic-edge-kind-pill ${
-                        isCurrent ? "is-active" : ""
-                      }`}
-                      onClick={() => {
-                        updateEdge(edgeSource.id, edgeTarget.id, {
-                          kind: isCurrent ? null : kindKey,
-                        });
-                      }}
-                    >
-                      {phrase}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          {edgeSource && edgeTarget && !readOnly && (
-            <div class="topic-node-detail__actions">
-              <button
-                type="button"
-                class="topic-node-action"
-                onClick={() => {
-                  updateEdge(edgeSource.id, edgeTarget.id, { reverse: true });
-                }}
-              >
-                <i class="fa fa-arrow-right" aria-hidden="true"></i>
-                <span>Flip direction</span>
-              </button>
-              <button
-                type="button"
-                class="topic-node-action topic-node-action--recede"
-                onClick={() => {
-                  const srcLabel = edgeSource.label || "topic";
-                  const tgtLabel = edgeTarget.label || "topic";
-                  deleteEdge(edgeSource.id, edgeTarget.id);
-                  selectedEdgeId.value = null;
-                  if (canUndo()) {
-                    showUndoToast(
-                      `Unlinked "${srcLabel}" and "${tgtLabel}"`,
-                      undoLastMutation,
-                    );
-                  }
-                }}
-              >
-                <i class="fa fa-link-slash" aria-hidden="true"></i>
-                <span>Unlink</span>
-              </button>
-            </div>
-          )}
-
-          <div class="topic-node-detail__links topic-edge-endpoints">
-            {[edgeSource, edgeTarget].filter(Boolean).map((topic: any) => (
-              <button
-                type="button"
-                key={topic.id}
-                class="topic-node-picker-chip"
-                onClick={() => {
-                  selectedNodeId.value = topic.id;
-                  selectedEdgeId.value = null;
-                }}
-              >
-                <span>{topic.emoji || "•"}</span>
-                <span>{topic.label}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-      </aside>
-    );
-  }
-
-  function renderControls() {
-    const layoutInfo = LAYOUT_PRESETS[layoutMode.value];
-    return (
-      <div class="topic-map-ctrls">
-        {!readOnly && (
-          <button
-            type="button"
-            class="topic-map-ctrl topic-map-ctrl--add tooltip-btn"
-            data-tip="Add a topic"
-            onClick={() => (showAddNode.value = true)}
-            aria-label="Add topic"
-          >
-            <i class="fa fa-plus" aria-hidden="true"></i>
-            <span class="hidden sm:inline">Topic</span>
-          </button>
+      <>
+        <TopicDetectiveBar
+          snaps={detectiveSnapshots.value}
+          activeSnapId={activeSnapId.value}
+          isLocked={mapAnnotateLocked.value}
+          hasMarks={overlayMarkCount.value > 0}
+          annotationsVisible={mapAnnotationsVisible.value}
+          readOnly={readOnly}
+          renamingSnapId={renamingSnapId.value}
+          renamingSnapValue={renamingSnapValue.value}
+          onSelectSnap={selectDetectiveSnapshot}
+          onStartRenameSnap={(snapId, name) => {
+            renamingSnapId.value = snapId;
+            renamingSnapValue.value = name;
+          }}
+          onRenameSnapInput={(val) => (renamingSnapValue.value = val)}
+          onCommitRenameSnap={commitRenameSnapshot}
+          onCancelRenameSnap={() => (renamingSnapId.value = null)}
+          onDeleteSnap={deleteDetectiveSnapshot}
+          onSaveSnap={saveDetectiveSnapshot}
+          onToggleVisibility={() => {
+            mapAnnotationsVisible.value = !mapAnnotationsVisible.value;
+            soundTick();
+          }}
+          onUnlock={() => {
+            mapAnnotateLocked.value = false;
+            soundToggle(false);
+          }}
+        />
+        {!mapAnnotateLocked.value && (
+          <TopicLinkingBanner
+            sourceNode={linkingSourceNode}
+            onCancel={() => (linkingFromId.value = null)}
+          />
         )}
-
-        <div class="topic-map-ctrls__dock">
-          {focusedNodeId.value && (
-            <button
-              type="button"
-              class="topic-map-ctrl topic-map-ctrl--active tooltip-btn"
-              data-tip="Exit focus mode"
-              onClick={() => (focusedNodeId.value = null)}
-              aria-label="Show all topics"
-            >
-              <i class="fa fa-compress" aria-hidden="true"></i>
-              <span>All</span>
-            </button>
-          )}
-
-          <button
-            type="button"
-            class={`topic-map-ctrl topic-map-ctrl--mode tooltip-btn ${
-              layoutMode.value !== "organic" ? "is-engaged" : ""
-            }`}
-            data-tip={layoutInfo.tip}
-            onClick={cycleLayout}
-            aria-label={`Layout mode: ${layoutInfo.label}`}
-          >
-            {layoutMode.value === "radial" ? <RadialIcon /> : (
-              <i
-                class={layoutMode.value === "spread"
-                  ? "fa fa-share-nodes"
-                  : "fa fa-diagram-project"}
-                aria-hidden="true"
-              >
-              </i>
-            )}
-            <span class="hidden lg:inline">{layoutInfo.label}</span>
-          </button>
-
-          <button
-            type="button"
-            class={`topic-map-ctrl tooltip-btn ${
-              showEdgeLabels.value ? "is-engaged" : ""
-            }`}
-            data-tip={showEdgeLabels.value
-              ? "Hide link labels"
-              : "Show link labels"}
-            onClick={() => (showEdgeLabels.value = !showEdgeLabels.value)}
-            aria-label="Toggle relationship labels"
-            aria-pressed={showEdgeLabels.value}
-          >
-            <LabelsPillIcon />
-          </button>
-
-          <span class="topic-map-ctrls__sep" aria-hidden="true" />
-
-          <button
-            type="button"
-            class="topic-map-ctrl hidden sm:inline-flex tooltip-btn"
-            data-tip="Zoom out"
-            onClick={zoomOut}
-            aria-label="Zoom out"
-          >
-            <ZoomOutIcon />
-          </button>
-
-          <button
-            type="button"
-            class="topic-map-ctrl tooltip-btn"
-            data-tip="Center & fit map"
-            onClick={fitToView}
-            aria-label="Fit map in view"
-          >
-            <CrosshairIcon />
-          </button>
-
-          <button
-            type="button"
-            class="topic-map-ctrl hidden sm:inline-flex tooltip-btn"
-            data-tip="Zoom in"
-            onClick={zoomIn}
-            aria-label="Zoom in"
-          >
-            <ZoomInIcon />
-          </button>
-
-          <button
-            type="button"
-            class="topic-map-ctrl tooltip-btn"
-            data-tip="Re-tidy layout"
-            data-tip-align="right"
-            onClick={resetVisualization}
-            aria-label="Re-tidy layout"
-          >
-            <i class="fa fa-rotate" aria-hidden="true"></i>
-          </button>
-        </div>
-      </div>
-    );
-  }
-
-  function renderDetectiveBar() {
-    const snaps = detectiveSnapshots.value;
-    const isLocked = mapAnnotateLocked.value;
-    const hasMarks = overlayMarkCount.value > 0;
-    if (!isLocked && snaps.length === 0 && !hasMarks) return null;
-
-    return (
-      <div
-        class={`detective-bar${isLocked ? " is-locked" : ""}`}
-        role="region"
-        aria-label="Detective board snapshots"
-        onPointerDown={(e) => e.stopPropagation()}
-      >
-        {isLocked && (
-          <span class="detective-bar__status">
-            <span class="detective-bar__dot" aria-hidden="true" />
-            <span>Map locked</span>
-          </span>
+        {!mapAnnotateLocked.value && (
+          <TopicSearchBox
+            visible={topics.value.length >= 5 || isFullscreen.value}
+            open={searchOpen.value}
+            query={searchQuery.value}
+            matches={searchMatches}
+            onOpen={() => (searchOpen.value = true)}
+            onClose={() => {
+              searchOpen.value = false;
+              searchQuery.value = "";
+            }}
+            onQueryInput={(val) => (searchQuery.value = val)}
+            onSelectTopic={(topicId) => {
+              selectedNodeId.value = topicId;
+              selectedEdgeId.value = null;
+              searchOpen.value = false;
+              searchQuery.value = "";
+              emojimapHandleRef.current?.focusNodeInView(topicId);
+            }}
+          />
         )}
-
-        <div
-          class="detective-bar__snaps"
-          role="tablist"
-          aria-label="Investigation layers"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeSnapId.value === null}
-            class={`detective-snap-pill${
-              activeSnapId.value === null ? " is-active" : ""
-            }`}
-            onClick={() => selectDetectiveSnapshot(null)}
-          >
-            Live
-          </button>
-
-          {snaps.map((snap) => {
-            const isSelected = activeSnapId.value === snap.id;
-            const isRenaming = renamingSnapId.value === snap.id;
-            return (
-              <div
-                key={snap.id}
-                class={`detective-snap-chip${isSelected ? " is-active" : ""}`}
-              >
-                {isRenaming
-                  ? (
-                    <input
-                      type="text"
-                      class="detective-snap-input"
-                      value={renamingSnapValue.value}
-                      maxLength={32}
-                      autoFocus
-                      aria-label="Rename snapshot"
-                      onInput={(e) =>
-                        renamingSnapValue.value =
-                          (e.target as HTMLInputElement).value}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") commitRenameSnapshot(snap.id);
-                        if (e.key === "Escape") renamingSnapId.value = null;
-                      }}
-                      onBlur={() => commitRenameSnapshot(snap.id)}
-                    />
-                  )
-                  : (
-                    <button
-                      type="button"
-                      role="tab"
-                      aria-selected={isSelected}
-                      class="detective-snap-chip__btn"
-                      onClick={() => selectDetectiveSnapshot(snap.id)}
-                      onDblClick={() => {
-                        if (readOnly) return;
-                        renamingSnapId.value = snap.id;
-                        renamingSnapValue.value = snap.name;
-                      }}
-                      title="Click to load · Double-click to rename"
-                    >
-                      {snap.name}
-                    </button>
-                  )}
-                {!readOnly && !isRenaming && (
-                  <button
-                    type="button"
-                    class="detective-snap-chip__del"
-                    aria-label={`Delete snapshot ${snap.name}`}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      deleteDetectiveSnapshot(snap.id);
-                    }}
-                  >
-                    <i class="fa fa-xmark" aria-hidden="true"></i>
-                  </button>
-                )}
-              </div>
-            );
-          })}
-        </div>
-
-        <div class="detective-bar__actions">
-          {!readOnly && isLocked && (
-            <button
-              type="button"
-              class="detective-save-btn"
-              onClick={saveDetectiveSnapshot}
-              data-tip="Save current markup as a snapshot"
-            >
-              <i class="fa fa-plus" aria-hidden="true"></i>
-              <span>Snapshot</span>
-            </button>
-          )}
-          {!isLocked && (hasMarks || snaps.length > 0) && (
-            <button
-              type="button"
-              class={`detective-vis-btn${
-                mapAnnotationsVisible.value ? " is-on" : ""
-              }`}
-              onClick={() => {
-                mapAnnotationsVisible.value = !mapAnnotationsVisible.value;
-                soundTick();
-              }}
-              aria-pressed={mapAnnotationsVisible.value}
-              data-tip={mapAnnotationsVisible.value
-                ? "Hide investigation marks"
-                : "Show investigation marks"}
-            >
-              <span>
-                {mapAnnotationsVisible.value ? "Marks on" : "Marks hidden"}
-              </span>
-            </button>
-          )}
-          {isLocked && (
-            <button
-              type="button"
-              class="detective-unlock-btn"
-              onClick={() => {
-                mapAnnotateLocked.value = false;
-                soundToggle(false);
-              }}
-            >
-              Unlock
-            </button>
-          )}
-        </div>
-      </div>
+        {!mapAnnotateLocked.value && (
+          <TopicMapControls
+            readOnly={readOnly}
+            isFocused={Boolean(focusedNodeId.value)}
+            layoutMode={layoutMode.value}
+            showEdgeLabels={showEdgeLabels.value}
+            onAddTopic={() => (showAddNode.value = true)}
+            onExitFocus={() => (focusedNodeId.value = null)}
+            onCycleLayout={cycleLayout}
+            onToggleEdgeLabels={() => (showEdgeLabels.value = !showEdgeLabels
+              .value)}
+            onZoomOut={zoomOut}
+            onFitToView={fitToView}
+            onZoomIn={zoomIn}
+            onResetLayout={resetVisualization}
+          />
+        )}
+      </>
     );
   }
 
   function renderDetectiveOverlay(inFullscreen: boolean) {
-    const shouldRender = mapAnnotateLocked.value ||
-      (mapAnnotationsVisible.value &&
-        (overlayMarkCount.value > 0 || activeSnapId.value !== null));
-    if (!shouldRender) return null;
+    if (!shouldRenderOverlay) return null;
     // Only mount one live overlay instance at a time (fullscreen vs inline)
     if (isFullscreen.value !== inFullscreen) return null;
+    const OverlayComp = OverlayWhiteboard.value;
+    if (!OverlayComp) return null;
+    const activeViewport = emojimapHandleRef.current?.getZoomTransform() ??
+      viewportTransformRef.current;
     return (
       <div
         class={`detective-overlay${
           mapAnnotateLocked.value ? " is-interactive" : " is-passive"
         }`}
       >
-        <SharedWhiteboard
+        <OverlayComp
           key={`${conversationData.value?.conversation.id ?? "local"}-${
             activeSnapId.value ?? "live"
           }-${inFullscreen ? "fs" : "in"}`}
@@ -2170,6 +1308,7 @@ export default function ForceDirectedGraph(
           readOnly={readOnly}
           overlayMode
           interactive={mapAnnotateLocked.value && !readOnly}
+          initialViewport={activeViewport}
           topics={conversationData.value?.nodes}
           onSceneChange={handleOverlaySceneChange}
           onCountChange={(n) => (overlayMarkCount.value = n)}
@@ -2194,24 +1333,15 @@ export default function ForceDirectedGraph(
           style="height: 100%; min-height: 440px;"
         />
         {renderDetectiveOverlay(false)}
-        {renderDetectiveBar()}
-        {!mapAnnotateLocked.value && renderLinkingBanner()}
-        {!mapAnnotateLocked.value && renderSearchBox()}
-        {!mapAnnotateLocked.value && renderControls()}
+        {renderStageChrome()}
         {!mapAnnotateLocked.value && (
-          <div class="topic-map-inspector-desktop">
-            {renderNodeDetail()}
-            {renderEdgeDetail()}
-          </div>
+          <div class="topic-map-inspector-desktop">{renderInspectors()}</div>
         )}
       </div>
 
       {/* Mobile non-blocking drawer below the canvas so tapping a node never blacks out the map */}
       {!mapAnnotateLocked.value && (selectedNode || selectedEdge) && (
-        <div class="topic-map-inspector-mobile">
-          {renderNodeDetail()}
-          {renderEdgeDetail()}
-        </div>
+        <div class="topic-map-inspector-mobile">{renderInspectors()}</div>
       )}
 
       <ContextMenu
@@ -2302,12 +1432,8 @@ export default function ForceDirectedGraph(
                   }`}
                 />
                 {renderDetectiveOverlay(true)}
-                {renderDetectiveBar()}
-                {!mapAnnotateLocked.value && renderLinkingBanner()}
-                {!mapAnnotateLocked.value && renderSearchBox()}
-                {!mapAnnotateLocked.value && renderControls()}
-                {!mapAnnotateLocked.value && renderNodeDetail()}
-                {!mapAnnotateLocked.value && renderEdgeDetail()}
+                {renderStageChrome()}
+                {!mapAnnotateLocked.value && renderInspectors()}
               </div>
             </div>
           </div>
@@ -2315,88 +1441,15 @@ export default function ForceDirectedGraph(
       )}
 
       {/* Rendered AFTER fullscreen portal with elevated zIndex so + Topic ALWAYS opens on top of Fullscreen */}
-      {showAddNode.value && (
-        <Modal
-          open
-          onClose={() => (showAddNode.value = false)}
-          titleId="add-topic-modal-title"
-          panelClass="max-w-sm"
-          zIndex={140}
-        >
-          <div class="modal-stack">
-            <h3
-              id="add-topic-modal-title"
-              style={{
-                margin: 0,
-                fontSize: "var(--heading-size)",
-                fontWeight: 700,
-                color: "var(--color-text)",
-              }}
-            >
-              Add topic
-            </h3>
-            <div class="flex items-center gap-2 mt-1">
-              <input
-                type="text"
-                value={newNodeEmoji.value}
-                onInput={(event) =>
-                  newNodeEmoji.value = (event.target as HTMLInputElement).value}
-                placeholder="✨"
-                maxLength={16}
-                aria-label="Topic emoji"
-                class="w-12 h-11 text-center text-xl shrink-0 border-[1.5px] border-[var(--line-ink-soft)] rounded-lg bg-[var(--paper-recessed)] focus:border-[var(--line-ink)] focus:bg-[var(--paper-cream)] focus:outline-none"
-              />
-              <input
-                type="text"
-                value={newNodeLabel.value}
-                onInput={(event) =>
-                  newNodeLabel.value = (event.target as HTMLInputElement).value}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") addManualNode();
-                }}
-                placeholder="New topic thread…"
-                maxLength={MAX_LABEL_LENGTH}
-                autoFocus
-                aria-label="Topic name"
-                class="flex-1 min-w-0 h-11 px-3 border-[1.5px] border-[var(--line-ink-soft)] rounded-lg bg-[var(--paper-recessed)] focus:border-[var(--line-ink)] focus:bg-[var(--paper-cream)] focus:outline-none text-sm font-medium"
-              />
-            </div>
-            <div class="topic-emoji-grid mt-1">
-              {QUICK_EMOJIS.slice(0, 8).map((em) => (
-                <button
-                  type="button"
-                  key={em}
-                  class={`topic-emoji-choice ${
-                    newNodeEmoji.value === em ? "is-current" : ""
-                  }`}
-                  onClick={() => (newNodeEmoji.value = em)}
-                >
-                  {em}
-                </button>
-              ))}
-            </div>
-            <div class="modal-actions mt-3">
-              <button
-                type="button"
-                class="btn btn--secondary"
-                style={{ flex: 1 }}
-                onClick={() => (showAddNode.value = false)}
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                class="btn btn--primary"
-                style={{ flex: 1 }}
-                onClick={addManualNode}
-                disabled={!newNodeLabel.value.trim()}
-              >
-                Add topic
-              </button>
-            </div>
-          </div>
-        </Modal>
-      )}
+      <AddTopicModal
+        open={showAddNode.value}
+        emoji={newNodeEmoji.value}
+        label={newNodeLabel.value}
+        onEmojiInput={(val) => (newNodeEmoji.value = val)}
+        onLabelInput={(val) => (newNodeLabel.value = val)}
+        onClose={() => (showAddNode.value = false)}
+        onSubmit={addManualNode}
+      />
     </div>
   );
 }

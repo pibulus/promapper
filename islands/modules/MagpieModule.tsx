@@ -22,11 +22,7 @@ import {
   magpieFilesAvailable,
   saveMagpieFile,
 } from "@core/storage/magpieFilesDB.ts";
-import {
-  hideModule,
-  isModuleEnabled,
-  showModule,
-} from "@signals/moduleStore.ts";
+import { isModuleEnabled, showModule } from "@signals/moduleStore.ts";
 import { resampleIntoFreshMap } from "@utils/resample.ts";
 import { soundBloom, soundTick } from "@utils/sound.ts";
 import { copyToClipboard, showToast, showUndoToast } from "@utils/toast.ts";
@@ -36,6 +32,7 @@ import {
   shrinkImageFile,
 } from "@utils/drShrink.ts";
 import BodyPortal from "../../components/BodyPortal.tsx";
+import CardHeader from "../../components/CardHeader.tsx";
 
 /** Matches showUndoToast's default visible duration — the deferred delete
  * must outlive the button that can cancel it. */
@@ -410,48 +407,27 @@ export default function MagpieModule(
           }
         }}
       >
-        <div class="dashboard-card-header">
-          <div
-            class="card-header-title"
-            data-tip="A shelf for shiny things — drop files, links, scraps"
-          >
-            <span class="card-header-icon" aria-hidden="true">
-              <i class="fa fa-gem"></i>
-            </span>
-            <h3 class="card-header-heading">Magpie</h3>
-            {items.length > 0 && (
-              <span class="card-header-count">
-                {items.length}
-              </span>
-            )}
-          </div>
-          <div class="card-header-actions">
-            {!readOnly && (
-              <button
-                type="button"
-                class="cursor-pointer"
-                onClick={() => fileInputRef.current?.click()}
-                data-tip="Keep a file"
-                aria-label="Add a file to the shelf"
-              >
-                <i class="fa fa-paperclip" aria-hidden="true"></i>
-              </button>
-            )}
-            {sizeControl}
-            {!readOnly && (
-              <button
-                type="button"
-                onClick={() => (onHide ? onHide() : hideModule("magpie"))}
-                class="card-header-btn--ghost"
-                data-tip="Hide card"
-                data-tip-align="right"
-                aria-label="Hide Magpie card"
-              >
-                <i class="fa fa-xmark" aria-hidden="true"></i>
-              </button>
-            )}
-          </div>
-        </div>
+        <CardHeader
+          icon="fa-gem"
+          title="Magpie"
+          titleTip="A shelf for shiny things — drop files, links, scraps"
+          count={items.length > 0 ? items.length : undefined}
+          actions={!readOnly && (
+            <button
+              type="button"
+              class="cursor-pointer"
+              onClick={() => fileInputRef.current?.click()}
+              data-tip="Keep a file"
+              aria-label="Add a file to the shelf"
+            >
+              <i class="fa fa-paperclip" aria-hidden="true"></i>
+            </button>
+          )}
+          sizeControl={sizeControl}
+          hideControl={!readOnly
+            ? { moduleId: "magpie", label: "Hide Magpie card", onHide }
+            : undefined}
+        />
         <div
           class={`action-items-scroll overflow-y-auto magpie-body${
             items.length === 0 ? " magpie-body--empty" : ""

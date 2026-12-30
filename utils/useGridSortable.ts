@@ -28,8 +28,11 @@ import {
 import { hapticSnap, hapticTap } from "./haptics.ts";
 import { soundLift, soundSettle, soundSlide } from "./sound.ts";
 import {
+  type AutoScroller,
+  bindDragListeners,
+  bindPendingPointer,
   captureElementRects,
-  computeAutoScrollSpeed,
+  createAutoScroller,
   FlipController,
   getScrollLeft,
   getScrollTop,
@@ -38,7 +41,6 @@ import {
   prefersReducedMotion,
   type RectSnapshot,
   type ScrollBounds,
-  scrollByY,
 } from "./sortableCore.ts";
 
 const AUTO_SCROLL_CFG = {
@@ -107,9 +109,7 @@ interface DragSession {
   boxesDirty: boolean;
   moveRAF: number | null;
   tiltDecayRAF: number | null;
-  autoScrollRAF: number | null;
-  autoScrollLastTs: number;
-  autoScrollSpeed: number;
+  autoScroller: AutoScroller;
 }
 
 interface PendingGesture {
@@ -501,22 +501,39 @@ export function useGridSortable(options: GridSortableOptions) {
       boxesDirty: true,
       moveRAF: null,
       tiltDecayRAF: null,
-      autoScrollRAF: null,
-      autoScrollLastTs: 0,
-      autoScrollSpeed: 0,
+      autoScroller: createAutoScroller({
+        scroller,
+        config: AUTO_SCROLL_CFG,
+        isActive: () => session.current === s,
+        onScrollStep: () => {
+          s.boxesDirty = true;
+          applyLift(s);
+          checkReorder(s);
+        },
+      }),
     };
     session.current = s;
 
-    document.documentElement.classList.add("is-board-dragging");
     liftEl.style.willChange = "transform";
-
-    // Capture pointer when available so fast sweeps outside the viewport
-    // never lose the drag session.
-    try {
-      cellEl.setPointerCapture(pointerId);
-    } catch {
-      // Synthetic/touch-timer starts may not hold an active capturable pointer.
-    }
+    activeTeardown.current = bindDragListeners({
+      pointerId,
+      captureEl: cellEl,
+      scroller,
+      isActive: () => session.current === s,
+      onMove,
+      onEnd: endDrag,
+      onScroll: () => {
+        s.boxesDirty = true;
+        applyLift(s);
+        checkReorder(s);
+      },
+      onResize: () => {
+        s.scrollBounds = measureScrollBounds(s.scroller);
+        s.boxesDirty = true;
+        rebase(s);
+        applyLift(s);
+      },
+    });
 
     pendingCommit.current = () => {
       const sess = session.current;
@@ -552,85 +569,11 @@ export function useGridSortable(options: GridSortableOptions) {
     });
     hapticTap();
     soundLift();
-
-    const scrollTarget: EventTarget = scroller ?? globalThis;
-    const onTouchMoveLock = (e: TouchEvent) => {
-      if (session.current && e.cancelable) e.preventDefault();
-    };
-    const onScrollSync = () => {
-      const sess = session.current;
-      if (!sess) return;
-      sess.boxesDirty = true;
-      applyLift(sess);
-      checkReorder(sess);
-    };
-    const onResizeSync = () => {
-      const sess = session.current;
-      if (!sess) return;
-      sess.scrollBounds = measureScrollBounds(sess.scroller);
-      sess.boxesDirty = true;
-      rebase(sess);
-      applyLift(sess);
-    };
-    const onVisibility = () => {
-      if (document.hidden && session.current) {
-        onUp({
-          pointerId: session.current.pointerId,
-          type: "pointercancel",
-        } as PointerEvent);
-      }
-    };
-
-    globalThis.addEventListener("pointermove", onMove, { passive: false });
-    globalThis.addEventListener("pointerup", onUp);
-    globalThis.addEventListener("pointercancel", onUp);
-    globalThis.addEventListener("touchmove", onTouchMoveLock, {
-      passive: false,
-    });
-    globalThis.addEventListener("keydown", onDragKeyDown);
-    globalThis.addEventListener("blur", onBlur);
-    globalThis.addEventListener("resize", onResizeSync, { passive: true });
-    scrollTarget.addEventListener("scroll", onScrollSync, { passive: true });
-    document.addEventListener("visibilitychange", onVisibility);
-
-    activeTeardown.current = () => {
-      globalThis.removeEventListener("pointermove", onMove);
-      globalThis.removeEventListener("pointerup", onUp);
-      globalThis.removeEventListener("pointercancel", onUp);
-      globalThis.removeEventListener("touchmove", onTouchMoveLock);
-      globalThis.removeEventListener("keydown", onDragKeyDown);
-      globalThis.removeEventListener("blur", onBlur);
-      globalThis.removeEventListener("resize", onResizeSync);
-      scrollTarget.removeEventListener("scroll", onScrollSync);
-      document.removeEventListener("visibilitychange", onVisibility);
-      document.documentElement.classList.remove("is-board-dragging");
-      try {
-        if (cellEl.hasPointerCapture(pointerId)) {
-          cellEl.releasePointerCapture(pointerId);
-        }
-      } catch {
-        // Ignore if element detached or capture already released.
-      }
-    };
-  }
-
-  function onBlur() {
-    const s = session.current;
-    if (!s) return;
-    onUp({ pointerId: s.pointerId, type: "pointercancel" } as PointerEvent);
-  }
-
-  function onDragKeyDown(event: KeyboardEvent) {
-    const s = session.current;
-    if (!s || event.key !== "Escape") return;
-    event.preventDefault();
-    onUp({ pointerId: s.pointerId, type: "pointercancel" } as PointerEvent);
   }
 
   function onMove(event: PointerEvent) {
     const s = session.current;
-    if (!s || event.pointerId !== s.pointerId) return;
-    if (event.cancelable) event.preventDefault();
+    if (!s) return;
 
     s.clientX = event.clientX;
     s.clientY = event.clientY;
@@ -656,60 +599,21 @@ export function useGridSortable(options: GridSortableOptions) {
         if (sess.boxesDirty) refreshOtherBoxes(sess);
         applyLift(sess);
         checkReorder(sess);
-        updateAutoScroll(sess.clientY);
+        sess.autoScroller.update(sess.clientY, sess.scrollBounds);
       });
     }
   }
 
-  function updateAutoScroll(clientY: number) {
+  function endDrag(cancelled: boolean) {
     const s = session.current;
     if (!s) return;
-    const speed = computeAutoScrollSpeed(
-      clientY,
-      s.scrollBounds,
-      AUTO_SCROLL_CFG,
-    );
-
-    s.autoScrollSpeed = speed;
-    if (speed !== 0 && s.autoScrollRAF === null) {
-      s.autoScrollLastTs = performance.now();
-      const step = (ts: number) => {
-        const sess = session.current;
-        if (!sess || sess.autoScrollSpeed === 0) {
-          if (sess) sess.autoScrollRAF = null;
-          return;
-        }
-        const dtFactor = Math.min(
-          2.2,
-          Math.max(0.25, (ts - sess.autoScrollLastTs) / 16.667),
-        );
-        sess.autoScrollLastTs = ts;
-        const scrolled = scrollByY(
-          sess.scroller,
-          sess.autoScrollSpeed * dtFactor,
-        );
-        if (scrolled) {
-          sess.boxesDirty = true;
-          applyLift(sess);
-          checkReorder(sess);
-        }
-        sess.autoScrollRAF = requestAnimationFrame(step);
-      };
-      s.autoScrollRAF = requestAnimationFrame(step);
-    }
-  }
-
-  function onUp(event: PointerEvent) {
-    const s = session.current;
-    if (!s || event.pointerId !== s.pointerId) return;
 
     activeTeardown.current?.();
     activeTeardown.current = null;
     if (s.moveRAF !== null) cancelAnimationFrame(s.moveRAF);
     if (s.tiltDecayRAF !== null) cancelAnimationFrame(s.tiltDecayRAF);
-    if (s.autoScrollRAF !== null) cancelAnimationFrame(s.autoScrollRAF);
+    s.autoScroller.stop();
 
-    const cancelled = event.type === "pointercancel";
     const finalOrder = previewOrder.value ?? s.initialOrder;
     const moved = !cancelled &&
       finalOrder.join("|") !== s.initialOrder.join("|");
@@ -793,7 +697,7 @@ export function useGridSortable(options: GridSortableOptions) {
       const s = session.current;
       if (s?.moveRAF != null) cancelAnimationFrame(s.moveRAF);
       if (s?.tiltDecayRAF != null) cancelAnimationFrame(s.tiltDecayRAF);
-      if (s?.autoScrollRAF != null) cancelAnimationFrame(s.autoScrollRAF);
+      s?.autoScroller.stop();
       for (const rafId of pendingRAFs.current) cancelAnimationFrame(rafId);
       pendingRAFs.current.clear();
       pendingCommit.current = null;
@@ -826,113 +730,66 @@ export function useGridSortable(options: GridSortableOptions) {
     );
     if (!cellEl) return;
 
-    cancelPendingGesture();
     const pointerId = event.pointerId;
     const pointerType = event.pointerType;
+    const isTouch = pointerType === "touch";
+    // Mouse / pen: only primary button drags.
+    if (!isTouch && event.button !== 0) return;
+
+    cancelPendingGesture();
     const startX = event.clientX;
     const startY = event.clientY;
     let lastX = startX;
     let lastY = startY;
 
-    if (pointerType === "touch") {
+    if (isTouch) {
       cellEl.classList.add("is-press-charging");
+    }
 
-      const onPendingMove = (moveEvent: PointerEvent) => {
-        if (moveEvent.pointerId !== pointerId) return;
+    const teardown = bindPendingPointer(
+      pointerId,
+      (moveEvent) => {
         const dx = moveEvent.clientX - startX;
         const dy = moveEvent.clientY - startY;
-        if (dx * dx + dy * dy > TOUCH_CANCEL_DIST_SQ) {
-          cancelPendingGesture();
+        const distSq = dx * dx + dy * dy;
+        if (isTouch) {
+          if (distSq > TOUCH_CANCEL_DIST_SQ) {
+            cancelPendingGesture();
+            return;
+          }
+          lastX = moveEvent.clientX;
+          lastY = moveEvent.clientY;
           return;
         }
-        lastX = moveEvent.clientX;
-        lastY = moveEvent.clientY;
-      };
-      const onPendingEnd = (endEvent: Event) => {
-        if (
-          "pointerId" in endEvent &&
-          (endEvent as PointerEvent).pointerId !== pointerId
-        ) {
+        if (distSq < MOUSE_DRAG_THRESHOLD_PX * MOUSE_DRAG_THRESHOLD_PX) {
           return;
         }
         cancelPendingGesture();
-      };
+        if (!session.current && cellEl.isConnected) {
+          beginDrag(
+            id,
+            pointerId,
+            pointerType,
+            moveEvent.clientX,
+            moveEvent.clientY,
+            cellEl,
+          );
+        }
+      },
+      cancelPendingGesture,
+    );
 
-      globalThis.addEventListener("pointermove", onPendingMove, {
-        passive: true,
-      });
-      globalThis.addEventListener("pointerup", onPendingEnd);
-      globalThis.addEventListener("pointercancel", onPendingEnd);
-      globalThis.addEventListener("blur", onPendingEnd);
-
-      const teardown = () => {
-        globalThis.removeEventListener("pointermove", onPendingMove);
-        globalThis.removeEventListener("pointerup", onPendingEnd);
-        globalThis.removeEventListener("pointercancel", onPendingEnd);
-        globalThis.removeEventListener("blur", onPendingEnd);
-      };
-
-      const timer = setTimeout(() => {
+    const timer = isTouch
+      ? setTimeout(() => {
         pendingGesture.current = null;
         cellEl.classList.remove("is-press-charging");
         teardown();
         if (session.current || !cellEl.isConnected) return;
         beginDrag(id, pointerId, "touch", lastX, lastY, cellEl);
-      }, TOUCH_HOLD_MS);
+      }, TOUCH_HOLD_MS)
+      : null;
 
-      pendingGesture.current = { timer, cellEl, teardown };
-      return;
-    }
-
-    // Mouse / pen: require 5px movement before promoting to an active drag.
-    if (event.button !== 0) return;
-
-    const onPendingMove = (moveEvent: PointerEvent) => {
-      if (moveEvent.pointerId !== pointerId) return;
-      const dx = moveEvent.clientX - startX;
-      const dy = moveEvent.clientY - startY;
-      if (
-        dx * dx + dy * dy < MOUSE_DRAG_THRESHOLD_PX * MOUSE_DRAG_THRESHOLD_PX
-      ) {
-        return;
-      }
-      cancelPendingGesture();
-      if (!session.current && cellEl.isConnected) {
-        beginDrag(
-          id,
-          pointerId,
-          pointerType,
-          moveEvent.clientX,
-          moveEvent.clientY,
-          cellEl,
-        );
-      }
-    };
-    const onPendingEnd = (endEvent: Event) => {
-      if (
-        "pointerId" in endEvent &&
-        (endEvent as PointerEvent).pointerId !== pointerId
-      ) {
-        return;
-      }
-      cancelPendingGesture();
-    };
-
-    globalThis.addEventListener("pointermove", onPendingMove, {
-      passive: true,
-    });
-    globalThis.addEventListener("pointerup", onPendingEnd);
-    globalThis.addEventListener("pointercancel", onPendingEnd);
-    globalThis.addEventListener("blur", onPendingEnd);
-
-    const teardown = () => {
-      globalThis.removeEventListener("pointermove", onPendingMove);
-      globalThis.removeEventListener("pointerup", onPendingEnd);
-      globalThis.removeEventListener("pointercancel", onPendingEnd);
-      globalThis.removeEventListener("blur", onPendingEnd);
-    };
-
-    pendingGesture.current = { timer: null, cellEl, teardown };
+    pendingGesture.current = { timer, cellEl, teardown };
   }
 
   /** Arrow keys on the header size button nudge the card one slot through visual order. */

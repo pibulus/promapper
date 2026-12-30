@@ -30,6 +30,7 @@ import { useSignal } from "@preact/signals";
 import { hapticTap } from "@utils/haptics.ts";
 import { soundTick, soundToggle } from "@utils/sound.ts";
 import { showToast } from "@utils/toast.ts";
+import BoardSkeleton from "../components/BoardSkeleton.tsx";
 import CardSizeButton from "../components/CardSizeButton.tsx";
 import TranscriptCard from "../components/TranscriptCard.tsx";
 import SummaryCard from "../components/SummaryCard.tsx";
@@ -450,72 +451,9 @@ export default function DashboardIsland() {
   }
 
   if (!conversationData.value) {
-    // THE BOARD ARRIVING, not a grey rectangle farm. Four identical pulsing
-    // slabs said "generic web app loading"; this says "your board is being
-    // set" — the real layout (three cards over a wide map), wearing the
-    // theme's own band, with the map slot drawing a little constellation
-    // while it waits.
-    //
-    // Perf law: opacity + transform only, no filters, no canvas, no JS loop.
-    // The whole thing is CSS on ~12 elements and stops dead under
-    // prefers-reduced-motion.
-    const NODES = [
-      { cx: 26, cy: 62, r: 7 },
-      { cx: 50, cy: 30, r: 9 },
-      { cx: 74, cy: 58, r: 6 },
-      { cx: 40, cy: 88, r: 5 },
-      { cx: 88, cy: 88, r: 6 },
-    ];
-    const EDGES = [[0, 1], [1, 2], [0, 3], [2, 4]];
-    return (
-      // Same drafting board as the loaded dashboard, so nothing jumps when
-      // the result lands.
-      <div class="dashboard-shell board-skeleton" aria-hidden="true">
-        <div class="board-skeleton__row">
-          {[0, 1, 2].map((i) => (
-            <div class="board-skeleton__card" key={i} style={`--i:${i}`}>
-              <div class="board-skeleton__band"></div>
-              <div class="board-skeleton__lines">
-                <span style="width:82%"></span>
-                <span style="width:64%"></span>
-                <span style="width:74%"></span>
-                <span style="width:48%"></span>
-              </div>
-            </div>
-          ))}
-        </div>
-        <div class="board-skeleton__card board-skeleton__map" style="--i:3">
-          <div class="board-skeleton__band"></div>
-          <svg
-            class="board-skeleton__constellation"
-            viewBox="0 0 114 114"
-            preserveAspectRatio="xMidYMid meet"
-          >
-            {EDGES.map(([a, b], i) => (
-              <line
-                key={`e${i}`}
-                x1={NODES[a].cx}
-                y1={NODES[a].cy}
-                x2={NODES[b].cx}
-                y2={NODES[b].cy}
-                class="board-skeleton__edge"
-                style={`--i:${i}`}
-              />
-            ))}
-            {NODES.map((n, i) => (
-              <circle
-                key={`n${i}`}
-                cx={n.cx}
-                cy={n.cy}
-                r={n.r}
-                class="board-skeleton__node"
-                style={`--i:${i}`}
-              />
-            ))}
-          </svg>
-        </div>
-      </div>
-    );
+    // THE BOARD ARRIVING, not a grey rectangle farm. Same drafting board as the
+    // loaded dashboard, so nothing jumps when the result lands.
+    return <BoardSkeleton />;
   }
 
   const { conversation, transcript, actionItems, nodes, summary } =

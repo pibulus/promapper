@@ -39,6 +39,12 @@ import {
 // PUBLIC API
 // ===================================================================
 
+export interface ViewportTransform {
+  x: number;
+  y: number;
+  k: number;
+}
+
 export interface EmojimapHandle {
   update: (
     params: {
@@ -69,6 +75,8 @@ export interface EmojimapHandle {
   resetVisualization: () => void;
   updateLayout: () => void;
   getPositions: () => Record<string, { x: number; y: number }>;
+  /** Current D3 camera transform (`translate(x, y) scale(k)`) for synced overlays. */
+  getZoomTransform: () => ViewportTransform;
   destroy: () => void;
 }
 
@@ -226,6 +234,7 @@ export function forceDirectedEmojimap(
     edges?: EdgeData[];
     config?: Partial<Config>;
     seedPositions?: Record<string, { x: number; y: number }>;
+    onZoomTransform?: (t: ViewportTransform) => void;
   },
 ): EmojimapHandle {
   if (!node) {
@@ -241,6 +250,7 @@ export function forceDirectedEmojimap(
       resetVisualization: () => {},
       updateLayout: () => {},
       getPositions: () => ({}),
+      getZoomTransform: () => ({ x: 0, y: 0, k: 1 }),
       destroy: () => {},
     };
   }
@@ -255,7 +265,7 @@ export function forceDirectedEmojimap(
   let currentEdges = mapEdges(edges);
   const svg = createSvg(node, mergedConfig);
   const g = svg.append("g").attr("class", "zoom-layer");
-  const zoom = createZoomBehavior(svg, g);
+  const zoom = createZoomBehavior(svg, g, params?.onZoomTransform);
   const { linkGroup, nodeGroup } = createGroups(g);
 
   const nodeMap = new Map<string, NodeData>();
@@ -625,6 +635,13 @@ export function forceDirectedEmojimap(
     getPositions() {
       rememberPositions();
       return Object.fromEntries(livePositions);
+    },
+
+    getZoomTransform() {
+      const svgNode = svg.node();
+      if (!svgNode) return { x: 0, y: 0, k: 1 };
+      const t = d3.zoomTransform(svgNode);
+      return { x: t.x, y: t.y, k: t.k };
     },
 
     destroy() {

@@ -32,6 +32,26 @@ export interface AutoScrollConfig {
   maxSpeedPx: number;
 }
 
+export interface AutoScroller {
+  /** Update pointer Y and start/continue/stop the edge auto-scroll RAF loop. */
+  update: (clientY: number, bounds: ScrollBounds) => void;
+  /** Immediately cancel any running auto-scroll RAF loop. */
+  stop: () => void;
+}
+
+export interface DragListenerOptions {
+  pointerId: number;
+  captureEl: HTMLElement;
+  scroller: HTMLElement | null;
+  /** Return false once the drag session ends so stray events are ignored. */
+  isActive: () => boolean;
+  onMove: (event: PointerEvent) => void;
+  /** Invoked on pointerup (`cancelled = false`) or cancel/Escape/blur/hide (`cancelled = true`). */
+  onEnd: (cancelled: boolean) => void;
+  onScroll: () => void;
+  onResize: () => void;
+}
+
 export function prefersReducedMotion(): boolean {
   return typeof matchMedia !== "undefined" &&
     matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -121,6 +141,180 @@ export function computeAutoScrollSpeed(
     return minSpeedPx + (maxSpeedPx - minSpeedPx) * t * t;
   }
   return 0;
+}
+
+/** Create a dtFactor-normalized RAF edge auto-scroller for an active drag. */
+export function createAutoScroller(opts: {
+  scroller: HTMLElement | null;
+  config: AutoScrollConfig;
+  isActive: () => boolean;
+  onScrollStep: () => void;
+}): AutoScroller {
+  const { scroller, config, isActive, onScrollStep } = opts;
+  let rafId: number | null = null;
+  let lastTs = 0;
+  let speed = 0;
+
+  const stop = () => {
+    speed = 0;
+    if (rafId !== null) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+  };
+
+  const step = (ts: number) => {
+    if (!isActive() || speed === 0) {
+      rafId = null;
+      return;
+    }
+    const dtFactor = Math.min(2.2, Math.max(0.25, (ts - lastTs) / 16.667));
+    lastTs = ts;
+    if (scrollByY(scroller, speed * dtFactor)) {
+      onScrollStep();
+    }
+    if (!isActive() || speed === 0) {
+      rafId = null;
+      return;
+    }
+    rafId = requestAnimationFrame(step);
+  };
+
+  const update = (clientY: number, bounds: ScrollBounds) => {
+    speed = computeAutoScrollSpeed(clientY, bounds, config);
+    if (speed === 0) {
+      if (rafId !== null) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+      return;
+    }
+    if (rafId === null) {
+      lastTs = performance.now();
+      rafId = requestAnimationFrame(step);
+    }
+  };
+
+  return { update, stop };
+}
+
+/** Attach global active-drag listeners (pointermove/up/cancel, iOS non-passive
+ * touchmove scroll-lock, Escape key, blur, visibilitychange, resize, scroll),
+ * toggle `is-board-dragging`, and capture the pointer. Returns an idempotent
+ * teardown function. */
+export function bindDragListeners(opts: DragListenerOptions): () => void {
+  const {
+    pointerId,
+    captureEl,
+    scroller,
+    isActive,
+    onMove,
+    onEnd,
+    onScroll,
+    onResize,
+  } = opts;
+
+  document.documentElement.classList.add("is-board-dragging");
+  try {
+    captureEl.setPointerCapture(pointerId);
+  } catch {
+    // Synthetic/touch-timer starts may not hold an active capturable pointer.
+  }
+
+  let tornDown = false;
+  const scrollTarget: EventTarget = scroller ?? globalThis;
+  const unbind: Array<() => void> = [];
+  const listen = (
+    target: EventTarget,
+    type: string,
+    fn: EventListener,
+    listenerOpts?: AddEventListenerOptions,
+  ) => {
+    target.addEventListener(type, fn, listenerOpts);
+    unbind.push(() => target.removeEventListener(type, fn));
+  };
+
+  const handleUp = (event: Event) => {
+    const pe = event as PointerEvent;
+    if (tornDown || !isActive() || pe.pointerId !== pointerId) return;
+    onEnd(pe.type === "pointercancel");
+  };
+
+  listen(globalThis, "pointermove", (event) => {
+    const pe = event as PointerEvent;
+    if (tornDown || !isActive() || pe.pointerId !== pointerId) return;
+    if (pe.cancelable) pe.preventDefault();
+    onMove(pe);
+  }, { passive: false });
+  listen(globalThis, "pointerup", handleUp);
+  listen(globalThis, "pointercancel", handleUp);
+  listen(globalThis, "touchmove", (event) => {
+    if (!tornDown && isActive() && event.cancelable) event.preventDefault();
+  }, { passive: false });
+  listen(globalThis, "keydown", (event) => {
+    const ke = event as KeyboardEvent;
+    if (tornDown || !isActive() || ke.key !== "Escape") return;
+    ke.preventDefault();
+    onEnd(true);
+  });
+  listen(globalThis, "blur", () => {
+    if (!tornDown && isActive()) onEnd(true);
+  });
+  listen(globalThis, "resize", () => {
+    if (!tornDown && isActive()) onResize();
+  }, { passive: true });
+  listen(scrollTarget, "scroll", () => {
+    if (!tornDown && isActive()) onScroll();
+  }, { passive: true });
+  listen(document, "visibilitychange", () => {
+    if (!tornDown && document.hidden && isActive()) onEnd(true);
+  });
+
+  return () => {
+    if (tornDown) return;
+    tornDown = true;
+    for (const off of unbind) off();
+    document.documentElement.classList.remove("is-board-dragging");
+    try {
+      if (captureEl.hasPointerCapture(pointerId)) {
+        captureEl.releasePointerCapture(pointerId);
+      }
+    } catch {
+      // Ignore if element detached or capture already released.
+    }
+  };
+}
+
+/** Attach lightweight passive listeners while waiting for a pending drag
+ * gesture to commit (touch long-press or mouse threshold pull). */
+export function bindPendingPointer(
+  pointerId: number,
+  onMove: (event: PointerEvent) => void,
+  onCancel: () => void,
+): () => void {
+  const handleMove = (event: PointerEvent) => {
+    if (event.pointerId !== pointerId) return;
+    onMove(event);
+  };
+  const handleEnd = (event: Event) => {
+    if (
+      "pointerId" in event &&
+      (event as PointerEvent).pointerId !== pointerId
+    ) {
+      return;
+    }
+    onCancel();
+  };
+  globalThis.addEventListener("pointermove", handleMove, { passive: true });
+  globalThis.addEventListener("pointerup", handleEnd);
+  globalThis.addEventListener("pointercancel", handleEnd);
+  globalThis.addEventListener("blur", handleEnd);
+  return () => {
+    globalThis.removeEventListener("pointermove", handleMove);
+    globalThis.removeEventListener("pointerup", handleEnd);
+    globalThis.removeEventListener("pointercancel", handleEnd);
+    globalThis.removeEventListener("blur", handleEnd);
+  };
 }
 
 /** Capture visual bounding rects for a set of keyed elements.

@@ -139,6 +139,7 @@ export function createSvg(node: HTMLElement, config: Config) {
 export function createZoomBehavior(
   svg: d3.Selection<SVGSVGElement, unknown, null, undefined>,
   g: d3.Selection<SVGGElement, unknown, null, undefined>,
+  onZoomTransform?: (t: { x: number; y: number; k: number }) => void,
 ) {
   const zoom = d3
     .zoom<SVGSVGElement, unknown>()
@@ -150,6 +151,11 @@ export function createZoomBehavior(
     })
     .on("zoom", (event) => {
       g.attr("transform", event.transform.toString());
+      onZoomTransform?.({
+        x: event.transform.x,
+        y: event.transform.y,
+        k: event.transform.k,
+      });
     });
   svg.call(zoom);
   // Disarm d3's built-in double-click zoom: node dbl-click is focus mode.

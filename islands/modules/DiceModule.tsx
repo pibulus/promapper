@@ -21,8 +21,8 @@ import {
   conversationData,
   isViewingShared,
 } from "@signals/conversationStore.ts";
-import { hideModule } from "@signals/moduleStore.ts";
 import { showToast } from "@utils/toast.ts";
+import CardHeader from "../../components/CardHeader.tsx";
 
 export type DieType = "d4" | "d6" | "d8" | "d10" | "d12" | "d20" | "d100";
 export type RollMode = "norm" | "adv" | "dis";
@@ -213,53 +213,42 @@ export default function DiceModule(
 
   return (
     <div class="dashboard-card dice-card">
-      <div class="dashboard-card-header">
-        <div class="card-header-title">
-          <span class="card-header-icon" aria-hidden="true">
-            <i class="fa fa-dice-five"></i>
-          </span>
-          <h3 class="card-header-heading">Dice</h3>
-        </div>
-        <div class="card-header-actions">
-          {roll && !isViewingShared.value && (
-            <button
-              type="button"
-              onClick={logRollToNotes}
-              onMouseEnter={soundHover}
-              class="cursor-pointer"
-              data-tip="Save roll to Notes"
-              aria-label="Save roll to Notes"
-            >
-              <i class="fa fa-note-sticky" aria-hidden="true"></i>
-            </button>
-          )}
-          {history.value.length > 0 && (
-            <button
-              type="button"
-              onClick={clearHistory}
-              onMouseEnter={soundHover}
-              class="cursor-pointer"
-              data-tip="Clear history"
-              aria-label="Clear history"
-            >
-              <i class="fa fa-broom" aria-hidden="true"></i>
-            </button>
-          )}
-          {sizeControl}
-          {!isViewingShared.value && (
-            <button
-              type="button"
-              onClick={() => (onHide ? onHide() : hideModule("dice"))}
-              class="card-header-btn--ghost"
-              data-tip="Hide card"
-              data-tip-align="right"
-              aria-label="Hide Dice card"
-            >
-              <i class="fa fa-xmark" aria-hidden="true"></i>
-            </button>
-          )}
-        </div>
-      </div>
+      <CardHeader
+        icon="fa-dice-five"
+        title="Dice"
+        actions={
+          <>
+            {roll && !isViewingShared.value && (
+              <button
+                type="button"
+                onClick={logRollToNotes}
+                onMouseEnter={soundHover}
+                class="cursor-pointer"
+                data-tip="Save roll to Notes"
+                aria-label="Save roll to Notes"
+              >
+                <i class="fa fa-note-sticky" aria-hidden="true"></i>
+              </button>
+            )}
+            {history.value.length > 0 && (
+              <button
+                type="button"
+                onClick={clearHistory}
+                onMouseEnter={soundHover}
+                class="cursor-pointer"
+                data-tip="Clear history"
+                aria-label="Clear history"
+              >
+                <i class="fa fa-broom" aria-hidden="true"></i>
+              </button>
+            )}
+          </>
+        }
+        sizeControl={sizeControl}
+        hideControl={!isViewingShared.value
+          ? { moduleId: "dice", label: "Hide Dice card", onHide }
+          : undefined}
+      />
 
       <div class="dashboard-card-body dice-body">
         {/* Active Roll Showcase Stage */}

@@ -5,6 +5,7 @@
  * - Velocity-sensitive ink pen, multiply pastel highlighter, draggable sticky notes,
  *   stroke/card eraser, undo history, Topic Map card stamping, and 2x PNG export.
  * - Direct pointer coalescing + rAF drawing (0 Preact re-renders per pointer move).
+ * - External camera viewport sync (`syncViewport`) for 60fps zoom-locked overlay mode.
  * - CRDT-friendly `{ elements, appState }` wire format synced via PartyKit/DO.
  */
 
@@ -24,10 +25,27 @@ import {
   type SketchStroke,
   type SketchTopicInput,
 } from "@core/realtime/whiteboardScene.ts";
+import {
+  activeElementsCount,
+  clamp,
+  exportSceneToPng,
+  findNoteAtPoint,
+  measureNoteBox,
+  renderElements,
+  screenPointToWorld,
+  serializeScene,
+  strokeHitByPoint,
+  type ViewportTransform,
+  WARM_INK,
+  worldPointToScreen,
+} from "../utils/sketch/canvasRenderer.ts";
+import SketchToolbar, {
+  type SketchTool,
+} from "../components/SketchToolbar.tsx";
 import { showToast, showUndoToast } from "../utils/toast.ts";
 import { soundBloom, soundTick, soundToggle } from "@utils/sound.ts";
 
-export type SketchTool = "pen" | "marker" | "note" | "eraser";
+export type { SketchTool };
 
 export interface SketchPadHandle {
   exportPng: () => Promise<Blob | null>;
@@ -37,9 +55,11 @@ export interface SketchPadHandle {
   getScene: () => string;
   loadScene: (scene: string | undefined) => void;
   getCanvas: () => HTMLCanvasElement | null;
+  /** Sync external camera transform (e.g. D3 node map) without Preact re-renders. */
+  syncViewport: (t: ViewportTransform) => void;
 }
 
-interface SharedWhiteboardProps {
+export interface SharedWhiteboardProps {
   roomId: string;
   initialScene?: string;
   readOnly?: boolean;
@@ -47,6 +67,8 @@ interface SharedWhiteboardProps {
   overlayMode?: boolean;
   /** In overlayMode, false renders marks passively with pointer-events disabled. */
   interactive?: boolean;
+  /** Initial external camera transform when synced to an underlying D3 map. */
+  initialViewport?: ViewportTransform;
   topics?: SketchTopicInput[];
   onSceneChange?: (scene: string) => void;
   onCountChange?: (count: number) => void;
@@ -68,8 +90,6 @@ interface EditingNoteState {
   initialText: string;
 }
 
-const WARM_PAPER = "#fffdf5";
-const WARM_INK = "#1f1c18";
 const DEFAULT_PEN_COLORS = ["#1f1c18", "#ff3d9a", "#ff6a1a", "#2f6bff"];
 const DEFAULT_MARKER_COLORS = ["#ffe600", "#ff99cc", "#ffbe7a", "#8ce6ff"];
 const PEN_LABELS = ["Charcoal ink", "Hero ink", "Companion ink", "Spark ink"];
@@ -95,289 +115,14 @@ function readThemePalette(
 const PEN_THIN = 4.6;
 const PEN_BOLD = 8.8;
 const MARKER_SIZE = 22;
-const NOTE_WIDTH = 186;
-const NOTE_PAD_X = 12;
-const NOTE_PAD_Y = 10;
-const NOTE_LINE_H = 17;
-const NOTE_FONT = '600 13px "Inter", system-ui, sans-serif';
 const MAX_UNDO = 50;
-
-function activeElementsCount(elements: SketchElement[]): number {
-  let n = 0;
-  for (const el of elements) {
-    if (!el.isDeleted) n++;
-  }
-  return n;
-}
-
-function serializeScene(elements: SketchElement[]): string {
-  return JSON.stringify({
-    elements,
-    appState: { viewBackgroundColor: WARM_PAPER },
-  });
-}
-
-function clamp(n: number, min: number, max: number): number {
-  return Math.max(min, Math.min(max, n));
-}
-
-function wrapNoteLines(
-  ctx: CanvasRenderingContext2D,
-  note: SketchNote,
-): string[] {
-  const full = note.emoji ? `${note.emoji} ${note.text}`.trim() : note.text;
-  if (!full) return [""];
-  const maxWidth = NOTE_WIDTH - NOTE_PAD_X * 2;
-  ctx.save();
-  ctx.font = NOTE_FONT;
-  const lines: string[] = [];
-  for (const paragraph of full.split("\n")) {
-    const words = paragraph.split(/\s+/).filter(Boolean);
-    if (words.length === 0) {
-      lines.push("");
-      continue;
-    }
-    let current = "";
-    for (const word of words) {
-      const candidate = current ? `${current} ${word}` : word;
-      if (ctx.measureText(candidate).width <= maxWidth) {
-        current = candidate;
-        continue;
-      }
-      if (current) {
-        lines.push(current);
-        current = word;
-      } else {
-        // Long unbroken word: slice by character width cleanly.
-        let chunk = "";
-        for (const ch of word) {
-          if (ctx.measureText(chunk + ch).width > maxWidth && chunk) {
-            lines.push(chunk);
-            chunk = ch;
-          } else {
-            chunk += ch;
-          }
-        }
-        current = chunk;
-      }
-    }
-    if (current) lines.push(current);
-  }
-  ctx.restore();
-  return lines.length > 0 ? lines : [""];
-}
-
-function measureNoteBox(
-  ctx: CanvasRenderingContext2D,
-  note: SketchNote,
-): { x: number; y: number; w: number; h: number; lines: string[] } {
-  const lines = wrapNoteLines(ctx, note);
-  const h = Math.max(46, NOTE_PAD_Y * 2 + lines.length * NOTE_LINE_H);
-  return { x: note.x, y: note.y, w: NOTE_WIDTH, h, lines };
-}
-
-function drawRoundedRectPath(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  r: number,
-): void {
-  const radius = Math.min(r, w / 2, h / 2);
-  ctx.beginPath();
-  ctx.moveTo(x + radius, y);
-  ctx.arcTo(x + w, y, x + w, y + h, radius);
-  ctx.arcTo(x + w, y + h, x, y + h, radius);
-  ctx.arcTo(x, y + h, x, y, radius);
-  ctx.arcTo(x, y, x + w, y, radius);
-  ctx.closePath();
-}
-
-function drawMarkerStroke(
-  ctx: CanvasRenderingContext2D,
-  pts: SketchPoint[],
-  color: string,
-  size: number,
-): void {
-  if (pts.length === 0) return;
-  ctx.save();
-  ctx.globalCompositeOperation = "multiply";
-  ctx.globalAlpha = 0.42;
-  ctx.strokeStyle = color;
-  ctx.fillStyle = color;
-  ctx.lineWidth = size;
-  ctx.lineCap = "round";
-  ctx.lineJoin = "round";
-  if (pts.length === 1) {
-    ctx.beginPath();
-    ctx.arc(pts[0][0], pts[0][1], size / 2, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-    return;
-  }
-  ctx.beginPath();
-  ctx.moveTo(pts[0][0], pts[0][1]);
-  for (let i = 1; i < pts.length - 1; i++) {
-    const mx = (pts[i][0] + pts[i + 1][0]) / 2;
-    const my = (pts[i][1] + pts[i + 1][1]) / 2;
-    ctx.quadraticCurveTo(pts[i][0], pts[i][1], mx, my);
-  }
-  const last = pts[pts.length - 1];
-  ctx.lineTo(last[0], last[1]);
-  ctx.stroke();
-  ctx.restore();
-}
-
-function drawPenStroke(
-  ctx: CanvasRenderingContext2D,
-  pts: SketchPoint[],
-  color: string,
-  size: number,
-): void {
-  if (pts.length === 0) return;
-  ctx.save();
-  ctx.strokeStyle = color;
-  ctx.fillStyle = color;
-  ctx.lineCap = "round";
-  ctx.lineJoin = "round";
-  if (pts.length === 1) {
-    ctx.beginPath();
-    ctx.arc(pts[0][0], pts[0][1], Math.max(1.2, size * 0.55), 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-    return;
-  }
-  if (pts.length === 2) {
-    ctx.lineWidth = size;
-    ctx.beginPath();
-    ctx.moveTo(pts[0][0], pts[0][1]);
-    ctx.lineTo(pts[1][0], pts[1][1]);
-    ctx.stroke();
-    ctx.restore();
-    return;
-  }
-  let prevX = pts[0][0];
-  let prevY = pts[0][1];
-  let smoothW = size;
-  for (let i = 1; i < pts.length - 1; i++) {
-    const mx = (pts[i][0] + pts[i + 1][0]) / 2;
-    const my = (pts[i][1] + pts[i + 1][1]) / 2;
-    const dist = Math.hypot(mx - prevX, my - prevY);
-    const targetW = size * clamp(1.14 - dist * 0.012, 0.78, 1.14);
-    smoothW = smoothW * 0.6 + targetW * 0.4;
-    ctx.lineWidth = smoothW;
-    ctx.beginPath();
-    ctx.moveTo(prevX, prevY);
-    ctx.quadraticCurveTo(pts[i][0], pts[i][1], mx, my);
-    ctx.stroke();
-    prevX = mx;
-    prevY = my;
-  }
-  const last = pts[pts.length - 1];
-  ctx.lineWidth = smoothW * 0.92;
-  ctx.beginPath();
-  ctx.moveTo(prevX, prevY);
-  ctx.lineTo(last[0], last[1]);
-  ctx.stroke();
-  ctx.restore();
-}
-
-function drawNoteCard(
-  ctx: CanvasRenderingContext2D,
-  note: SketchNote,
-): void {
-  const box = measureNoteBox(ctx, note);
-  ctx.save();
-  // Soft warm-ink edge
-  drawRoundedRectPath(ctx, box.x + 2, box.y + 2, box.w, box.h, 10);
-  ctx.fillStyle = "rgba(31, 28, 24, 0.14)";
-  ctx.fill();
-
-  // Cream card base + subtle 18% topic wash if colored
-  drawRoundedRectPath(ctx, box.x, box.y, box.w, box.h, 10);
-  ctx.fillStyle = WARM_PAPER;
-  ctx.fill();
-  if (note.color) {
-    ctx.save();
-    ctx.globalAlpha = 0.2;
-    ctx.fillStyle = note.color;
-    ctx.fill();
-    ctx.restore();
-  }
-  ctx.lineWidth = 1.5;
-  ctx.strokeStyle = WARM_INK;
-  ctx.stroke();
-
-  // Warm charcoal text lines
-  ctx.font = NOTE_FONT;
-  ctx.fillStyle = WARM_INK;
-  ctx.textBaseline = "top";
-  for (let i = 0; i < box.lines.length; i++) {
-    ctx.fillText(
-      box.lines[i],
-      box.x + NOTE_PAD_X,
-      box.y + NOTE_PAD_Y + i * NOTE_LINE_H,
-      box.w - NOTE_PAD_X * 2,
-    );
-  }
-  ctx.restore();
-}
-
-function renderElements(
-  ctx: CanvasRenderingContext2D,
-  elements: SketchElement[],
-  activeStroke: SketchStroke | null,
-  editingId?: string,
-): void {
-  const all = activeStroke ? [...elements, activeStroke] : elements;
-  for (const el of all) {
-    if (isSketchStroke(el) && el.tool === "marker") {
-      drawMarkerStroke(ctx, el.points, el.color, el.size);
-    }
-  }
-  for (const el of all) {
-    if (isSketchNote(el) && el.id !== editingId) {
-      drawNoteCard(ctx, el);
-    }
-  }
-  for (const el of all) {
-    if (isSketchStroke(el) && el.tool === "pen") {
-      drawPenStroke(ctx, el.points, el.color, el.size);
-    }
-  }
-}
-
-function pointToSegmentDistance(
-  p: SketchPoint,
-  a: SketchPoint,
-  b: SketchPoint,
-): number {
-  const dx = b[0] - a[0];
-  const dy = b[1] - a[1];
-  const lenSq = dx * dx + dy * dy;
-  if (lenSq === 0) return Math.hypot(p[0] - a[0], p[1] - a[1]);
-  const t = clamp(((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / lenSq, 0, 1);
-  return Math.hypot(p[0] - (a[0] + t * dx), p[1] - (a[1] + t * dy));
-}
-
-function strokeHitByPoint(stroke: SketchStroke, p: SketchPoint): boolean {
-  const thresh = Math.max(12, stroke.size * 0.7 + 8);
-  const pts = stroke.points;
-  if (pts.length === 1) {
-    return Math.hypot(p[0] - pts[0][0], p[1] - pts[0][1]) <= thresh;
-  }
-  for (let i = 1; i < pts.length; i++) {
-    if (pointToSegmentDistance(p, pts[i - 1], pts[i]) <= thresh) return true;
-  }
-  return false;
-}
 
 export default function SharedWhiteboard({
   initialScene,
   readOnly = false,
   overlayMode = false,
   interactive = true,
+  initialViewport,
   topics = [],
   onSceneChange,
   onCountChange,
@@ -394,6 +139,9 @@ export default function SharedWhiteboard({
   const activeStrokeRef = useRef<SketchStroke | null>(null);
   const undoStackRef = useRef<UndoDiff[][]>([]);
   const panRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const externalViewportRef = useRef<ViewportTransform | null>(
+    overlayMode && initialViewport ? { ...initialViewport } : null,
+  );
   const sizeRef = useRef<{ w: number; h: number }>({ w: 800, h: 480 });
   const spaceDownRef = useRef(false);
   const touchPointsRef = useRef<Map<number, { x: number; y: number }>>(
@@ -443,6 +191,7 @@ export default function SharedWhiteboard({
       globalThis.removeEventListener("promapper:theme-change", syncPalette);
     };
   }, []);
+
   const [activeCount, setActiveCount] = useState<number>(() =>
     activeElementsCount(elementsRef.current)
   );
@@ -455,6 +204,7 @@ export default function SharedWhiteboard({
     onCountChange,
     topics,
     readOnly,
+    overlayMode,
     tool,
     penColor,
     markerColor,
@@ -466,6 +216,7 @@ export default function SharedWhiteboard({
     onCountChange,
     topics,
     readOnly,
+    overlayMode,
     tool,
     penColor,
     markerColor,
@@ -476,6 +227,19 @@ export default function SharedWhiteboard({
   function getScale(): number {
     const w = sizeRef.current.w;
     return w < 720 ? Math.max(0.58, w / 720) : 1;
+  }
+
+  function hasExternalViewport(): boolean {
+    return callbacksRef.current.overlayMode &&
+      externalViewportRef.current !== null;
+  }
+
+  function getActiveViewport(): ViewportTransform {
+    const ext = externalViewportRef.current;
+    if (callbacksRef.current.overlayMode && ext) {
+      return { x: ext.x, y: ext.y, k: Math.max(0.1, ext.k) };
+    }
+    return { x: panRef.current.x, y: panRef.current.y, k: getScale() };
   }
 
   function scheduleRedraw() {
@@ -503,15 +267,14 @@ export default function SharedWhiteboard({
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-    const scale = getScale();
-    const pan = panRef.current;
+    const vp = getActiveViewport();
     ctx.setTransform(
-      dpr * scale,
+      dpr * vp.k,
       0,
       0,
-      dpr * scale,
-      dpr * pan.x,
-      dpr * pan.y,
+      dpr * vp.k,
+      dpr * vp.x,
+      dpr * vp.y,
     );
     renderElements(
       ctx,
@@ -521,6 +284,31 @@ export default function SharedWhiteboard({
         ? callbacksRef.current.editingNote.id
         : undefined,
     );
+  }
+
+  function syncViewport(t: ViewportTransform) {
+    externalViewportRef.current = { x: t.x, y: t.y, k: t.k };
+    scheduleRedraw();
+
+    // Reposition open note textarea only if a note editor happens to be open
+    // while zooming (zero Preact state updates during normal 60fps zoom/pan!).
+    const editing = callbacksRef.current.editingNote;
+    if (editing) {
+      const vp = getActiveViewport();
+      const { w, h } = sizeRef.current;
+      const [rawSx, rawSy] = worldPointToScreen(
+        editing.worldX,
+        editing.worldY,
+        vp,
+      );
+      const nextSx = Math.round(clamp(rawSx, 10, Math.max(10, w - 196)));
+      const nextSy = Math.round(clamp(rawSy, 10, Math.max(10, h - 92)));
+      if (nextSx !== editing.screenX || nextSy !== editing.screenY) {
+        setEditingNote((prev) =>
+          prev ? { ...prev, screenX: nextSx, screenY: nextSy } : null
+        );
+      }
+    }
   }
 
   function syncCounts() {
@@ -569,29 +357,13 @@ export default function SharedWhiteboard({
     const scaleY = rect.height > 0 ? sizeRef.current.h / rect.height : 1;
     const sx = (clientX - rect.left) * scaleX;
     const sy = (clientY - rect.top) * scaleY;
-    const scale = getScale();
-    return [
-      (sx - panRef.current.x) / scale,
-      (sy - panRef.current.y) / scale,
-    ];
+    return screenPointToWorld(sx, sy, getActiveViewport());
   }
 
   function hitNoteAt(wx: number, wy: number): SketchNote | null {
-    const canvas = canvasRef.current;
-    const ctx = canvas?.getContext("2d");
+    const ctx = canvasRef.current?.getContext("2d");
     if (!ctx) return null;
-    const els = elementsRef.current;
-    for (let i = els.length - 1; i >= 0; i--) {
-      const el = els[i];
-      if (!isSketchNote(el)) continue;
-      const box = measureNoteBox(ctx, el);
-      if (
-        wx >= box.x && wx <= box.x + box.w && wy >= box.y && wy <= box.y + box.h
-      ) {
-        return el;
-      }
-    }
-    return null;
+    return findNoteAtPoint(ctx, elementsRef.current, wx, wy);
   }
 
   function openNoteEditorAt(
@@ -600,20 +372,13 @@ export default function SharedWhiteboard({
     existing?: SketchNote | null,
   ) {
     if (callbacksRef.current.readOnly) return;
-    const scale = getScale();
+    const vp = getActiveViewport();
     const { w, h } = sizeRef.current;
     const targetWX = existing ? existing.x : wx;
     const targetWY = existing ? existing.y : wy;
-    const sx = clamp(
-      targetWX * scale + panRef.current.x,
-      10,
-      Math.max(10, w - 196),
-    );
-    const sy = clamp(
-      targetWY * scale + panRef.current.y,
-      10,
-      Math.max(10, h - 92),
-    );
+    const [rawSx, rawSy] = worldPointToScreen(targetWX, targetWY, vp);
+    const sx = clamp(rawSx, 10, Math.max(10, w - 196));
+    const sy = clamp(rawSy, 10, Math.max(10, h - 92));
     setEditingNote({
       mode: existing ? "edit" : "create",
       id: existing?.id,
@@ -745,7 +510,7 @@ export default function SharedWhiteboard({
       showToast("Map some topics first to drop them here", "warning");
       return 0;
     }
-    const logicalWidth = sizeRef.current.w / getScale();
+    const logicalWidth = sizeRef.current.w / getActiveViewport().k;
     const added = buildTopicNotes(list, elementsRef.current, logicalWidth);
     if (added.length === 0) {
       showToast("All topics are already on the pad", "info");
@@ -776,73 +541,10 @@ export default function SharedWhiteboard({
 
   async function handleExportPng(): Promise<Blob | null> {
     if (!IS_BROWSER) return null;
-    const active = elementsRef.current.filter((e) => !e.isDeleted);
-    const exportScale = 2;
-    const logicalW = Math.max(320, Math.round(sizeRef.current.w / getScale()));
-    const logicalH = Math.max(240, Math.round(sizeRef.current.h / getScale()));
-
-    const off = document.createElement("canvas");
-    const ctx = off.getContext("2d");
-    if (!ctx) return null;
-
-    let minX = 0;
-    let minY = 0;
-    let maxX = logicalW;
-    let maxY = logicalH;
-
-    if (active.length > 0) {
-      minX = Infinity;
-      minY = Infinity;
-      maxX = -Infinity;
-      maxY = -Infinity;
-      for (const el of active) {
-        if (isSketchStroke(el)) {
-          const pad = el.size / 2 + 12;
-          for (const [px, py] of el.points) {
-            minX = Math.min(minX, px - pad);
-            minY = Math.min(minY, py - pad);
-            maxX = Math.max(maxX, px + pad);
-            maxY = Math.max(maxY, py + pad);
-          }
-        } else if (isSketchNote(el)) {
-          const box = measureNoteBox(ctx, el);
-          minX = Math.min(minX, box.x - 16);
-          minY = Math.min(minY, box.y - 16);
-          maxX = Math.max(maxX, box.x + box.w + 16);
-          maxY = Math.max(maxY, box.y + box.h + 16);
-        }
-      }
-      minX = Math.min(0, Math.floor(minX));
-      minY = Math.min(0, Math.floor(minY));
-      maxX = Math.max(logicalW, Math.ceil(maxX));
-      maxY = Math.max(logicalH, Math.ceil(maxY));
-    }
-
-    const outW = Math.min(3200, Math.max(320, Math.round(maxX - minX)));
-    const outH = Math.min(2400, Math.max(240, Math.round(maxY - minY)));
-    off.width = outW * exportScale;
-    off.height = outH * exportScale;
-
-    ctx.setTransform(exportScale, 0, 0, exportScale, 0, 0);
-    ctx.fillStyle = WARM_PAPER;
-    ctx.fillRect(0, 0, outW, outH);
-
-    // Subtle 24px drafting paper dot grid matching canvas
-    ctx.fillStyle = "rgba(31, 28, 24, 0.12)";
-    for (let x = 12; x < outW; x += 24) {
-      for (let y = 12; y < outH; y += 24) {
-        ctx.beginPath();
-        ctx.arc(x, y, 1, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-
-    ctx.translate(-minX, -minY);
-    renderElements(ctx, elementsRef.current, null);
-
-    return await new Promise<Blob | null>((resolve) => {
-      off.toBlob((blob) => resolve(blob), "image/png");
-    });
+    const vp = getActiveViewport();
+    const logicalW = Math.max(320, Math.round(sizeRef.current.w / vp.k));
+    const logicalH = Math.max(240, Math.round(sizeRef.current.h / vp.k));
+    return await exportSceneToPng(elementsRef.current, logicalW, logicalH);
   }
 
   // Expose imperative handle cleanly to DashboardIsland & ForceDirectedGraph
@@ -863,6 +565,7 @@ export default function SharedWhiteboard({
         drawCanvas();
       },
       getCanvas: () => canvasRef.current,
+      syncViewport,
     };
     padRef.current = handle;
     return () => {
@@ -950,6 +653,7 @@ export default function SharedWhiteboard({
       if (!wrapRef.current?.contains(target ?? document.activeElement)) return;
 
       if (e.code === "Space") {
+        if (hasExternalViewport()) return;
         e.preventDefault();
         spaceDownRef.current = true;
         return;
@@ -986,20 +690,21 @@ export default function SharedWhiteboard({
   }, []);
 
   function eraseAtWorld(wx: number, wy: number) {
-    const canvas = canvasRef.current;
-    const ctx = canvas?.getContext("2d");
+    const ctx = canvasRef.current?.getContext("2d");
     const els = elementsRef.current;
+    const vp = getActiveViewport();
+    const notePad = 4 / Math.max(0.25, vp.k);
     let changed = false;
     for (let i = els.length - 1; i >= 0; i--) {
       const el = els[i];
       if (el.isDeleted) continue;
       let hit = false;
       if (isSketchStroke(el)) {
-        hit = strokeHitByPoint(el, [wx, wy]);
+        hit = strokeHitByPoint(el, [wx, wy], vp.k);
       } else if (isSketchNote(el) && ctx) {
         const box = measureNoteBox(ctx, el);
-        hit = wx >= box.x - 4 && wx <= box.x + box.w + 4 &&
-          wy >= box.y - 4 && wy <= box.y + box.h + 4;
+        hit = wx >= box.x - notePad && wx <= box.x + box.w + notePad &&
+          wy >= box.y - notePad && wy <= box.y + box.h + notePad;
       }
       if (hit) {
         modeRef.current.eraseBatch.push({ id: el.id, before: el });
@@ -1028,11 +733,19 @@ export default function SharedWhiteboard({
       // Non-active or synthetic pointer IDs cannot be captured
     }
 
-    // Two-finger touch pans cleanly without dropping an accidental ink dot
+    const externalCam = hasExternalViewport();
+
+    // Two-finger touch pans standalone canvas cleanly without dropping an ink dot.
+    // Under external camera (D3 map), ignore internal pan so overlay never drifts.
     if (e.pointerType === "touch") {
       touchPointsRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (touchPointsRef.current.size >= 2) {
         activeStrokeRef.current = null;
+        if (externalCam) {
+          modeRef.current = { kind: "idle", pointerId: -1, eraseBatch: [] };
+          scheduleRedraw();
+          return;
+        }
         const pts = [...touchPointsRef.current.values()];
         const cx = (pts[0].x + pts[1].x) / 2;
         const cy = (pts[0].y + pts[1].y) / 2;
@@ -1047,8 +760,9 @@ export default function SharedWhiteboard({
       }
     }
 
-    // Space + drag or middle-mouse pans in any mode (including readOnly snapshots!)
+    // Space + drag or middle-mouse pans standalone canvas (including readOnly snapshots)
     if (e.button === 1 || spaceDownRef.current || readOnly) {
+      if (externalCam) return;
       modeRef.current = {
         kind: "pan",
         pointerId: e.pointerId,
@@ -1100,13 +814,18 @@ export default function SharedWhiteboard({
     }
 
     const activeTool = tool === "marker" ? "marker" : "pen";
+    const baseSize = activeTool === "marker" ? MARKER_SIZE : penSize;
+    const vp = getActiveViewport();
+    // In external-camera overlay mode, store nib thickness in world units so
+    // strokes match the chosen nib right now AND scale lockstep with nodes.
+    const strokeSize = externalCam ? clamp(baseSize / vp.k, 1, 64) : baseSize;
     const stroke: SketchStroke = {
       id: `s_${crypto.randomUUID().slice(0, 8)}`,
       version: 1,
       type: "stroke",
       tool: activeTool,
       color: activeTool === "marker" ? markerColor : penColor,
-      size: activeTool === "marker" ? MARKER_SIZE : penSize,
+      size: strokeSize,
       points: [[Math.round(wx * 2) / 2, Math.round(wy * 2) / 2]],
     };
     activeStrokeRef.current = stroke;
@@ -1181,10 +900,11 @@ export default function SharedWhiteboard({
         : [e];
       const list = events.length > 0 ? events : [e];
       const pts = activeStrokeRef.current.points;
+      const minStep = Math.max(0.5, 2 / Math.max(0.25, getActiveViewport().k));
       for (const pe of list) {
         const [wx, wy] = screenToWorld(pe.clientX, pe.clientY);
         const last = pts[pts.length - 1];
-        if (!last || Math.hypot(wx - last[0], wy - last[1]) >= 2) {
+        if (!last || Math.hypot(wx - last[0], wy - last[1]) >= minStep) {
           pts.push([Math.round(wx * 2) / 2, Math.round(wy * 2) / 2]);
         }
       }
@@ -1215,6 +935,8 @@ export default function SharedWhiteboard({
       // Ignore already-released pointer
     }
 
+    const tapThreshWorld = 8 / Math.max(0.25, getActiveViewport().k);
+
     if (mode.kind === "draw" && activeStrokeRef.current) {
       const done = activeStrokeRef.current;
       activeStrokeRef.current = null;
@@ -1223,7 +945,7 @@ export default function SharedWhiteboard({
           Math.hypot(
               done.points[1][0] - done.points[0][0],
               done.points[1][1] - done.points[0][1],
-            ) < 8);
+            ) < tapThreshWorld);
       if (e.pointerType !== "mouse" && isTinyTap) {
         const hit = hitNoteAt(done.points[0][0], done.points[0][1]);
         const prevTap = lastTapRef.current;
@@ -1311,7 +1033,8 @@ export default function SharedWhiteboard({
     } else if (mode.kind === "new-note" && mode.dragStartWorld) {
       const [wx, wy] = screenToWorld(e.clientX, e.clientY);
       if (
-        Math.hypot(wx - mode.dragStartWorld[0], wy - mode.dragStartWorld[1]) < 8
+        Math.hypot(wx - mode.dragStartWorld[0], wy - mode.dragStartWorld[1]) <
+          tapThreshWorld
       ) {
         openNoteEditorAt(wx, wy, null);
       }
@@ -1402,191 +1125,30 @@ export default function SharedWhiteboard({
           </div>
         )
         : (
-          <div
-            class="sketch-dock"
-            role="toolbar"
-            aria-label="Sketch tools"
-            onPointerDown={(e) => e.stopPropagation()}
-          >
-            <div class="sketch-dock__group">
-              <button
-                type="button"
-                class={`sketch-tool-btn${tool === "pen" ? " is-active" : ""}`}
-                onClick={() => {
-                  soundTick();
-                  setTool("pen");
-                }}
-                aria-pressed={tool === "pen"}
-                aria-label="Ink pen"
-                data-tip="Pen (P)"
-              >
-                <svg
-                  width="14"
-                  height="14"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <path d="M12 19l7-7 3 3-7 7-3-3z" />
-                  <path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z" />
-                  <path d="M2 2l7.586 7.586" />
-                </svg>
-              </button>
-
-              <button
-                type="button"
-                class={`sketch-tool-btn${
-                  tool === "marker" ? " is-active" : ""
-                }`}
-                onClick={() => {
-                  soundTick();
-                  setTool("marker");
-                }}
-                aria-pressed={tool === "marker"}
-                aria-label="Highlighter"
-                data-tip="Highlight (H)"
-              >
-                <svg
-                  width="14"
-                  height="14"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <path d="M9 11l-6 6v3h9l3-3" />
-                  <path d="M22 12l-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4" />
-                </svg>
-              </button>
-
-              <button
-                type="button"
-                class={`sketch-tool-btn${tool === "note" ? " is-active" : ""}`}
-                onClick={() => {
-                  soundTick();
-                  setTool("note");
-                }}
-                aria-pressed={tool === "note"}
-                aria-label="Sticky note"
-                data-tip="Note (N)"
-              >
-                <i class="fa fa-note-sticky" aria-hidden="true"></i>
-              </button>
-
-              <button
-                type="button"
-                class={`sketch-tool-btn${
-                  tool === "eraser" ? " is-active" : ""
-                }`}
-                onClick={() => {
-                  soundTick();
-                  setTool("eraser");
-                }}
-                aria-pressed={tool === "eraser"}
-                aria-label="Eraser"
-                data-tip="Erase (E)"
-              >
-                <svg
-                  width="14"
-                  height="14"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <path d="M20 20H7L3 16c-.6-.6-.6-1.5 0-2.1l10-10c.6-.6 1.5-.6 2.1 0l6 6c.6.6.6 1.5 0 2.1L13 20" />
-                  <path d="M6 11l7 7" />
-                </svg>
-              </button>
-            </div>
-
-            {(tool === "pen" || tool === "marker") && (
-              <>
-                <span class="sketch-dock__sep" aria-hidden="true" />
-                <div
-                  class="sketch-dock__group"
-                  role="group"
-                  aria-label="Ink colour"
-                >
-                  {swatches.map((hex, idx) => {
-                    const selected = activeSlot === idx;
-                    return (
-                      <button
-                        key={`${tool}-${idx}`}
-                        type="button"
-                        class={`sketch-swatch${selected ? " is-selected" : ""}`}
-                        style={{ backgroundColor: hex }}
-                        aria-label={swatchLabels[idx] ?? hex}
-                        aria-pressed={selected}
-                        onClick={() => {
-                          soundTick();
-                          if (tool === "marker") setMarkerSlot(idx);
-                          else setPenSlot(idx);
-                        }}
-                      />
-                    );
-                  })}
-                  {tool === "pen" && (
-                    <button
-                      type="button"
-                      class={`sketch-nib-btn${
-                        penSize === PEN_BOLD ? " is-bold" : ""
-                      }`}
-                      onClick={() => {
-                        soundToggle(penSize !== PEN_BOLD);
-                        setPenSize((prev) =>
-                          prev === PEN_THIN ? PEN_BOLD : PEN_THIN
-                        );
-                      }}
-                      aria-label={penSize === PEN_BOLD
-                        ? "Bold nib active — switch to fine"
-                        : "Fine nib active — switch to bold"}
-                      aria-pressed={penSize === PEN_BOLD}
-                      data-tip={penSize === PEN_BOLD ? "Fine nib" : "Bold nib"}
-                    >
-                      <span class="sketch-nib-btn__dot" aria-hidden="true" />
-                    </button>
-                  )}
-                </div>
-              </>
-            )}
-
-            <span class="sketch-dock__sep" aria-hidden="true" />
-
-            <div class="sketch-dock__group">
-              <button
-                type="button"
-                class="sketch-util-btn"
-                onClick={handleUndo}
-                disabled={undoDepth === 0}
-                aria-label="Undo sketch step"
-                data-tip="Undo"
-              >
-                <i class="fa fa-rotate-left" aria-hidden="true"></i>
-              </button>
-              <button
-                type="button"
-                class="sketch-util-btn sketch-util-btn--quiet"
-                onClick={handleClear}
-                disabled={activeCount === 0}
-                aria-label="Clear canvas"
-                data-tip="Clear"
-                data-tip-align="right"
-              >
-                <i class="fa fa-trash-can" aria-hidden="true"></i>
-              </button>
-            </div>
-          </div>
+          <SketchToolbar
+            tool={tool}
+            swatches={swatches}
+            swatchLabels={swatchLabels}
+            activeSlot={activeSlot}
+            isBoldNib={penSize === PEN_BOLD}
+            canUndo={undoDepth > 0}
+            canClear={activeCount > 0}
+            onSelectTool={(nextTool) => {
+              soundTick();
+              setTool(nextTool);
+            }}
+            onSelectSwatch={(idx) => {
+              soundTick();
+              if (tool === "marker") setMarkerSlot(idx);
+              else setPenSlot(idx);
+            }}
+            onToggleNib={() => {
+              soundToggle(penSize !== PEN_BOLD);
+              setPenSize((prev) => (prev === PEN_THIN ? PEN_BOLD : PEN_THIN));
+            }}
+            onUndo={handleUndo}
+            onClear={handleClear}
+          />
         )}
     </div>
   );

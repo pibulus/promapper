@@ -17,8 +17,7 @@ import {
   showPendingAudioFailure,
 } from "@utils/takeRecovery.ts";
 import { resetModules } from "@signals/moduleStore.ts";
-import { ensureApiSession } from "../utils/apiAuth.ts";
-import { enqueueApiRequest } from "../utils/requestQueue.ts";
+import { apiJson, submitAudioWithWhisperRescue } from "@utils/apiClient.ts";
 import { coerceFlowResult } from "../utils/coerceFlowResult.ts";
 import { soundBloom } from "@utils/sound.ts";
 import AudioVisualizer from "./AudioVisualizer.tsx";
@@ -43,10 +42,6 @@ import {
   type DeepgramLiveClient,
 } from "../utils/deepgramLive.ts";
 import { hasProAccess, localWhisperSignal } from "@signals/supporterStore.ts";
-import {
-  hasCachedOfflineWhisper,
-  transcribeWithOfflineWhisper,
-} from "../utils/offlineWhisper.ts";
 import { audioExtForMime } from "../utils/download.ts";
 import { t } from "../utils/i18n.ts";
 
@@ -94,11 +89,14 @@ export default function UploadIsland(
 
   // 40kbps Opus keeps a full 60-minute call under ~18MB (well inside the
   // 25MB upload cap) so the Porch never cuts off a conversation early.
-  const MAX_RECORDING_TIME = hasProAccess.value ? 75 * 60 : 60 * 60;
+  // Reactive so activating a Supporter Pass / BYOK key mid-session updates the ceiling.
+  const maxRecordingTime = useComputed(() =>
+    hasProAccess.value ? 75 * 60 : 60 * 60
+  );
   const WARNING_TIME = 120;
 
   const timeRemaining = useComputed(() =>
-    MAX_RECORDING_TIME - recordingTime.value
+    maxRecordingTime.value - recordingTime.value
   );
   const hasText = useComputed(() => textInput.value.trim().length > 0);
   const primaryLabel = useComputed(() => {
@@ -325,7 +323,7 @@ export default function UploadIsland(
           showTimeWarning.value = true;
         }
 
-        if (recordingTime.value >= MAX_RECORDING_TIME) {
+        if (recordingTime.value >= maxRecordingTime.value) {
           stopRecording();
         }
       }, 1000) as unknown as number;
@@ -463,61 +461,104 @@ export default function UploadIsland(
     }, 1200);
   }
 
+  function postProcessText(
+    text: string,
+    opts?: {
+      signal?: AbortSignal;
+      queued?: boolean;
+      skipSessionCheck?: boolean;
+    },
+  ) {
+    return apiJson(
+      "/api/process",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text }),
+        signal: opts?.signal,
+      },
+      {
+        queued: opts?.queued ?? true,
+        skipSessionCheck: opts?.skipSessionCheck ?? false,
+        fallbackError: "Processing failed",
+      },
+    );
+  }
+
+  function buildProcessAudioFormData(
+    blob: Blob,
+    filename: string,
+    diarize: boolean,
+  ): FormData {
+    const formData = new FormData();
+    formData.append("audio", blob, filename);
+    const speakerCount = expectedSpeakersSignal.value;
+    formData.append("speakerCount", speakerCount);
+    if (shouldPreferDiarization(diarize, speakerCount)) {
+      formData.append("diarize", "1");
+    }
+    return formData;
+  }
+
+  function applyProcessFlowResult(
+    result: unknown,
+    opts: {
+      emptyWarning?: string;
+      onEmpty?: () => void;
+      onApplied?: () => void;
+    } = {},
+  ): boolean {
+    const flowResult = coerceFlowResult(result);
+    if (!flowResult) {
+      throw new Error("Server returned an unexpected response — try again.");
+    }
+
+    if (
+      opts.emptyWarning &&
+      !flowResult.transcript?.text &&
+      flowResult.nodes.length === 0
+    ) {
+      showToast(opts.emptyWarning, "warning");
+      opts.onEmpty?.();
+      return false;
+    }
+
+    resetModules();
+    conversationData.value = flowResult;
+    opts.onApplied?.();
+
+    if (flowResult.warnings.length) {
+      for (const warning of flowResult.warnings) {
+        showToast(warning, "warning");
+      }
+    }
+    soundBloom();
+    showToast(
+      i18n.mappedSuccess(
+        flowResult.actionItems.length,
+        flowResult.nodes.length,
+      ),
+      "success",
+    );
+    return true;
+  }
+
   async function processLiveTranscript(text: string, audioBlob?: Blob) {
     if (isProcessing.value) return;
     isProcessing.value = true;
     if (audioBlob) pendingAudio.value = audioBlob;
 
     try {
-      await ensureApiSession();
-      const result = await enqueueApiRequest(async ({ signal }) => {
-        const response = await fetch("/api/process", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ text }),
-          signal,
-        });
-
-        if (!response.ok) {
-          const error = await response.json();
-          console.error("❌ API error:", error);
-          throw new Error(error.error || "Processing failed");
-        }
-
-        return response.json();
+      const result = await postProcessText(text);
+      applyProcessFlowResult(result, {
+        emptyWarning: i18n.noSpeechWarning,
+        onEmpty: letGoOfPendingAudio,
+        onApplied: () => {
+          letGoOfPendingAudio();
+          liveTranscript.value = "";
+          liveInterim.value = "";
+        },
       });
-
-      const flowResult = coerceFlowResult(result);
-      if (!flowResult) {
-        throw new Error("Server returned an unexpected response — try again.");
-      }
-
-      // If no speech/topics came out of the text
-      if (!flowResult.transcript?.text && flowResult.nodes.length === 0) {
-        showToast(i18n.noSpeechWarning, "warning");
-        letGoOfPendingAudio();
-        return;
-      }
-
-      resetModules();
-      conversationData.value = flowResult;
-      letGoOfPendingAudio();
-      liveTranscript.value = "";
-      liveInterim.value = "";
-
-      if (flowResult.warnings.length) {
-        for (const warning of flowResult.warnings) {
-          showToast(warning, "warning");
-        }
-      }
-      soundBloom();
-      showToast(
-        i18n.mappedSuccess(
-          flowResult.actionItems.length,
-          flowResult.nodes.length,
-        ),
-        "success",
-      );
     } catch (error) {
       console.error("❌ Error processing live transcript:", error);
       showPendingAudioFailure(error, i18n.processFailed);
@@ -532,105 +573,26 @@ export default function UploadIsland(
     pendingAudio.value = audioBlob;
 
     try {
-      await ensureApiSession();
-      const result = await enqueueApiRequest(async ({ signal }) => {
-        if (localWhisperSignal.value) {
-          showToast("Transcribing locally with On-Device Whisper…", "info");
-          const localText = await transcribeWithOfflineWhisper(audioBlob);
-          if (!localText.trim()) {
-            throw new Error(i18n.noSpeechWarning);
-          }
-          const localRes = await fetch("/api/process", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ text: localText }),
+      const ext = audioExtForMime(audioBlob.type);
+      const result = await submitAudioWithWhisperRescue({
+        audioBlob,
+        url: "/api/process",
+        fallbackError: "Processing failed",
+        emptyTranscriptError: i18n.noSpeechWarning,
+        buildCloudBody: () =>
+          buildProcessAudioFormData(audioBlob, `recording.${ext}`, diarize),
+        onLocalTranscript: (localText, { signal }) =>
+          postProcessText(localText, {
             signal,
-          });
-          if (!localRes.ok) {
-            const err = await localRes.json();
-            throw new Error(err.error || "Processing failed");
-          }
-          return localRes.json();
-        }
-
-        const ext = audioExtForMime(audioBlob.type);
-        const formData = new FormData();
-        formData.append("audio", audioBlob, `recording.${ext}`);
-        const speakerCount = expectedSpeakersSignal.value;
-        formData.append("speakerCount", speakerCount);
-        if (shouldPreferDiarization(diarize, speakerCount)) {
-          formData.append("diarize", "1");
-        }
-
-        const response = await fetch("/api/process", {
-          method: "POST",
-          body: formData,
-          signal,
-        });
-
-        if (!response.ok) {
-          const error = await response.json().catch(() => ({}));
-          const canRescueWithLocalWhisper =
-            (response.status === 429 && Boolean(error.use_local_whisper)) ||
-            (response.status >= 500 && (await hasCachedOfflineWhisper()));
-          if (canRescueWithLocalWhisper) {
-            showToast(
-              response.status === 429
-                ? "Cloud audio allowance reached — finishing take on-device…"
-                : "Cloud speech busy — rescuing take on-device…",
-              "info",
-            );
-            const localText = await transcribeWithOfflineWhisper(audioBlob);
-            if (!localText.trim()) {
-              throw new Error(i18n.noSpeechWarning);
-            }
-            const fallbackRes = await fetch("/api/process", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ text: localText }),
-              signal,
-            });
-            if (!fallbackRes.ok) {
-              const fallbackErr = await fallbackRes.json().catch(() => ({}));
-              throw new Error(fallbackErr.error || "Processing failed");
-            }
-            return fallbackRes.json();
-          }
-          console.error("❌ API error:", error);
-          throw new Error(error.error || "Processing failed");
-        }
-
-        return response.json();
+            queued: false,
+            skipSessionCheck: true,
+          }),
       });
-
-      const flowResult = coerceFlowResult(result);
-      if (!flowResult) {
-        throw new Error("Server returned an unexpected response — try again.");
-      }
-
-      // Check if it was empty / silence
-      if (!flowResult.transcript?.text && flowResult.nodes.length === 0) {
-        showToast(i18n.noSpeechWarning, "warning");
-        letGoOfPendingAudio();
-        return;
-      }
-
-      resetModules();
-      conversationData.value = flowResult;
-      letGoOfPendingAudio(); // it landed — the net can let go
-      if (flowResult.warnings.length) {
-        for (const warning of flowResult.warnings) {
-          showToast(warning, "warning");
-        }
-      }
-      soundBloom();
-      showToast(
-        i18n.mappedSuccess(
-          flowResult.actionItems.length,
-          flowResult.nodes.length,
-        ),
-        "success",
-      );
+      applyProcessFlowResult(result, {
+        emptyWarning: i18n.noSpeechWarning,
+        onEmpty: letGoOfPendingAudio,
+        onApplied: letGoOfPendingAudio, // it landed — the net can let go
+      });
     } catch (error) {
       console.error("❌ Error processing audio:", error);
       showPendingAudioFailure(error, i18n.processFailed);
@@ -641,47 +603,15 @@ export default function UploadIsland(
 
   async function handleTextSubmit() {
     if (!hasText.value || isProcessing.value) return;
-
     isProcessing.value = true;
 
     try {
-      await ensureApiSession();
-      const result = await enqueueApiRequest(async ({ signal }) => {
-        const response = await fetch("/api/process", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ text: textInput.value }),
-          signal,
-        });
-
-        if (!response.ok) {
-          const error = await response.json();
-          console.error("❌ API error:", error);
-          throw new Error(error.error || "Processing failed");
-        }
-
-        return response.json();
+      const result = await postProcessText(textInput.value);
+      applyProcessFlowResult(result, {
+        onApplied: () => {
+          textInput.value = "";
+        },
       });
-      const flowResult = coerceFlowResult(result);
-      if (!flowResult) {
-        throw new Error("Server returned an unexpected response — try again.");
-      }
-      resetModules();
-      conversationData.value = flowResult;
-      if (flowResult.warnings.length) {
-        for (const warning of flowResult.warnings) {
-          showToast(warning, "warning");
-        }
-      }
-      soundBloom();
-      textInput.value = "";
-      showToast(
-        i18n.mappedSuccess(
-          flowResult.actionItems.length,
-          flowResult.nodes.length,
-        ),
-        "success",
-      );
     } catch (error) {
       console.error("❌ Error processing text:", error);
       showErrorToast(error, i18n.processFailed);
@@ -691,6 +621,7 @@ export default function UploadIsland(
   }
 
   const TEXT_FILE = /\.(txt|md|markdown|srt|vtt)$/i;
+  const MAX_TEXT_FILE_BYTES = 10 * 1024 * 1024;
 
   const stageFile = (file: File) => {
     isDragActive.value = false;
@@ -699,6 +630,14 @@ export default function UploadIsland(
       return;
     }
     if (file.type.startsWith("text/") || TEXT_FILE.test(file.name)) {
+      if (file.size > MAX_TEXT_FILE_BYTES) {
+        showToast(
+          "That text file is over 10 MB — trim it down or paste the key section instead.",
+          "warning",
+          5000,
+        );
+        return;
+      }
       file.text().then((content) => {
         textInput.value = content;
         selectedFile.value = null;
@@ -726,55 +665,25 @@ export default function UploadIsland(
     isProcessing.value = true;
 
     try {
-      const formData = new FormData();
-      formData.append("audio", file);
-      const speakerCount = expectedSpeakersSignal.value;
-      formData.append("speakerCount", speakerCount);
-      if (shouldPreferDiarization(false, speakerCount)) {
-        formData.append("diarize", "1");
-      }
-
-      await ensureApiSession();
-      const result = await enqueueApiRequest(async ({ signal }) => {
-        const response = await fetch("/api/process", {
-          method: "POST",
-          body: formData,
-          signal,
-        });
-
-        if (!response.ok) {
-          const error = await response.json();
-          throw new Error(error.error || "Processing failed");
-        }
-
-        return response.json();
+      const result = await submitAudioWithWhisperRescue({
+        audioBlob: file,
+        url: "/api/process",
+        fallbackError: "Processing failed",
+        emptyTranscriptError: i18n.noSpeechInFile,
+        buildCloudBody: () => buildProcessAudioFormData(file, file.name, false),
+        onLocalTranscript: (localText, { signal }) =>
+          postProcessText(localText, {
+            signal,
+            queued: false,
+            skipSessionCheck: true,
+          }),
       });
-      const flowResult = coerceFlowResult(result);
-      if (!flowResult) {
-        throw new Error("Server returned an unexpected response — try again.");
-      }
-
-      if (!flowResult.transcript?.text && flowResult.nodes.length === 0) {
-        showToast(i18n.noSpeechInFile, "warning");
-        return;
-      }
-
-      resetModules();
-      conversationData.value = flowResult;
-      if (flowResult.warnings.length) {
-        for (const warning of flowResult.warnings) {
-          showToast(warning, "warning");
-        }
-      }
-      soundBloom();
-      lastUploadName.value = file.name;
-      showToast(
-        i18n.mappedSuccess(
-          flowResult.actionItems.length,
-          flowResult.nodes.length,
-        ),
-        "success",
-      );
+      applyProcessFlowResult(result, {
+        emptyWarning: i18n.noSpeechInFile,
+        onApplied: () => {
+          lastUploadName.value = file.name;
+        },
+      });
     } catch (error) {
       console.error("❌ Error processing audio:", error);
       showErrorToast(error, i18n.processFailed);

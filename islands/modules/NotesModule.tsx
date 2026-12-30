@@ -21,6 +21,7 @@ import { flushPendingSave } from "@core/storage/localStorage.ts";
 import { copyToClipboard, showUndoToast } from "@utils/toast.ts";
 import { resampleIntoFreshMap } from "@utils/resample.ts";
 import { soundBloom, soundTick } from "@utils/sound.ts";
+import CardHeader from "../../components/CardHeader.tsx";
 
 const SAVE_DEBOUNCE_MS = 800;
 
@@ -281,72 +282,63 @@ export default function NotesModule(
   return (
     <div class="w-full h-full">
       <div class="dashboard-card">
-        <div class="dashboard-card-header">
-          <div class="card-header-title">
-            <span class="card-header-icon" aria-hidden="true">
-              <i class="fa fa-note-sticky"></i>
-            </span>
-            <h3 class="card-header-heading">Notes</h3>
-            {tabs.length > 1 && (
-              <span class="card-header-count">{tabs.length}</span>
-            )}
-          </div>
-          <div class="card-header-actions">
-            {!isViewingShared.value && (
-              <button
-                type="button"
-                onClick={addTab}
-                class="cursor-pointer"
-                data-tip="Add note tab"
-                aria-label="Add a new note tab"
-              >
-                <i class="fa fa-plus" aria-hidden="true"></i>
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => {
-                const value = taRef.current?.value ?? "";
-                if (value.trim()) copyToClipboard(value);
-              }}
-              class="cursor-pointer"
-              data-tip="Copy active note"
-              aria-label="Copy active note"
-              disabled={!hasContent.value}
-            >
-              <i class="fa fa-copy" aria-hidden="true"></i>
-            </button>
-            {!isViewingShared.value && (
-              <button
-                type="button"
-                onClick={resampleNotes}
-                class="cursor-pointer"
-                data-tip="Resample note as a new map"
-                aria-label="Resample note as new map"
-                disabled={!hasContent.value}
-              >
-                <i class="fa fa-wand-magic-sparkles" aria-hidden="true"></i>
-              </button>
-            )}
-            {!inFlipCard && sizeControl}
-            {!isViewingShared.value && !inFlipCard && (
+        <CardHeader
+          icon="fa-note-sticky"
+          title="Notes"
+          count={tabs.length > 1 ? tabs.length : undefined}
+          actions={
+            <>
+              {!isViewingShared.value && (
+                <button
+                  type="button"
+                  onClick={addTab}
+                  class="cursor-pointer"
+                  data-tip="Add note tab"
+                  aria-label="Add a new note tab"
+                >
+                  <i class="fa fa-plus" aria-hidden="true"></i>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => {
-                  commit();
-                  if (onHide) onHide();
-                  else hideModule("notes");
+                  const value = taRef.current?.value ?? "";
+                  if (value.trim()) copyToClipboard(value);
                 }}
-                class="card-header-btn--ghost"
-                data-tip="Hide card"
-                data-tip-align="right"
-                aria-label="Hide Notes card"
+                class="cursor-pointer"
+                data-tip="Copy active note"
+                aria-label="Copy active note"
+                disabled={!hasContent.value}
               >
-                <i class="fa fa-xmark" aria-hidden="true"></i>
+                <i class="fa fa-copy" aria-hidden="true"></i>
               </button>
-            )}
-          </div>
-        </div>
+              {!isViewingShared.value && (
+                <button
+                  type="button"
+                  onClick={resampleNotes}
+                  class="cursor-pointer"
+                  data-tip="Resample note as a new map"
+                  aria-label="Resample note as new map"
+                  disabled={!hasContent.value}
+                >
+                  <i class="fa fa-wand-magic-sparkles" aria-hidden="true"></i>
+                </button>
+              )}
+            </>
+          }
+          sizeControl={!inFlipCard ? sizeControl : undefined}
+          hideControl={!isViewingShared.value && !inFlipCard
+            ? {
+              moduleId: "notes",
+              label: "Hide Notes card",
+              onHide: () => {
+                commit();
+                if (onHide) onHide();
+                else hideModule("notes");
+              },
+            }
+            : undefined}
+        />
 
         {/* Multi-note tab strip (always accessible for fast collecting) */}
         {(tabs.length > 1 || !isViewingShared.value) && (

@@ -11,6 +11,7 @@
 
 import { useComputed, useSignal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
+import type { ActionItem } from "@core/types/action-item.ts";
 import { toggleActionItemInList } from "@core/orchestration/conversation-ops.ts";
 import { usePointerSortable } from "@utils/usePointerSortable.ts";
 import { hapticBump, hapticTap } from "@utils/haptics.ts";
@@ -31,25 +32,12 @@ import {
 } from "@signals/conversationStore.ts";
 import { activeTopicId } from "@signals/topicLensStore.ts";
 import { matchTopicEvidence } from "@utils/topicMatch.ts";
-import { speakerColor, speakerTextColor } from "@core/theme/speakerColors.ts";
-import {
-  DOT_COLORS,
-  parseQuickAdd,
-  tokenizeActionText,
-} from "@utils/actionTags.ts";
+import { speakerColor } from "@core/theme/speakerColors.ts";
+import { parseQuickAdd } from "@utils/actionTags.ts";
+import CardHeader from "./CardHeader.tsx";
 import Confetti from "./Confetti.tsx";
-
-interface ActionItem {
-  id: string;
-  conversation_id: string;
-  description: string;
-  assignee: string | null;
-  due_date: string | null;
-  color?: string | null;
-  status: "pending" | "completed";
-  created_at: string;
-  updated_at: string;
-}
+import ActionItemEditRow from "./action-items/ActionItemEditRow.tsx";
+import ActionItemRow from "./action-items/ActionItemRow.tsx";
 
 interface ActionItemsCardProps {
   actionItems: ActionItem[];
@@ -58,12 +46,6 @@ interface ActionItemsCardProps {
   speakers?: string[];
   onUpdateItems: (items: ActionItem[]) => void;
 }
-
-/** Optional AI-attribution fields set by the server's append merge. */
-type AIFlaggedItem = ActionItem & {
-  ai_checked?: boolean;
-  checked_reason?: string;
-};
 
 /** Sometimes the add row's placeholder quietly teaches the sigils — most
  * mounts it just says "add one…". Hints are seasoning, not signage. */
@@ -154,7 +136,6 @@ export default function ActionItemsCard(
   const isDropTarget = useSignal(false);
   // Which item's color swatch picker is open (row-level quick picker).
   const pickingColorId = useSignal<string | null>(null);
-  // Re-render tick after a tag color re-roll (colors live in localStorage).
   // Transient "just checked off" id — drives a one-shot checkbox pop. Kept
   // separate from the persistent completed state so it never replays on
   // re-render (scroll/filter/append); cleared after the animation.
@@ -177,10 +158,6 @@ export default function ActionItemsCard(
     } | null
   >(null);
   const selectedItemIndex = useSignal<number>(-1);
-  // Set when a mouse pointerdown already toggled a checkbox, so the click that
-  // follows doesn't double-toggle. Touch/pen toggle on click only (a scroll
-  // flick that starts on the checkbox must not check it).
-  const checkboxHandledByPointer = useRef(false);
   const listContainerRef = useRef<HTMLDivElement>(null);
 
   // Arrow key handler ref — always points to the current closure so the effect
@@ -274,16 +251,38 @@ export default function ActionItemsCard(
     return [...orderedPending, ...completed];
   });
 
+  // Hoisted out of render so typing in quick-add or inline edit never re-scans
+  // the conversation transcript for topic lens matches on every keystroke.
+  const topicMatchedActionIds = useComputed<Set<string> | null>(() => {
+    const topicId = activeTopicId.value;
+    if (!topicId) return null;
+    const data = conversationData.value;
+    const activeTopicNode = data?.nodes.find((n) => n.id === topicId) ?? null;
+    return activeTopicNode
+      ? matchTopicEvidence(activeTopicNode, data).matchingActionIds
+      : null;
+  });
+
   // Rows actually on screen — the done drawer may be closed, and keyboard
   // nav/selection must never land on a hidden row. Search auto-opens done
   // (you're looking for something; don't make it a two-step find).
   const doneShown = useComputed(() =>
     doneOpen.value || Boolean(searchQuery.value)
   );
+  const pendingRows = useComputed(() => {
+    const lingering = lingeringIds.value;
+    return sortedActionItems.value.filter(
+      (row) => row.status === "pending" || lingering.has(row.id),
+    );
+  });
+  const completedRows = useComputed(() => {
+    const lingering = lingeringIds.value;
+    return sortedActionItems.value.filter(
+      (row) => row.status === "completed" && !lingering.has(row.id),
+    );
+  });
   const renderedItems = useComputed(() =>
-    doneShown.value ? sortedActionItems.value : sortedActionItems.value.filter(
-      (item) => item.status !== "completed" || lingeringIds.value.has(item.id),
-    )
+    doneShown.value ? sortedActionItems.value : pendingRows.value
   );
 
   // The drawer label bumps whenever a completed item actually LANDS in it —
@@ -663,6 +662,89 @@ export default function ActionItemsCard(
   // Bulk complete/clear live on the flip side (Overview back) only — done
   // items fade hard on the front, no divider chrome between the groups.
 
+  // doneIndex >= 0 marks a row inside the done drawer (staggered reveal).
+  function renderRow(item: ActionItem, index: number, doneIndex = -1) {
+    const isDragging = draggingId.value === item.id;
+    const isSettling = settlingId.value === item.id;
+    const isEditing = editingItemId.value === item.id;
+    const canDrag = item.status === "pending" && !searchQuery.value &&
+      !isEditing && !readOnly;
+    const isSelected = selectedItemIndex.value === index;
+
+    return (
+      <div
+        key={item.id}
+        data-row-id={item.id}
+        data-sortable-id={canDrag ? item.id : undefined}
+        // Focusable (not tabbable) so the closing editor can hand keyboard focus back to its row.
+        tabIndex={-1}
+        onPointerDown={(e) => canDrag && onRowPointerDown(e, item.id)}
+        onClick={() => selectedItemIndex.value = index}
+        class={`action-item-card relative${
+          item.status === "completed" ? " is-completed" : ""
+        }${isEditing ? " is-editing" : ""}${isSelected ? " is-selected" : ""}${
+          topicMatchedActionIds.value?.has(item.id) ? " is-topic-match" : ""
+        }${isDragging ? " is-lifting is-dragging" : ""}${
+          isSettling ? " is-settling" : ""
+        }${doneIndex >= 0 ? " done-enter" : ""}`}
+        style={{
+          // pan-y keeps native vertical scroll on draggable rows; the long-press
+          // grab (usePointerSortable) takes over once it fires.
+          touchAction: canDrag ? "pan-y" : undefined,
+          "--row-accent": item.color ||
+            (item.assignee
+              ? speakerColor(item.assignee, speakers)
+              : "var(--color-accent)"),
+          ...(doneIndex >= 0 ? { "--stagger": String(doneIndex) } : {}),
+        }}
+      >
+        {isEditing
+          ? (
+            <ActionItemEditRow
+              description={editingDescription.value}
+              assignee={editingAssignee.value}
+              color={editingColor.value}
+              speakers={speakers}
+              onDescriptionChange={(v) => editingDescription.value = v}
+              onAssigneeChange={(v) => editingAssignee.value = v}
+              onColorChange={(c) => editingColor.value = c}
+              onSave={saveEdit}
+              onCancel={cancelEdit}
+            />
+          )
+          : (
+            <ActionItemRow
+              item={item}
+              index={index}
+              speakers={speakers}
+              canDrag={canDrag}
+              readOnly={readOnly}
+              isPopping={poppingId.value === item.id}
+              isExpanded={expandedItemId.value === item.id}
+              isPickingColor={pickingColorId.value === item.id}
+              isReasonExpanded={expandedReasonId.value === item.id}
+              onHandlePointerDown={onHandlePointerDown}
+              onToggle={toggleActionItem}
+              onSelect={(idx) => selectedItemIndex.value = idx}
+              onToggleExpand={(id) =>
+                expandedItemId.value = expandedItemId.value === id ? null : id}
+              onStartEdit={startEditing}
+              onStartPickColor={(id) => pickingColorId.value = id}
+              onPickColor={(id, color) => {
+                setItemColor(id, color);
+                pickingColorId.value = null;
+              }}
+              onDelete={deleteItem}
+              onToggleReason={(id) =>
+                expandedReasonId.value = expandedReasonId.value === id
+                  ? null
+                  : id}
+            />
+          )}
+      </div>
+    );
+  }
+
   // ===================================================================
   // RENDER
   // ===================================================================
@@ -702,51 +784,45 @@ export default function ActionItemsCard(
             if (text && addItemFromText(text)) soundBloom();
           }}
         >
-          <div class="dashboard-card-header">
-            <div class="card-header-title">
-              <span class="card-header-icon" aria-hidden="true">
-                <i class="fa fa-list-check"></i>
-              </span>
-              <h3 class="card-header-heading">Actions</h3>
-              {visibleItems.value.length > 0 && (
-                <span class="card-header-count">
-                  {visibleItems.value.length - tuckedCount.value > 0
-                    ? `${visibleItems.value.length - tuckedCount.value} open`
-                    : `${visibleItems.value.length} done`}
-                </span>
-              )}
-            </div>
-            {
-              /* card-header-actions like every other card — ZipList handoff
-                lives on the Overview flip side so front controls stay focused
-                on sorting and finding tasks. */
-            }
-            <div class="card-header-actions">
-              {!readOnly && visibleItems.value.length > 1 && (
+          <CardHeader
+            icon="fa-list-check"
+            title="Actions"
+            count={visibleItems.value.length > 0
+              ? (visibleItems.value.length - tuckedCount.value > 0
+                ? `${visibleItems.value.length - tuckedCount.value} open`
+                : `${visibleItems.value.length} done`)
+              : undefined}
+            actions={
+              <>
+                {!readOnly && visibleItems.value.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={cycleSort}
+                    onMouseEnter={soundHover}
+                    aria-label="Reorder tasks — newest, oldest, or shuffled"
+                    data-tip="Sort: newest / oldest / shuffle"
+                  >
+                    <i class="fa fa-arrow-down-wide-short" aria-hidden="true">
+                    </i>
+                  </button>
+                )}
                 <button
                   type="button"
-                  onClick={cycleSort}
+                  onClick={toggleSearch}
                   onMouseEnter={soundHover}
-                  aria-label="Reorder tasks — newest, oldest, or shuffled"
-                  data-tip="Sort: newest / oldest / shuffle"
+                  class={searchOpen.value ? "is-active" : undefined}
+                  aria-label={searchOpen.value
+                    ? "Close search"
+                    : "Search tasks"}
+                  aria-pressed={searchOpen.value}
+                  data-tip="Search"
+                  data-tip-align="right"
                 >
-                  <i class="fa fa-arrow-down-wide-short" aria-hidden="true"></i>
+                  <i class="fa fa-magnifying-glass" aria-hidden="true"></i>
                 </button>
-              )}
-              <button
-                type="button"
-                onClick={toggleSearch}
-                onMouseEnter={soundHover}
-                class={searchOpen.value ? "is-active" : undefined}
-                aria-label={searchOpen.value ? "Close search" : "Search tasks"}
-                aria-pressed={searchOpen.value}
-                data-tip="Search"
-                data-tip-align="right"
-              >
-                <i class="fa fa-magnifying-glass" aria-hidden="true"></i>
-              </button>
-            </div>
-          </div>
+              </>
+            }
+          />
 
           {
             /* Search input — only exists while open (filters + sort live in
@@ -802,633 +878,29 @@ export default function ActionItemsCard(
               )
               : (
                 <div class="action-items-list">
-                  {(() => {
-                    // Tag colors re-read after a re-roll (the tick is the
-                    // dependency; colors themselves live in localStorage).
-                    const lingering = lingeringIds.value;
-                    const activeTopicNode = activeTopicId.value
-                      ? conversationData.value?.nodes.find(
-                        (n) => n.id === activeTopicId.value,
-                      ) ?? null
-                      : null;
-                    const topicMatchedActionIds = activeTopicNode
-                      ? matchTopicEvidence(
-                        activeTopicNode,
-                        conversationData.value,
-                      ).matchingActionIds
-                      : null;
-                    const isPendingRow = (row: ActionItem) =>
-                      row.status === "pending" || lingering.has(row.id);
-                    const pendingRows = sortedActionItems.value.filter(
-                      isPendingRow,
-                    );
-                    const completedRows = sortedActionItems.value.filter(
-                      (row) => !isPendingRow(row),
-                    );
-                    // doneIndex >= 0 marks a row inside the done drawer — it
-                    // gets the staggered reveal when the drawer opens.
-                    const renderRow = (
-                      item: ActionItem,
-                      index: number,
-                      doneIndex = -1,
-                    ) => {
-                      const isDragging = draggingId.value === item.id;
-                      const isSettling = settlingId.value === item.id;
-                      const isEditing = editingItemId.value === item.id;
-                      const canDrag = item.status === "pending" &&
-                        !searchQuery.value && !isEditing && !readOnly;
-                      const isSelected = selectedItemIndex.value === index;
-
-                      return (
-                        <div
-                          key={item.id}
-                          data-row-id={item.id}
-                          data-sortable-id={canDrag ? item.id : undefined}
-                          // Focusable (not tabbable) so the closing editor
-                          // can hand keyboard focus back to its row.
-                          tabIndex={-1}
-                          onPointerDown={(e) =>
-                            canDrag && onRowPointerDown(e, item.id)}
-                          onClick={() => selectedItemIndex.value = index}
-                          class={`action-item-card relative${
-                            item.status === "completed" ? " is-completed" : ""
-                          }${isEditing ? " is-editing" : ""}${
-                            isSelected ? " is-selected" : ""
-                          }${
-                            topicMatchedActionIds?.has(item.id)
-                              ? " is-topic-match"
-                              : ""
-                          }${isDragging ? " is-lifting is-dragging" : ""}${
-                            isSettling ? " is-settling" : ""
-                          }${doneIndex >= 0 ? " done-enter" : ""}`}
-                          style={{
-                            // pan-y keeps native vertical scroll on draggable
-                            // rows; the long-press grab (usePointerSortable)
-                            // takes over once it fires. Anything stricter
-                            // would kill scrolling over the list on touch.
-                            touchAction: canDrag ? "pan-y" : undefined,
-                            "--row-accent": item.color ||
-                              (item.assignee
-                                ? speakerColor(item.assignee, speakers)
-                                : "var(--color-accent)"),
-                            ...(doneIndex >= 0
-                              ? { "--stagger": String(doneIndex) }
-                              : {}),
-                          }}
-                        >
-                          {
-                            /* THE EDITOR IS THE ROW, GROWN: same card, same
-                              spine — the textarea holds the words where they
-                              already were and the extras unfold underneath
-                              (no second box, no jump-cut). */
-                          }
-                          {isEditing && (
-                            <div class="action-edit relative z-[2]">
-                              <textarea
-                                aria-label="Edit description"
-                                value={editingDescription.value}
-                                ref={(el) => {
-                                  if (!el) return;
-                                  // Auto-grow to fit the words (no scrollbar,
-                                  // no resize nub)
-                                  el.style.height = "auto";
-                                  el.style.height = `${el.scrollHeight}px`;
-                                  // First mount: focus with the caret at the
-                                  // END (autoFocus lands it at the start)
-                                  if (el.dataset.focused !== "true") {
-                                    el.dataset.focused = "true";
-                                    el.focus();
-                                    el.setSelectionRange(
-                                      el.value.length,
-                                      el.value.length,
-                                    );
-                                  }
-                                }}
-                                onInput={(e) => {
-                                  const field = e
-                                    .target as HTMLTextAreaElement;
-                                  editingDescription.value = field.value;
-                                  field.style.height = "auto";
-                                  field.style.height =
-                                    `${field.scrollHeight}px`;
-                                  soundTick(); // typing sound
-                                }}
-                                onKeyDown={(e) => {
-                                  if (
-                                    (e.ctrlKey || e.metaKey) &&
-                                    e.key === "Enter"
-                                  ) {
-                                    e.preventDefault();
-                                    saveEdit();
-                                  } else if (e.key === "Escape") {
-                                    e.preventDefault();
-                                    cancelEdit();
-                                  }
-                                }}
-                                onBlur={(e) => {
-                                  const related = (e as FocusEvent)
-                                    .relatedTarget as HTMLElement | null;
-                                  // Don't save if focus moved to controls
-                                  // inside THIS editor (.action-edit). The
-                                  // old any-card check let a click on
-                                  // ANOTHER row's pencil skip the save.
-                                  if (
-                                    related &&
-                                    related.closest(".action-edit")
-                                  ) return;
-                                  if (editingDescription.value.trim()) {
-                                    saveEdit();
-                                  } else {
-                                    cancelEdit();
-                                  }
-                                }}
-                                placeholder="What needs doing?"
-                                class="action-edit-text"
-                              />
-
-                              {
-                                /* Everything below the words unfolds in —
-                                  who + when chips, then the actions. */
-                              }
-                              <div class="action-edit-extras">
-                                <div class="action-edit-extras-inner">
-                                  <div class="action-edit-meta">
-                                    {
-                                      /* Two plain words-in fields — no
-                                        dropdowns, no pickers, no presets. */
-                                    }
-                                    <label
-                                      class={`action-edit-chip${
-                                        editingAssignee.value.trim()
-                                          ? " has-value"
-                                          : ""
-                                      }`}
-                                    >
-                                      <i
-                                        class="fa fa-at"
-                                        aria-hidden="true"
-                                        // Identity echo: the sigil wears the
-                                        // person's color once a name exists
-                                        style={editingAssignee.value.trim()
-                                          ? {
-                                            color: speakerTextColor(
-                                              editingAssignee.value.trim(),
-                                              speakers,
-                                            ),
-                                          }
-                                          : undefined}
-                                      >
-                                      </i>
-                                      <input
-                                        type="text"
-                                        value={editingAssignee.value}
-                                        onInput={(e) => {
-                                          editingAssignee.value = (e
-                                            .target as HTMLInputElement)
-                                            .value;
-                                          soundTick();
-                                        }}
-                                        placeholder="who"
-                                        aria-label="Person"
-                                        class="action-edit-chip-input"
-                                      />
-                                    </label>
-                                    <div
-                                      class="action-color-picker"
-                                      role="group"
-                                      aria-label="Pick a color"
-                                    >
-                                      {DOT_COLORS.map((c) => (
-                                        <button
-                                          type="button"
-                                          key={c}
-                                          class={`action-color-swatch${
-                                            editingColor.value === c
-                                              ? " is-selected"
-                                              : ""
-                                          }`}
-                                          style={{ "--dot-color": c }}
-                                          aria-label="Set this item's color"
-                                          onMouseEnter={soundHover}
-                                          onClick={(e) => {
-                                            e.stopPropagation();
-                                            editingColor.value =
-                                              editingColor.value === c
-                                                ? null
-                                                : c;
-                                            soundTick();
-                                          }}
-                                        />
-                                      ))}
-                                    </div>
-                                  </div>
-
-                                  <div class="action-edit-footer">
-                                    <button
-                                      type="button"
-                                      onMouseEnter={soundHover}
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        cancelEdit();
-                                      }}
-                                      class="action-edit-cancel"
-                                    >
-                                      Cancel
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onMouseEnter={soundHover}
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        saveEdit();
-                                      }}
-                                      disabled={!editingDescription.value
-                                        .trim()}
-                                      class="action-edit-save"
-                                    >
-                                      Save
-                                    </button>
-                                  </div>
-                                </div>
-                              </div>
-                            </div>
-                          )}
-                          {!isEditing && (() => {
-                            const hasMeta = Boolean(
-                              item.assignee ||
-                                item.color ||
-                                pickingColorId.value === item.id,
-                            );
-                            return (
-                              <div class="grid grid-cols-[auto_auto_1fr] gap-2 items-start relative z-[2]">
-                                {/* Left-rail Drag Handle (mouse/pen: press to grab; touch: long-press the row) */}
-                                <div class="action-item-rail flex items-center pt-1">
-                                  {canDrag
-                                    ? (
-                                      <i
-                                        class="fa fa-grip-vertical drag-handle"
-                                        title="Drag to reorder"
-                                        onPointerDown={(e) =>
-                                          onHandlePointerDown(e, item.id)}
-                                      >
-                                      </i>
-                                    )
-                                    : (
-                                      <div class="drag-handle-placeholder">
-                                      </div>
-                                    )}
-                                </div>
-
-                                {/* Checkbox leads the item beside the quiet left rail */}
-                                <div class="flex items-center pt-0.5">
-                                  <button
-                                    type="button"
-                                    onMouseEnter={soundHover}
-                                    disabled={readOnly}
-                                    onPointerDown={(event) => {
-                                      event.stopPropagation();
-                                      if (event.pointerType === "mouse") {
-                                        event.preventDefault();
-                                        checkboxHandledByPointer.current = true;
-                                        toggleActionItem(item.id);
-                                      }
-                                    }}
-                                    onClick={(event) => {
-                                      event.stopPropagation();
-                                      if (checkboxHandledByPointer.current) {
-                                        checkboxHandledByPointer.current =
-                                          false;
-                                        return;
-                                      }
-                                      toggleActionItem(item.id);
-                                    }}
-                                    onKeyDown={(event) => {
-                                      if (
-                                        event.key !== "Enter" &&
-                                        event.key !== " "
-                                      ) {
-                                        return;
-                                      }
-                                      event.preventDefault();
-                                      event.stopPropagation();
-                                      toggleActionItem(item.id);
-                                    }}
-                                    class={`action-item-checkbox-button${
-                                      item.status === "completed"
-                                        ? " is-checked"
-                                        : ""
-                                    }${
-                                      poppingId.value === item.id
-                                        ? " is-popping"
-                                        : ""
-                                    }`}
-                                    title={item.assignee
-                                      ? `Assigned to ${item.assignee}`
-                                      : undefined}
-                                    role="checkbox"
-                                    aria-checked={item.status === "completed"}
-                                    aria-label={`Mark ${item.description} as ${
-                                      item.status === "completed"
-                                        ? "pending"
-                                        : "completed"
-                                    }`}
-                                  >
-                                    {item.status === "completed" && (
-                                      <i
-                                        class="fa fa-check"
-                                        aria-hidden="true"
-                                      >
-                                      </i>
-                                    )}
-                                  </button>
-                                </div>
-
-                                {/* Content */}
-                                <div class="action-item-content flex flex-col gap-1.5 min-w-0 w-full">
-                                  {
-                                    /* Two-line clamp keeps every row the same
-                                            shape. Desktop: click the words to
-                                            edit them in place (hover title
-                                            reads the full text). Touch: a tap
-                                            UNCLAMPS to read — no keyboard pop
-                                            for "just reading". */
-                                  }
-                                  <p
-                                    class={`action-item-description leading-relaxed${
-                                      item.status === "completed"
-                                        ? " is-completed"
-                                        : ""
-                                    }${
-                                      expandedItemId.value === item.id
-                                        ? " is-expanded"
-                                        : ""
-                                    }`}
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      selectedItemIndex.value = index;
-                                      if (matchMedia("(hover: none)").matches) {
-                                        expandedItemId.value =
-                                          expandedItemId.value === item.id
-                                            ? null
-                                            : item.id;
-                                        return;
-                                      }
-                                      startEditing(
-                                        item.id,
-                                        item.description,
-                                        item.assignee,
-                                        item.color ?? null,
-                                      );
-                                    }}
-                                    // Full text on hover (truncated rows), native so it wraps.
-                                    title={item.description}
-                                  >
-                                    {
-                                      /* The sentence, tokenized: #tags render
-                                        as colored chips in place. */
-                                    }
-                                    {tokenizeActionText(item.description).map(
-                                      (token, ti) =>
-                                        token.kind === "tag"
-                                          ? (
-                                            <span
-                                              key={ti}
-                                              class="action-tag-chip"
-                                            >
-                                              #{token.value}
-                                            </span>
-                                          )
-                                          : <span key={ti}>{token.raw}</span>,
-                                    )}
-                                  </p>
-
-                                  {/* Metadata + inline row controls on the right edge (clear of text) */}
-                                  {(hasMeta || !readOnly) && (
-                                    <div class="action-item-footer">
-                                      <div class="action-item-meta">
-                                        {item.assignee && (
-                                          <span
-                                            class="action-person-chip"
-                                            style={{
-                                              "--person-color": speakerColor(
-                                                item.assignee,
-                                                speakers,
-                                              ),
-                                              "--person-text": speakerTextColor(
-                                                item.assignee,
-                                                speakers,
-                                              ),
-                                            }}
-                                          >
-                                            @{item.assignee}
-                                          </span>
-                                        )}
-                                        {pickingColorId.value === item.id
-                                          ? (
-                                            <div
-                                              class="action-color-picker"
-                                              role="group"
-                                              aria-label="Pick a color"
-                                            >
-                                              {DOT_COLORS.map((c) => (
-                                                <button
-                                                  type="button"
-                                                  key={c}
-                                                  class={`action-color-swatch${
-                                                    item.color === c
-                                                      ? " is-selected"
-                                                      : ""
-                                                  }`}
-                                                  style={{ "--dot-color": c }}
-                                                  aria-label="Set this item's color"
-                                                  onMouseEnter={soundHover}
-                                                  onClick={(e) => {
-                                                    e.stopPropagation();
-                                                    setItemColor(
-                                                      item.id,
-                                                      item.color === c
-                                                        ? null
-                                                        : c,
-                                                    );
-                                                    pickingColorId.value = null;
-                                                  }}
-                                                />
-                                              ))}
-                                            </div>
-                                          )
-                                          : item.color && (
-                                            <button
-                                              type="button"
-                                              onMouseEnter={soundHover}
-                                              class="action-color-dot"
-                                              style={{
-                                                "--dot-color": item.color,
-                                              }}
-                                              onClick={(e) => {
-                                                e.stopPropagation();
-                                                pickingColorId.value = item.id;
-                                              }}
-                                              data-tip="Change color"
-                                              aria-label="Change this item's color"
-                                            />
-                                          )}
-                                      </div>
-
-                                      {!readOnly && (
-                                        <div
-                                          class={`action-item-actions${
-                                            pickingColorId.value === item.id
-                                              ? " is-hidden"
-                                              : ""
-                                          }`}
-                                        >
-                                          {!item.color &&
-                                            item.status === "pending" && (
-                                            <button
-                                              type="button"
-                                              onMouseEnter={soundHover}
-                                              onClick={(e) => {
-                                                e.stopPropagation();
-                                                pickingColorId.value = item.id;
-                                              }}
-                                              class="action-item-icon-btn"
-                                              aria-label={`Add a color to "${item.description}"`}
-                                              title="Add a color"
-                                            >
-                                              <i
-                                                class="fa fa-circle text-xs"
-                                                aria-hidden="true"
-                                              >
-                                              </i>
-                                            </button>
-                                          )}
-                                          <button
-                                            type="button"
-                                            onMouseEnter={soundHover}
-                                            onClick={(e) => {
-                                              e.stopPropagation();
-                                              startEditing(
-                                                item.id,
-                                                item.description,
-                                                item.assignee,
-                                                item.color ?? null,
-                                              );
-                                            }}
-                                            class="action-item-icon-btn"
-                                            aria-label={`Edit "${item.description}"`}
-                                            title="Edit"
-                                          >
-                                            <i
-                                              class="fa fa-pencil text-xs"
-                                              aria-hidden="true"
-                                            >
-                                            </i>
-                                          </button>
-                                          <button
-                                            type="button"
-                                            onMouseEnter={soundHover}
-                                            onClick={(e) => {
-                                              e.stopPropagation();
-                                              deleteItem(item.id);
-                                            }}
-                                            class="action-item-icon-btn action-item-icon-btn--delete"
-                                            aria-label={`Delete "${item.description}"`}
-                                            title="Delete (undoable)"
-                                          >
-                                            <i
-                                              class="fa fa-times text-xs"
-                                              aria-hidden="true"
-                                            >
-                                            </i>
-                                          </button>
-                                        </div>
-                                      )}
-                                    </div>
-                                  )}
-
-                                  {
-                                    /* AI self-checkoff — make the magic take
-                                          a bow. Chip shows when the AI flipped
-                                          this item; tap reveals what it heard.
-                                          Fields vanish on manual toggle (by
-                                          design) and the chip goes with them. */
-                                  }
-                                  {(item as AIFlaggedItem).ai_checked && (
-                                    // aria-live: the checked_reason paragraph
-                                    // mounts on tap — announce it.
-                                    <div
-                                      class="action-item-ai"
-                                      aria-live="polite"
-                                    >
-                                      <button
-                                        type="button"
-                                        onMouseEnter={soundHover}
-                                        class="action-item-chip action-item-chip--ai px-3 py-1 rounded text-xs"
-                                        aria-expanded={expandedReasonId
-                                          .value === item.id}
-                                        onClick={() =>
-                                          expandedReasonId.value =
-                                            expandedReasonId.value ===
-                                                item.id
-                                              ? null
-                                              : item.id}
-                                        title="This updated itself from the conversation — tap for why"
-                                      >
-                                        {item.status === "completed"
-                                          ? "ticked itself off"
-                                          : "reopened itself"}
-                                      </button>
-                                      {expandedReasonId.value === item.id &&
-                                        (item as AIFlaggedItem)
-                                          .checked_reason &&
-                                        (
-                                          <p class="action-item-ai-reason">
-                                            "{(item as AIFlaggedItem)
-                                              .checked_reason}"
-                                          </p>
-                                        )}
-                                    </div>
-                                  )}
-                                </div>
-                              </div>
-                            );
-                          })()}
-                        </div>
-                      );
-                    };
-
-                    return (
-                      <>
-                        {pendingRows.map((item, i) => renderRow(item, i))}
-                        {
-                          /* Done drawer — completed items rest behind this
-                            slim divider-toggle; search peeks inside it. */
-                        }
-                        {completedRows.length > 0 && (
-                          <button
-                            type="button"
-                            onMouseEnter={soundHover}
-                            class={`action-done-toggle font-mono${
-                              doneShown.value ? " is-open" : ""
-                            }${doneBump.value ? " is-bumping" : ""}`}
-                            onClick={() => {
-                              doneOpen.value = !doneOpen.value;
-                              soundToggle(doneOpen.value);
-                            }}
-                            aria-expanded={doneShown.value}
-                          >
-                            <i class="fa fa-chevron-down" aria-hidden="true">
-                            </i>
-                            <span>{completedRows.length} done</span>
-                          </button>
-                        )}
-                        {doneShown.value &&
-                          completedRows.map((item, i) =>
-                            renderRow(item, pendingRows.length + i, i)
-                          )}
-                      </>
-                    );
-                  })()}
+                  {pendingRows.value.map((item, i) => renderRow(item, i))}
+                  {/* Done drawer — completed items rest behind this slim divider-toggle; search peeks inside it. */}
+                  {completedRows.value.length > 0 && (
+                    <button
+                      type="button"
+                      onMouseEnter={soundHover}
+                      class={`action-done-toggle font-mono${
+                        doneShown.value ? " is-open" : ""
+                      }${doneBump.value ? " is-bumping" : ""}`}
+                      onClick={() => {
+                        doneOpen.value = !doneOpen.value;
+                        soundToggle(doneOpen.value);
+                      }}
+                      aria-expanded={doneShown.value}
+                    >
+                      <i class="fa fa-chevron-down" aria-hidden="true"></i>
+                      <span>{completedRows.value.length} done</span>
+                    </button>
+                  )}
+                  {doneShown.value &&
+                    completedRows.value.map((item, i) =>
+                      renderRow(item, pendingRows.value.length + i, i)
+                    )}
                 </div>
               )}
           </div>

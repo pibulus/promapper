@@ -20,7 +20,7 @@ import { useEffect, useRef } from "preact/hooks";
 import LevelBars from "../components/LevelBars.tsx";
 
 import { liveSession } from "@signals/liveSessionStore.ts";
-import { hasProAccess, localWhisperSignal } from "@signals/supporterStore.ts";
+import { hasProAccess } from "@signals/supporterStore.ts";
 import { reconcileAppendResult } from "@core/orchestration/append-reconcile.ts";
 import { clearUndo, conversationData } from "@signals/conversationStore.ts";
 import {
@@ -43,8 +43,12 @@ import {
 } from "@core/storage/recordingsDB.ts";
 import { showErrorToast, showToast } from "../utils/toast.ts";
 import { ensureApiSession } from "../utils/apiAuth.ts";
+import {
+  ApiError,
+  apiJson,
+  submitAudioWithWhisperRescue,
+} from "@utils/apiClient.ts";
 import { saveAudioBackup } from "../utils/downloadBackup.ts";
-import { enqueueApiRequest } from "../utils/requestQueue.ts";
 import { coerceFlowResult } from "../utils/coerceFlowResult.ts";
 import { soundBloom } from "@utils/sound.ts";
 import { isSpanish } from "@utils/i18n.ts";
@@ -56,10 +60,6 @@ import {
   shouldPreferDiarization,
   toggleSystemAudioMode,
 } from "@signals/recorderSettingsStore.ts";
-import {
-  hasCachedOfflineWhisper,
-  transcribeWithOfflineWhisper,
-} from "../utils/offlineWhisper.ts";
 import {
   clearTake,
   startJournal,
@@ -311,72 +311,46 @@ export default function AudioRecorder(
   ): Promise<void> {
     const targetConversationId = conversationId;
     try {
-      let text = "";
-      let speakers: string[] = [];
+      const speakerCount = expectedSpeakersSignal.value;
+      const wantsDiarize = shouldPreferDiarization(
+        recordingUsedSystemAudioRef.current,
+        speakerCount,
+      );
+      const chunkUrl = wantsDiarize
+        ? "/api/live/chunk?diarize=1"
+        : "/api/live/chunk";
 
-      if (localWhisperSignal.value) {
-        text = await transcribeWithOfflineWhisper(blob);
-      } else {
-        const ext = audioExtForMime(blob.type);
-        const form = new FormData();
-        form.append("audio", blob, `chunk.${ext}`);
-        const speakerCount = expectedSpeakersSignal.value;
-        form.append("speakerCount", speakerCount);
-        const wantsDiarize = shouldPreferDiarization(
-          recordingUsedSystemAudioRef.current,
-          speakerCount,
-        );
-        const chunkUrl = wantsDiarize
-          ? "/api/live/chunk?diarize=1"
-          : "/api/live/chunk";
-        const res = await fetch(chunkUrl, {
-          method: "POST",
-          body: form,
-        });
-        if (!res.ok) {
-          const errBody = await res.json().catch(() => ({}));
-          const canRescueLocally =
-            (res.status === 429 && Boolean(errBody?.use_local_whisper)) ||
-            (res.status >= 500 && (await hasCachedOfflineWhisper()));
-          if (canRescueLocally) {
-            text = await transcribeWithOfflineWhisper(blob);
-          } else {
-            liveFailedChunksRef.current++;
-            if (res.status === 429) {
-              if (!liveLimitNotifiedRef.current) {
-                liveLimitNotifiedRef.current = true;
-                showToast(
-                  typeof errBody?.error === "string" && errBody.error.trim()
-                    ? errBody.error
-                    : "Today's cloud audio allowance is reached — the map keeps everything so far.",
-                  "warning",
-                  7000,
-                );
-              }
-            } else if (!liveChunkErrorNotifiedRef.current) {
-              liveChunkErrorNotifiedRef.current = true;
-              showToast(
-                typeof errBody?.error === "string" && errBody.error.trim()
-                  ? errBody.error
-                  : "A live audio segment couldn't be transcribed — keeping what we caught so far.",
-                "error",
-                7000,
-              );
-            }
-            return;
-          }
-        } else {
-          liveLimitNotifiedRef.current = false;
-          liveChunkErrorNotifiedRef.current = false;
-          const payload = await res.json().catch(() => null);
-          text = typeof payload?.text === "string" ? payload.text : "";
-          speakers = Array.isArray(payload?.speakers)
-            ? payload.speakers.filter((s: unknown): s is string =>
-              typeof s === "string"
-            )
-            : [];
-        }
-      }
+      const payload = await submitAudioWithWhisperRescue<{
+        text?: unknown;
+        speakers?: unknown;
+      }>({
+        audioBlob: blob,
+        url: chunkUrl,
+        queued: false,
+        skipSessionCheck: true,
+        notifyOnLocal: false,
+        fallbackError: "",
+        buildCloudBody: () => {
+          const ext = audioExtForMime(blob.type);
+          const form = new FormData();
+          form.append("audio", blob, `chunk.${ext}`);
+          form.append("speakerCount", speakerCount);
+          return form;
+        },
+        onLocalTranscript: (localText) => ({
+          text: localText,
+          speakers: [],
+        }),
+      });
+
+      liveLimitNotifiedRef.current = false;
+      liveChunkErrorNotifiedRef.current = false;
+      const text = typeof payload?.text === "string" ? payload.text : "";
+      const speakers = Array.isArray(payload?.speakers)
+        ? payload.speakers.filter((s: unknown): s is string =>
+          typeof s === "string"
+        )
+        : [];
 
       if (
         text.trim() &&
@@ -390,8 +364,30 @@ export default function AudioRecorder(
         await clearTake(rawJournal.takeId);
       }
     } catch (err) {
-      console.warn("[AudioRecorder] Live chunk transcription failed:", err);
       liveFailedChunksRef.current++;
+      if (err instanceof ApiError) {
+        if (err.status === 429) {
+          if (!liveLimitNotifiedRef.current) {
+            liveLimitNotifiedRef.current = true;
+            showToast(
+              err.message ||
+                "Today's cloud audio allowance is reached — the map keeps everything so far.",
+              "warning",
+              7000,
+            );
+          }
+        } else if (!liveChunkErrorNotifiedRef.current) {
+          liveChunkErrorNotifiedRef.current = true;
+          showToast(
+            err.message ||
+              "A live audio segment couldn't be transcribed — keeping what we caught so far.",
+            "error",
+            7000,
+          );
+        }
+        return;
+      }
+      console.warn("[AudioRecorder] Live chunk transcription failed:", err);
       if (!liveChunkErrorNotifiedRef.current) {
         liveChunkErrorNotifiedRef.current = true;
         showToast(
@@ -732,67 +728,28 @@ export default function AudioRecorder(
         return fd;
       };
 
-      await ensureApiSession();
-      const result = await enqueueApiRequest(async ({ signal }) => {
-        if (localWhisperSignal.value) {
-          showToast("Transcribing locally with On-Device Whisper…", "info");
-          const localText = await transcribeWithOfflineWhisper(audioBlob);
-          if (!localText.trim()) {
-            throw new Error(
-              "No clear speech detected by On-Device Whisper. Check your mic and give it another go.",
-            );
-          }
-          const localRes = await fetch("/api/append", {
-            method: "POST",
-            body: buildFormData({ transcriptText: localText }),
-            signal,
-          });
-          if (!localRes.ok) {
-            const err = await localRes.json();
-            throw new Error(err.error || "Failed to process");
-          }
-          return localRes.json();
-        }
-
-        const response = await fetch("/api/append", {
-          method: "POST",
-          body: buildFormData({ audio: audioBlob }),
-          signal,
-        });
-
-        if (!response.ok) {
-          const error = await response.json().catch(() => ({}));
-          const canRescueWithLocalWhisper =
-            (response.status === 429 && Boolean(error.use_local_whisper)) ||
-            (response.status >= 500 && (await hasCachedOfflineWhisper()));
-          if (canRescueWithLocalWhisper) {
-            showToast(
-              response.status === 429
-                ? "Cloud audio allowance reached — finishing take on-device…"
-                : "Cloud speech busy — rescuing take on-device…",
-              "info",
-            );
-            const localText = await transcribeWithOfflineWhisper(audioBlob);
-            if (!localText.trim()) {
-              throw new Error(
-                "No clear speech detected.",
-              );
-            }
-            const fallbackRes = await fetch("/api/append", {
+      const result = await submitAudioWithWhisperRescue({
+        audioBlob,
+        url: "/api/append",
+        fallbackError: "Failed to process",
+        emptyPreferenceTranscriptError:
+          "No clear speech detected by On-Device Whisper. Check your mic and give it another go.",
+        emptyTranscriptError: "No clear speech detected.",
+        buildCloudBody: () => buildFormData({ audio: audioBlob }),
+        onLocalTranscript: (localText, { signal }) =>
+          apiJson(
+            "/api/append",
+            {
               method: "POST",
               body: buildFormData({ transcriptText: localText }),
               signal,
-            });
-            if (!fallbackRes.ok) {
-              const fallbackErr = await fallbackRes.json().catch(() => ({}));
-              throw new Error(fallbackErr.error || "Failed to process");
-            }
-            return fallbackRes.json();
-          }
-          throw new Error(error.error || "Failed to process");
-        }
-
-        return response.json();
+            },
+            {
+              queued: false,
+              skipSessionCheck: true,
+              fallbackError: "Failed to process",
+            },
+          ),
       });
 
       const flowResult = coerceFlowResult(result);

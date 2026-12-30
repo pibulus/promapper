@@ -15,7 +15,6 @@ import {
   conversationData,
   isViewingShared,
 } from "@signals/conversationStore.ts";
-import { hideModule } from "@signals/moduleStore.ts";
 import {
   deleteRecording,
   listRecordings,
@@ -23,6 +22,7 @@ import {
   saveRecording,
   type StoredRecording,
 } from "@core/storage/recordingsDB.ts";
+import CardHeader from "../../components/CardHeader.tsx";
 import { formatAppendReceipt } from "@core/orchestration/append-receipt.ts";
 import { audioExtForMime, downloadBlob } from "@utils/download.ts";
 import { formatTime } from "@utils/useRecorder.ts";
@@ -167,34 +167,15 @@ export default function TakesModule(
   return (
     <div class="w-full h-full">
       <div class="dashboard-card">
-        <div class="dashboard-card-header">
-          <div class="card-header-title">
-            <span class="card-header-icon" aria-hidden="true">
-              <i class="fa fa-record-vinyl"></i>
-            </span>
-            <h3 class="card-header-heading">Takes</h3>
-            {takes.value.length > 0 && (
-              <span class="card-header-count">
-                {takes.value.length}
-              </span>
-            )}
-          </div>
-          <div class="card-header-actions">
-            {!inFlipCard && sizeControl}
-            {!isViewingShared.value && !inFlipCard && (
-              <button
-                type="button"
-                onClick={() => (onHide ? onHide() : hideModule("takes"))}
-                class="card-header-btn--ghost"
-                data-tip="Hide card"
-                data-tip-align="right"
-                aria-label="Hide Takes card"
-              >
-                <i class="fa fa-xmark" aria-hidden="true"></i>
-              </button>
-            )}
-          </div>
-        </div>
+        <CardHeader
+          icon="fa-record-vinyl"
+          title="Takes"
+          count={takes.value.length > 0 ? takes.value.length : undefined}
+          sizeControl={!inFlipCard ? sizeControl : undefined}
+          hideControl={!isViewingShared.value && !inFlipCard
+            ? { moduleId: "takes", label: "Hide Takes card", onHide }
+            : undefined}
+        />
         <div class="dashboard-card-body takes-module-body">
           {takes.value.length === 0
             ? (

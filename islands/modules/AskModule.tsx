@@ -12,8 +12,8 @@ import {
   conversationData,
   isViewingShared,
 } from "@signals/conversationStore.ts";
-import { hideModule } from "@signals/moduleStore.ts";
 import { pendingAskPrompt } from "@signals/topicLensStore.ts";
+import CardHeader from "../../components/CardHeader.tsx";
 import { ensureApiSession } from "@utils/apiAuth.ts";
 import { enqueueApiRequest } from "@utils/requestQueue.ts";
 import { formatMarkdownSafe } from "@utils/sanitize.ts";
@@ -164,48 +164,29 @@ export default function AskModule(
   return (
     <div class="w-full h-full" ref={cardRef}>
       <div class="dashboard-card">
-        <div class="dashboard-card-header">
-          <div
-            class="card-header-title"
-            data-tip="Ask anything — answers come strictly from this conversation"
-          >
-            <span class="card-header-icon" aria-hidden="true">
-              <i class="fa fa-comment"></i>
-            </span>
-            <h3 class="card-header-heading">Ask</h3>
-            {exchanges.value.length > 0 && (
-              <span class="card-header-count">
-                {exchanges.value.length}
-              </span>
-            )}
-          </div>
-          <div class="card-header-actions">
-            {exchanges.value.length > 0 && (
-              <button
-                type="button"
-                onClick={() => exchanges.value = []}
-                class="cursor-pointer"
-                data-tip="Clear exchanges"
-                aria-label="Clear exchanges"
-              >
-                <i class="fa fa-broom" aria-hidden="true"></i>
-              </button>
-            )}
-            {sizeControl}
-            {!isViewingShared.value && (
-              <button
-                type="button"
-                onClick={() => (onHide ? onHide() : hideModule("ask"))}
-                class="card-header-btn--ghost"
-                data-tip="Hide card"
-                data-tip-align="right"
-                aria-label="Hide Ask card"
-              >
-                <i class="fa fa-xmark" aria-hidden="true"></i>
-              </button>
-            )}
-          </div>
-        </div>
+        <CardHeader
+          icon="fa-comment"
+          title="Ask"
+          titleTip="Ask anything — answers come strictly from this conversation"
+          count={exchanges.value.length > 0
+            ? exchanges.value.length
+            : undefined}
+          actions={exchanges.value.length > 0 && (
+            <button
+              type="button"
+              onClick={() => exchanges.value = []}
+              class="cursor-pointer"
+              data-tip="Clear exchanges"
+              aria-label="Clear exchanges"
+            >
+              <i class="fa fa-broom" aria-hidden="true"></i>
+            </button>
+          )}
+          sizeControl={sizeControl}
+          hideControl={!isViewingShared.value
+            ? { moduleId: "ask", label: "Hide Ask card", onHide }
+            : undefined}
+        />
         <div class="dashboard-card-body ask-body" ref={logRef}>
           <div class="ask-log">
             {exchanges.value.length === 0 && (
