@@ -23,6 +23,7 @@ export interface NoteTab {
   title: string;
   content: string;
   tint?: string;
+  folded?: boolean;
   updatedAt: string;
 }
 

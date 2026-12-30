@@ -1,11 +1,13 @@
 /**
- * Notes module — multi-note scratch hub that lives INSIDE the conversation
- * JSON (same persistence path as the whiteboard scene): autosaved with the
- * conversation, rides shares and backups.
+ * Notes module — Peel Stickies pack living inside ProMapper's standard
+ * dashboard card and persisted inside `conversationData.noteTabs` (with
+ * sticky 0 mirrored to `conversationData.notes` for 100% export/backup/share
+ * parity).
  *
- * Tab 0 always mirrors `conversationData.notes` so exports, backups, and
- * existing single-note flows stay 100% compatible while users can spin up
- * multiple tabbed notes (`Scratch`, `Clues`, `Quotes`, ...) in one card.
+ * Adapted from PibStickies.swift's 5 warm peel-paper colors, subtle
+ * deterministic tilt, fold-to-strip preview, and tactile dog-ear — kept
+ * lean, snappy, silent (no extra audio synth), and visually native to
+ * ProMapper's card chrome.
  */
 
 import type { ComponentChildren } from "preact";
@@ -20,18 +22,17 @@ import { hideModule } from "@signals/moduleStore.ts";
 import { flushPendingSave } from "@core/storage/localStorage.ts";
 import { copyToClipboard, showUndoToast } from "@utils/toast.ts";
 import { resampleIntoFreshMap } from "@utils/resample.ts";
-import { soundBloom, soundTick } from "@utils/sound.ts";
+import { soundTick } from "@utils/sound.ts";
+import {
+  deterministicStickyTilt,
+  nextFreshStickyColor,
+  resolveStickyPalette,
+  STICKY_PALETTES,
+  type StickyColorId,
+} from "@utils/stickyPalette.ts";
 import CardHeader from "../../components/CardHeader.tsx";
 
-const SAVE_DEBOUNCE_MS = 800;
-
-const NOTE_TINTS = [
-  "",
-  "var(--speaker-0, #f03892)",
-  "var(--speaker-2, #e05614)",
-  "var(--speaker-3, #10a36e)",
-  "var(--speaker-1, #2f6bff)",
-] as const;
+const SAVE_DEBOUNCE_MS = 600;
 
 interface NotesModuleProps {
   /** When paired inside a FlipCard, FlipCard owns the rightmost [×] button. */
@@ -42,22 +43,22 @@ interface NotesModuleProps {
   onHide?: () => void;
 }
 
-function buildDefaultTabs(notes: string): NoteTab[] {
+function buildDefaultStickies(notes: string): NoteTab[] {
   return [
     {
       id: "note-main",
-      title: "Scratch",
+      title: "Sticky 1",
       content: notes,
+      tint: "butter",
       updatedAt: new Date().toISOString(),
     },
   ];
 }
 
-function resolveTabs(): NoteTab[] {
+function resolveStickies(): NoteTab[] {
   const data = conversationData.value;
-  if (!data) return buildDefaultTabs("");
+  if (!data) return buildDefaultStickies("");
   if (data.noteTabs && data.noteTabs.length > 0) {
-    // Keep tab 0 aligned if external code wrote to `data.notes` directly
     const first = data.noteTabs[0];
     if (
       typeof data.notes === "string" &&
@@ -69,63 +70,98 @@ function resolveTabs(): NoteTab[] {
     }
     return data.noteTabs;
   }
-  return buildDefaultTabs(data.notes ?? "");
+  return buildDefaultStickies(data.notes ?? "");
+}
+
+function foldedPreview(content: string): string {
+  const firstLine = content
+    .split("\n")
+    .map((l) => l.trim())
+    .find(Boolean);
+  return firstLine || "Empty sticky";
+}
+
+function autoResizeTextarea(el: HTMLTextAreaElement | null): void {
+  if (!el) return;
+  el.style.height = "auto";
+  el.style.height = `${Math.max(82, el.scrollHeight)}px`;
 }
 
 export default function NotesModule(
   { inFlipCard = false, sizeControl, onHide }: NotesModuleProps = {},
 ) {
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const pending = useRef<
-    { tabId: string; value: string; forId?: string } | null
-  >(null);
-  const taRef = useRef<HTMLTextAreaElement>(null);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Map of stickyId -> latest unsaved draft for the current conversation
+  const pendingDraftsRef = useRef<{
+    forId?: string;
+    drafts: Map<string, string>;
+  }>({ drafts: new Map() });
+  const textareaMapRef = useRef<Map<string, HTMLTextAreaElement>>(new Map());
 
-  const tabs = resolveTabs();
-  const activeTabId = useSignal<string>(tabs[0]?.id ?? "note-main");
-  const renamingTabId = useSignal<string | null>(null);
-  const renameValue = useSignal("");
+  const focusedStickyId = useSignal<string | null>(null);
+  const draftVersion = useSignal(0);
 
-  const activeTab = tabs.find((t) => t.id === activeTabId.value) ?? tabs[0];
-  const activeContent = activeTab?.content ?? "";
-  const hasContent = useSignal(activeContent.trim().length > 0);
+  const stickies = resolveStickies();
+  const readOnly = isViewingShared.value;
 
-  /** Persist updated tabs array cleanly while mirroring tab 0 to `notes`. */
-  function writeTabs(nextTabs: NoteTab[]) {
+  function effectiveContent(tab: NoteTab): string {
+    const pending = pendingDraftsRef.current;
+    if (
+      pending.forId === conversationData.value?.conversation.id &&
+      pending.drafts.has(tab.id)
+    ) {
+      return pending.drafts.get(tab.id) ?? tab.content;
+    }
+    return tab.content;
+  }
+
+  // Subscribe to draftVersion so header Copy/Resample disabled state updates immediately while typing
+  void draftVersion.value;
+  const anyHasContent = stickies.some((t) =>
+    effectiveContent(t).trim().length > 0
+  );
+
+  /** Persist updated stickies while mirroring sticky 0 into `notes`. */
+  function writeStickies(nextStickies: NoteTab[]) {
     const current = conversationData.value;
     if (!current || isViewingShared.value) return;
-    const safeTabs = nextTabs.length > 0 ? nextTabs : buildDefaultTabs("");
+    const safe = nextStickies.length > 0
+      ? nextStickies
+      : buildDefaultStickies("");
     conversationData.value = {
       ...current,
-      notes: safeTabs[0].content,
-      noteTabs: safeTabs,
+      notes: safe[0].content,
+      noteTabs: safe,
     };
   }
 
-  /** Write the pending note now (debounce timer or not). Safe to call twice. */
+  /** Flush all queued per-sticky drafts cleanly to conversationData. */
   function commit() {
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = null;
-    const p = pending.current;
-    pending.current = null;
-    if (!p) return;
+    if (timerRef.current) clearTimeout(timerRef.current);
+    timerRef.current = null;
+    const { forId, drafts } = pendingDraftsRef.current;
+    if (drafts.size === 0) return;
+    const snapshot = new Map(drafts);
+    pendingDraftsRef.current = { drafts: new Map() };
+
     const current = conversationData.value;
-    if (!current || current.conversation.id !== p.forId) return;
+    if (!current || current.conversation.id !== forId) return;
     if (isViewingShared.value) return;
 
-    const currentTabs = current.noteTabs && current.noteTabs.length > 0
+    const currentList = current.noteTabs && current.noteTabs.length > 0
       ? current.noteTabs
-      : buildDefaultTabs(current.notes ?? "");
-    const targetIdx = currentTabs.findIndex((t) => t.id === p.tabId);
-    const idx = targetIdx >= 0 ? targetIdx : 0;
-    if (currentTabs[idx]?.content === p.value && current.noteTabs?.length) {
-      return;
-    }
-
+      : buildDefaultStickies(current.notes ?? "");
     const now = new Date().toISOString();
-    const updated = currentTabs.map((t, i) =>
-      i === idx ? { ...t, content: p.value, updatedAt: now } : t
-    );
+    let changed = false;
+    const updated = currentList.map((tab) => {
+      if (!snapshot.has(tab.id)) return tab;
+      const nextVal = snapshot.get(tab.id) ?? "";
+      if (nextVal === tab.content && current.noteTabs?.length) return tab;
+      changed = true;
+      return { ...tab, content: nextVal, updatedAt: now };
+    });
+    if (!changed) return;
+
     conversationData.value = {
       ...current,
       notes: updated[0].content,
@@ -133,123 +169,147 @@ export default function NotesModule(
     };
   }
 
-  function save(value: string) {
-    hasContent.value = value.trim().length > 0;
-    pending.current = {
-      tabId: activeTab?.id ?? "note-main",
-      value,
-      forId: conversationData.value?.conversation.id,
-    };
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(commit, SAVE_DEBOUNCE_MS);
+  function queueDraft(id: string, value: string) {
+    const convId = conversationData.value?.conversation.id;
+    if (pendingDraftsRef.current.forId !== convId) {
+      pendingDraftsRef.current = { forId: convId, drafts: new Map() };
+    }
+    pendingDraftsRef.current.drafts.set(id, value);
+    draftVersion.value++;
+    if (timerRef.current) clearTimeout(timerRef.current);
+    timerRef.current = setTimeout(commit, SAVE_DEBOUNCE_MS);
   }
 
-  function selectTab(id: string) {
-    if (id === activeTab?.id) return;
-    commit();
-    activeTabId.value = id;
-    const next = tabs.find((t) => t.id === id);
-    const content = next?.content ?? "";
-    if (taRef.current) taRef.current.value = content;
-    hasContent.value = content.trim().length > 0;
-    soundTick();
-  }
-
-  function addTab() {
+  function addSticky() {
     if (isViewingShared.value) return;
     commit();
-    const latest = resolveTabs();
-    const nextNum = latest.length + 1;
-    const tint = NOTE_TINTS[nextNum % NOTE_TINTS.length];
+    const latest = resolveStickies();
+    const nextColor = nextFreshStickyColor(latest.map((t) => t.tint));
     const created: NoteTab = {
       id: `note_${crypto.randomUUID().slice(0, 8)}`,
-      title: `Note ${nextNum}`,
+      title: `Sticky ${latest.length + 1}`,
       content: "",
-      ...(tint ? { tint } : {}),
+      tint: nextColor,
+      folded: false,
       updatedAt: new Date().toISOString(),
     };
-    writeTabs([...latest, created]);
-    activeTabId.value = created.id;
-    hasContent.value = false;
-    soundBloom();
+    writeStickies([...latest, created]);
+    focusedStickyId.value = created.id;
+    soundTick();
     requestAnimationFrame(() => {
-      if (taRef.current) {
-        taRef.current.value = "";
-        taRef.current.focus();
+      const ta = textareaMapRef.current.get(created.id);
+      if (ta) {
+        ta.focus();
+        autoResizeTextarea(ta);
       }
     });
   }
 
-  function cycleTabTint(id: string) {
+  function pickColor(id: string, color: StickyColorId) {
     if (isViewingShared.value) return;
     commit();
-    const latest = resolveTabs();
-    const nextTabs = latest.map((t) => {
-      if (t.id !== id) return t;
-      const curIdx = NOTE_TINTS.indexOf(
-        (t.tint ?? "") as (typeof NOTE_TINTS)[number],
-      );
-      const nextTint = NOTE_TINTS[(curIdx + 1) % NOTE_TINTS.length];
-      return { ...t, tint: nextTint || undefined };
-    });
-    writeTabs(nextTabs);
+    const latest = resolveStickies();
+    const next = latest.map((t) => (t.id === id ? { ...t, tint: color } : t));
+    writeStickies(next);
     soundTick();
   }
 
-  function commitRenameTab(id: string) {
-    const trimmed = renameValue.value.trim().slice(0, 24);
-    renamingTabId.value = null;
-    if (!trimmed || isViewingShared.value) return;
-    commit();
-    const latest = resolveTabs();
-    writeTabs(latest.map((t) => (t.id === id ? { ...t, title: trimmed } : t)));
-  }
-
-  function removeTab(id: string) {
+  function toggleFold(id: string) {
     if (isViewingShared.value) return;
     commit();
-    const latest = resolveTabs();
-    if (latest.length <= 1) return;
-    const removedIdx = latest.findIndex((t) => t.id === id);
-    if (removedIdx < 0) return;
-    const removed = latest[removedIdx];
-    const remaining = latest.filter((t) => t.id !== id);
-    writeTabs(remaining);
-    if (activeTabId.value === id) {
-      const fallback = remaining[Math.max(0, removedIdx - 1)] ?? remaining[0];
-      activeTabId.value = fallback.id;
-      if (taRef.current) taRef.current.value = fallback.content;
-      hasContent.value = fallback.content.trim().length > 0;
+    const latest = resolveStickies();
+    const next = latest.map((t) =>
+      t.id === id ? { ...t, folded: !t.folded } : t
+    );
+    writeStickies(next);
+    soundTick();
+  }
+
+  function peelSticky(id: string) {
+    if (isViewingShared.value) return;
+    commit();
+    const latest = resolveStickies();
+    const idx = latest.findIndex((t) => t.id === id);
+    if (idx < 0) return;
+    const removed = latest[idx];
+
+    if (latest.length <= 1) {
+      // Keep one empty sticky on the desk rather than an empty void
+      if (!removed.content.trim()) return;
+      const cleared: NoteTab = {
+        ...removed,
+        content: "",
+        folded: false,
+        updatedAt: new Date().toISOString(),
+      };
+      writeStickies([cleared]);
+      const ta = textareaMapRef.current.get(removed.id);
+      if (ta) {
+        ta.value = "";
+        autoResizeTextarea(ta);
+      }
+      soundTick();
+      showUndoToast("Cleared sticky note", () => {
+        const cur = resolveStickies();
+        writeStickies(cur.map((t) => (t.id === removed.id ? removed : t)));
+      });
+      return;
     }
+
+    const remaining = latest.filter((t) => t.id !== id);
+    writeStickies(remaining);
+    if (focusedStickyId.value === id) focusedStickyId.value = null;
     soundTick();
     if (removed.content.trim().length > 0) {
-      showUndoToast(`Removed "${removed.title}"`, () => {
-        const cur = resolveTabs();
+      showUndoToast("Peeled off sticky note", () => {
+        const cur = resolveStickies();
         const restored = [...cur];
-        restored.splice(Math.min(removedIdx, restored.length), 0, removed);
-        writeTabs(restored);
-        activeTabId.value = removed.id;
-        if (taRef.current) taRef.current.value = removed.content;
-        hasContent.value = removed.content.trim().length > 0;
+        restored.splice(Math.min(idx, restored.length), 0, removed);
+        writeStickies(restored);
       });
     }
   }
 
-  // Sync DOM textarea when active tab or external updates change
-  useEffect(() => {
-    const ta = taRef.current;
-    if (ta && document.activeElement !== ta && ta.value !== activeContent) {
-      ta.value = activeContent;
-      hasContent.value = activeContent.trim().length > 0;
+  function collectTargetText(): string {
+    const focused = focusedStickyId.value
+      ? stickies.find((t) => t.id === focusedStickyId.value)
+      : undefined;
+    if (focused) {
+      const txt = effectiveContent(focused).trim();
+      if (txt) return txt;
     }
-  }, [activeContent, activeTab?.id]);
+    return stickies
+      .map((t) => effectiveContent(t).trim())
+      .filter(Boolean)
+      .join("\n\n");
+  }
 
-  // Ensure activeTabId stays valid if tabs changed
+  function resampleNotes() {
+    commit();
+    const text = collectTargetText();
+    if (!text) return;
+    void resampleIntoFreshMap(text, {
+      start: "Resampling stickies into a fresh map…",
+      failed: "Couldn't resample stickies.",
+    });
+  }
+
+  // Sync external updates into unfocused textareas and fit heights cleanly
   useEffect(() => {
-    if (!tabs.some((t) => t.id === activeTabId.value) && tabs[0]) {
-      activeTabId.value = tabs[0].id;
+    for (const tab of stickies) {
+      const ta = textareaMapRef.current.get(tab.id);
+      if (!ta) continue;
+      const val = effectiveContent(tab);
+      if (document.activeElement !== ta && ta.value !== val) {
+        ta.value = val;
+      }
+      autoResizeTextarea(ta);
     }
-  }, [tabs.length]);
+  }, [
+    stickies.map((t) => `${t.id}:${t.folded ? 1 : 0}:${t.content.length}`).join(
+      "|",
+    ),
+  ]);
 
   useEffect(() => {
     return () => commit();
@@ -271,30 +331,22 @@ export default function NotesModule(
     };
   }, []);
 
-  function resampleNotes() {
-    commit();
-    void resampleIntoFreshMap(taRef.current?.value ?? activeContent, {
-      start: "Resampling note into a fresh map…",
-      failed: "Couldn't resample note.",
-    });
-  }
-
   return (
     <div class="w-full h-full">
       <div class="dashboard-card">
         <CardHeader
           icon="fa-note-sticky"
           title="Notes"
-          count={tabs.length > 1 ? tabs.length : undefined}
+          count={stickies.length > 1 ? stickies.length : undefined}
           actions={
             <>
-              {!isViewingShared.value && (
+              {!readOnly && (
                 <button
                   type="button"
-                  onClick={addTab}
+                  onClick={addSticky}
                   class="cursor-pointer"
-                  data-tip="Add note tab"
-                  aria-label="Add a new note tab"
+                  data-tip="New sticky note"
+                  aria-label="Add a new sticky note"
                 >
                   <i class="fa fa-plus" aria-hidden="true"></i>
                 </button>
@@ -302,24 +354,25 @@ export default function NotesModule(
               <button
                 type="button"
                 onClick={() => {
-                  const value = taRef.current?.value ?? "";
-                  if (value.trim()) copyToClipboard(value);
+                  commit();
+                  const text = collectTargetText();
+                  if (text) copyToClipboard(text);
                 }}
                 class="cursor-pointer"
-                data-tip="Copy active note"
-                aria-label="Copy active note"
-                disabled={!hasContent.value}
+                data-tip="Copy notes"
+                aria-label="Copy sticky notes"
+                disabled={!anyHasContent}
               >
                 <i class="fa fa-copy" aria-hidden="true"></i>
               </button>
-              {!isViewingShared.value && (
+              {!readOnly && (
                 <button
                   type="button"
                   onClick={resampleNotes}
                   class="cursor-pointer"
-                  data-tip="Resample note as a new map"
-                  aria-label="Resample note as new map"
-                  disabled={!hasContent.value}
+                  data-tip="Resample notes as a new map"
+                  aria-label="Resample sticky notes as a new map"
+                  disabled={!anyHasContent}
                 >
                   <i class="fa fa-wand-magic-sparkles" aria-hidden="true"></i>
                 </button>
@@ -327,7 +380,7 @@ export default function NotesModule(
             </>
           }
           sizeControl={!inFlipCard ? sizeControl : undefined}
-          hideControl={!isViewingShared.value && !inFlipCard
+          hideControl={!readOnly && !inFlipCard
             ? {
               moduleId: "notes",
               label: "Hide Notes card",
@@ -340,124 +393,162 @@ export default function NotesModule(
             : undefined}
         />
 
-        {/* Multi-note tab strip (always accessible for fast collecting) */}
-        {(tabs.length > 1 || !isViewingShared.value) && (
-          <div class="notes-tabs-bar" role="tablist" aria-label="Note tabs">
-            {tabs.map((tab) => {
-              const isSelected = tab.id === activeTab?.id;
-              const isRenaming = renamingTabId.value === tab.id;
+        <div class="dashboard-card-body notes-module-body">
+          <div class="sticky-pack" role="list" aria-label="Sticky notes">
+            {stickies.map((tab) => {
+              const palette = resolveStickyPalette(tab.tint);
+              const tilt = deterministicStickyTilt(tab.id);
+              const isFolded = Boolean(tab.folded);
+              const currentText = effectiveContent(tab);
+              const canPeel = !readOnly &&
+                (stickies.length > 1 || currentText.trim().length > 0);
+
               return (
-                <div
+                <article
                   key={tab.id}
-                  class={`notes-tab${isSelected ? " is-active" : ""}`}
-                  style={tab.tint ? { "--note-tint": tab.tint } : undefined}
+                  role="listitem"
+                  class={`pm-sticky${isFolded ? " is-folded" : ""}`}
+                  style={{
+                    "--sticky-paper": palette.paper,
+                    "--sticky-header": palette.header,
+                    "--sticky-tilt": `${tilt}deg`,
+                  }}
                 >
-                  {isSelected && !isViewingShared.value && !isRenaming && (
-                    <button
-                      type="button"
-                      class="notes-tab__tint"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        cycleTabTint(tab.id);
-                      }}
-                      title="Cycle note tint"
-                      aria-label="Cycle note tint"
-                    />
-                  )}
-                  {isRenaming
-                    ? (
-                      <input
-                        type="text"
-                        class="notes-tab__input"
-                        value={renameValue.value}
-                        maxLength={24}
-                        autoFocus
-                        aria-label="Rename note tab"
-                        onInput={(e) =>
-                          renameValue.value =
-                            (e.target as HTMLInputElement).value}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") commitRenameTab(tab.id);
-                          if (e.key === "Escape") {
-                            renamingTabId.value = null;
-                          }
-                        }}
-                        onBlur={() =>
-                          commitRenameTab(tab.id)}
-                      />
-                    )
-                    : (
+                  <div
+                    class="pm-sticky__bar"
+                    onDblClick={() => toggleFold(tab.id)}
+                  >
+                    <div
+                      class="pm-sticky__swatches"
+                      role="group"
+                      aria-label="Sticky paper color"
+                    >
+                      {STICKY_PALETTES.map((sw) => {
+                        const active = sw.id === palette.id;
+                        return (
+                          <button
+                            key={sw.id}
+                            type="button"
+                            disabled={readOnly}
+                            class={`pm-sticky__dot${
+                              active ? " is-active" : ""
+                            }`}
+                            style={{ "--dot-color": sw.swatch }}
+                            aria-label={`${sw.label} paper`}
+                            aria-pressed={active}
+                            title={sw.label}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (!active) pickColor(tab.id, sw.id);
+                            }}
+                          />
+                        );
+                      })}
+                    </div>
+
+                    {isFolded && (
                       <button
                         type="button"
-                        role="tab"
-                        aria-selected={isSelected}
-                        class="notes-tab__btn"
-                        onClick={() => selectTab(tab.id)}
-                        onDblClick={() => {
-                          if (isViewingShared.value) {
-                            return;
-                          }
-                          renamingTabId.value = tab.id;
-                          renameValue.value = tab.title;
-                        }}
-                        title={isViewingShared.value
-                          ? tab.title
-                          : "Click to switch · Double-click to rename"}
+                        class="pm-sticky__preview"
+                        onClick={() => toggleFold(tab.id)}
+                        title="Unfold sticky"
                       >
-                        {!isSelected && tab.tint && (
-                          <span class="notes-tab__dot" aria-hidden="true" />
-                        )}
-                        <span class="truncate">{tab.title}</span>
+                        {foldedPreview(currentText)}
                       </button>
                     )}
-                  {!isViewingShared.value && tabs.length > 1 && !isRenaming && (
-                    <button
-                      type="button"
-                      class="notes-tab__close"
-                      aria-label={`Remove ${tab.title}`}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        removeTab(tab.id);
-                      }}
-                    >
-                      <i class="fa fa-xmark" aria-hidden="true"></i>
-                    </button>
+
+                    <div class="pm-sticky__controls">
+                      {!readOnly && (
+                        <button
+                          type="button"
+                          class="pm-sticky__btn"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            toggleFold(tab.id);
+                          }}
+                          aria-label={isFolded
+                            ? "Unfold sticky note"
+                            : "Fold sticky note"}
+                          title={isFolded ? "Unfold" : "Fold"}
+                        >
+                          <i
+                            class={`fa fa-chevron-down pm-sticky__chev${
+                              isFolded ? "" : " is-open"
+                            }`}
+                            aria-hidden="true"
+                          >
+                          </i>
+                        </button>
+                      )}
+                      {canPeel && (
+                        <button
+                          type="button"
+                          class="pm-sticky__btn pm-sticky__btn--close"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            peelSticky(tab.id);
+                          }}
+                          aria-label={stickies.length > 1
+                            ? "Peel off sticky note"
+                            : "Clear sticky note"}
+                          title={stickies.length > 1
+                            ? "Peel off"
+                            : "Clear sticky"}
+                        >
+                          <i class="fa fa-xmark" aria-hidden="true"></i>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {!isFolded && (
+                    <div class="pm-sticky__body">
+                      <textarea
+                        ref={(el) => {
+                          if (el) {
+                            textareaMapRef.current.set(tab.id, el);
+                            autoResizeTextarea(el);
+                          } else {
+                            textareaMapRef.current.delete(tab.id);
+                          }
+                        }}
+                        class="pm-sticky__textarea"
+                        defaultValue={currentText}
+                        rows={3}
+                        readOnly={readOnly}
+                        placeholder={readOnly
+                          ? "Notes live with the original map."
+                          : "Write something down…"}
+                        aria-label="Sticky note text"
+                        onFocus={() => {
+                          focusedStickyId.value = tab.id;
+                        }}
+                        onInput={(e) => {
+                          const ta = e.target as HTMLTextAreaElement;
+                          autoResizeTextarea(ta);
+                          queueDraft(tab.id, ta.value);
+                        }}
+                        onBlur={commit}
+                      />
+                      <span class="pm-sticky__dogear" aria-hidden="true" />
+                    </div>
                   )}
-                </div>
+                </article>
               );
             })}
-            {!isViewingShared.value && (
+
+            {!readOnly && (
               <button
                 type="button"
-                class="notes-tab-add"
-                onClick={addTab}
-                aria-label="New note tab"
-                title="Add note tab"
+                class="sticky-pack__add"
+                onClick={addSticky}
+                aria-label="Peel a new sticky note"
               >
                 <i class="fa fa-plus" aria-hidden="true"></i>
+                <span>New sticky</span>
               </button>
             )}
           </div>
-        )}
-
-        <div
-          class="dashboard-card-body notes-module-body"
-          style={activeTab?.tint
-            ? { "--note-tint": activeTab.tint }
-            : undefined}
-        >
-          <textarea
-            ref={taRef}
-            class="notes-module-textarea"
-            defaultValue={activeContent}
-            onInput={(e) => save((e.target as HTMLTextAreaElement).value)}
-            onBlur={commit}
-            readOnly={isViewingShared.value}
-            placeholder={isViewingShared.value
-              ? "Notes live with the original — this is a snapshot."
-              : "Jot clues, stray quotes, or side threads…"}
-            aria-label={`Note: ${activeTab?.title ?? "Scratch"}`}
-          />
         </div>
       </div>
     </div>

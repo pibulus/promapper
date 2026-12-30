@@ -11,6 +11,10 @@ import {
   type SketchPoint,
   type SketchStroke,
 } from "@core/realtime/whiteboardScene.ts";
+import {
+  deterministicStickyTilt,
+  resolveStickyPalette,
+} from "@utils/stickyPalette.ts";
 
 export interface ViewportTransform {
   x: number;
@@ -19,13 +23,15 @@ export interface ViewportTransform {
 }
 
 export const WARM_PAPER = "#fffdf5";
-export const WARM_INK = "#1f1c18";
+export const WARM_INK = "#1e1714";
 
-const NOTE_WIDTH = 186;
-const NOTE_PAD_X = 12;
-const NOTE_PAD_Y = 10;
+const NOTE_WIDTH = 196;
+const NOTE_HEADER_H = 18;
+const NOTE_PAD_X = 11;
+const NOTE_PAD_Y = 9;
 const NOTE_LINE_H = 17;
-const NOTE_FONT = '600 13px "Inter", system-ui, sans-serif';
+const NOTE_DOGEAR = 11;
+const NOTE_FONT = '500 12.5px "IBM Plex Mono", ui-monospace, monospace';
 const MAX_EXPORT_W = 3200;
 const MAX_EXPORT_H = 2400;
 
@@ -119,7 +125,10 @@ export function measureNoteBox(
   note: SketchNote,
 ): { x: number; y: number; w: number; h: number; lines: string[] } {
   const lines = wrapNoteLines(ctx, note);
-  const h = Math.max(46, NOTE_PAD_Y * 2 + lines.length * NOTE_LINE_H);
+  const h = Math.max(
+    64,
+    NOTE_HEADER_H + NOTE_PAD_Y * 2 + lines.length * NOTE_LINE_H,
+  );
   return { x: note.x, y: note.y, w: NOTE_WIDTH, h, lines };
 }
 
@@ -235,28 +244,58 @@ export function drawNoteCard(
   note: SketchNote,
 ): void {
   const box = measureNoteBox(ctx, note);
+  const palette = resolveStickyPalette(note.color);
+  const tiltRad = (deterministicStickyTilt(note.id) * Math.PI) / 180;
+  const cx = box.x + box.w / 2;
+  const cy = box.y + box.h / 2;
+
   ctx.save();
-  // Soft warm-ink edge
-  drawRoundedRectPath(ctx, box.x + 2, box.y + 2, box.w, box.h, 10);
-  ctx.fillStyle = "rgba(31, 28, 24, 0.14)";
+  ctx.translate(cx, cy);
+  ctx.rotate(tiltRad);
+  ctx.translate(-cx, -cy);
+
+  // Softened Toybrut altitude shadow
+  drawRoundedRectPath(ctx, box.x + 2.5, box.y + 3.5, box.w, box.h, 12);
+  ctx.fillStyle = "rgba(30, 23, 20, 0.22)";
   ctx.fill();
 
-  // Cream card base + subtle 20% topic wash if colored
-  drawRoundedRectPath(ctx, box.x, box.y, box.w, box.h, 10);
-  ctx.fillStyle = WARM_PAPER;
-  ctx.fill();
-  if (note.color) {
-    ctx.save();
-    ctx.globalAlpha = 0.2;
-    ctx.fillStyle = note.color;
-    ctx.fill();
-    ctx.restore();
-  }
+  // Clipped pastel peel paper + colored header strip
+  ctx.save();
+  drawRoundedRectPath(ctx, box.x, box.y, box.w, box.h, 12);
+  ctx.clip();
+
+  ctx.fillStyle = palette.paper;
+  ctx.fillRect(box.x, box.y, box.w, box.h);
+
+  ctx.fillStyle = palette.header;
+  ctx.fillRect(box.x, box.y, box.w, NOTE_HEADER_H);
+
+  // Subtle hairline under strip
+  ctx.fillStyle = "rgba(30, 23, 20, 0.12)";
+  ctx.fillRect(box.x, box.y + NOTE_HEADER_H, box.w, 1);
+  ctx.restore();
+
+  // Crisp warm-ink card border
+  drawRoundedRectPath(ctx, box.x, box.y, box.w, box.h, 12);
   ctx.lineWidth = 1.5;
-  ctx.strokeStyle = WARM_INK;
+  ctx.strokeStyle = "rgba(30, 23, 20, 0.78)";
   ctx.stroke();
 
-  // Warm charcoal text lines
+  // Tactile bottom-right dog-ear triangle
+  const dx = box.x + box.w - NOTE_DOGEAR - 6;
+  const dy = box.y + box.h - NOTE_DOGEAR - 6;
+  ctx.beginPath();
+  ctx.moveTo(dx, dy + NOTE_DOGEAR);
+  ctx.lineTo(dx + NOTE_DOGEAR, dy);
+  ctx.lineTo(dx, dy);
+  ctx.closePath();
+  ctx.fillStyle = palette.header;
+  ctx.fill();
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = "rgba(30, 23, 20, 0.28)";
+  ctx.stroke();
+
+  // Warm charcoal monospace lines
   ctx.font = NOTE_FONT;
   ctx.fillStyle = WARM_INK;
   ctx.textBaseline = "top";
@@ -264,7 +303,7 @@ export function drawNoteCard(
     ctx.fillText(
       box.lines[i],
       box.x + NOTE_PAD_X,
-      box.y + NOTE_PAD_Y + i * NOTE_LINE_H,
+      box.y + NOTE_HEADER_H + NOTE_PAD_Y + i * NOTE_LINE_H,
       box.w - NOTE_PAD_X * 2,
     );
   }

@@ -26,6 +26,12 @@ import {
   type SketchTopicInput,
 } from "@core/realtime/whiteboardScene.ts";
 import {
+  nextFreshStickyColor,
+  resolveStickyPalette,
+  STICKY_PALETTES,
+  type StickyColorId,
+} from "@utils/stickyPalette.ts";
+import {
   activeElementsCount,
   clamp,
   exportSceneToPng,
@@ -88,6 +94,7 @@ interface EditingNoteState {
   screenX: number;
   screenY: number;
   initialText: string;
+  color: StickyColorId;
 }
 
 const DEFAULT_PEN_COLORS = ["#1f1c18", "#ff3d9a", "#ff6a1a", "#2f6bff"];
@@ -377,8 +384,14 @@ export default function SharedWhiteboard({
     const targetWX = existing ? existing.x : wx;
     const targetWY = existing ? existing.y : wy;
     const [rawSx, rawSy] = worldPointToScreen(targetWX, targetWY, vp);
-    const sx = clamp(rawSx, 10, Math.max(10, w - 196));
-    const sy = clamp(rawSy, 10, Math.max(10, h - 92));
+    const sx = clamp(rawSx, 10, Math.max(10, w - 206));
+    const sy = clamp(rawSy, 10, Math.max(10, h - 112));
+    const existingColors = elementsRef.current
+      .filter(isSketchNote)
+      .map((n) => n.color);
+    const initialColor: StickyColorId = existing
+      ? resolveStickyPalette(existing.color).id
+      : nextFreshStickyColor(existingColors);
     setEditingNote({
       mode: existing ? "edit" : "create",
       id: existing?.id,
@@ -387,6 +400,7 @@ export default function SharedWhiteboard({
       screenX: Math.round(sx),
       screenY: Math.round(sy),
       initialText: existing?.text ?? "",
+      color: initialColor,
     });
     requestAnimationFrame(() => textareaRef.current?.focus());
   }
@@ -397,6 +411,7 @@ export default function SharedWhiteboard({
     callbacksRef.current.editingNote = null;
     setEditingNote(null);
     const trimmed = textValue.trim().slice(0, 400);
+    const chosenSwatch = resolveStickyPalette(editing.color).swatch;
     const els = [...elementsRef.current];
 
     if (editing.mode === "edit" && editing.id) {
@@ -414,8 +429,13 @@ export default function SharedWhiteboard({
           elementsRef.current = els;
           pushUndo([{ id: prev.id, before: prev }]);
           changed = true;
-        } else if (trimmed !== prev.text) {
-          els[idx] = { ...prev, text: trimmed, version: prev.version + 1 };
+        } else if (trimmed !== prev.text || chosenSwatch !== prev.color) {
+          els[idx] = {
+            ...prev,
+            text: trimmed,
+            color: chosenSwatch,
+            version: prev.version + 1,
+          };
           elementsRef.current = els;
           pushUndo([{ id: prev.id, before: prev }]);
           changed = true;
@@ -434,9 +454,6 @@ export default function SharedWhiteboard({
       return;
     }
     const id = `n_${crypto.randomUUID().slice(0, 8)}`;
-    const noteTint = callbacksRef.current.penColor === WARM_INK
-      ? callbacksRef.current.markerColor
-      : callbacksRef.current.penColor;
     const note: SketchNote = {
       id,
       version: 1,
@@ -444,7 +461,7 @@ export default function SharedWhiteboard({
       x: editing.worldX,
       y: editing.worldY,
       text: trimmed,
-      color: noteTint,
+      color: chosenSwatch,
     };
     els.push(note);
     elementsRef.current = els;
@@ -1086,37 +1103,72 @@ export default function SharedWhiteboard({
         </div>
       )}
 
-      {editingNote && (
-        <textarea
-          ref={textareaRef}
-          autoFocus
-          class="sketch-pad__editor"
-          style={{
-            left: `${editingNote.screenX}px`,
-            top: `${editingNote.screenY}px`,
-          }}
-          defaultValue={editingNote.initialText}
-          placeholder="Jot a note…"
-          rows={2}
-          maxLength={400}
-          aria-label="Note text"
-          onKeyDown={(e) => {
-            if (e.key === "Escape") {
-              e.preventDefault();
-              e.stopPropagation();
-              callbacksRef.current.editingNote = null;
-              setEditingNote(null);
-              drawCanvas();
-            } else if (e.key === "Enter" && !e.shiftKey) {
-              e.preventDefault();
-              e.stopPropagation();
-              commitNoteEdit((e.target as HTMLTextAreaElement).value);
-            }
-          }}
-          onBlur={(e) =>
-            commitNoteEdit((e.target as HTMLTextAreaElement).value)}
-        />
-      )}
+      {editingNote && (() => {
+        const editPalette = resolveStickyPalette(editingNote.color);
+        return (
+          <div
+            class="sketch-pad__editor"
+            style={{
+              left: `${editingNote.screenX}px`,
+              top: `${editingNote.screenY}px`,
+              "--sticky-paper": editPalette.paper,
+              "--sticky-header": editPalette.header,
+            }}
+          >
+            <div
+              class="sketch-pad__editor-bar"
+              onMouseDown={(e) => e.preventDefault()}
+            >
+              {STICKY_PALETTES.map((sw) => {
+                const active = sw.id === editingNote.color;
+                return (
+                  <button
+                    key={sw.id}
+                    type="button"
+                    class={`pm-sticky__dot${active ? " is-active" : ""}`}
+                    style={{ "--dot-color": sw.swatch }}
+                    aria-label={`${sw.label} paper`}
+                    aria-pressed={active}
+                    title={sw.label}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => {
+                      soundTick();
+                      setEditingNote((prev) =>
+                        prev ? { ...prev, color: sw.id } : prev
+                      );
+                    }}
+                  />
+                );
+              })}
+            </div>
+            <textarea
+              ref={textareaRef}
+              autoFocus
+              class="sketch-pad__editor-input"
+              defaultValue={editingNote.initialText}
+              placeholder="Write something down…"
+              rows={2}
+              maxLength={400}
+              aria-label="Sticky note text"
+              onKeyDown={(e) => {
+                if (e.key === "Escape") {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  callbacksRef.current.editingNote = null;
+                  setEditingNote(null);
+                  drawCanvas();
+                } else if (e.key === "Enter" && !e.shiftKey) {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  commitNoteEdit((e.target as HTMLTextAreaElement).value);
+                }
+              }}
+              onBlur={(e) =>
+                commitNoteEdit((e.target as HTMLTextAreaElement).value)}
+            />
+          </div>
+        );
+      })()}
 
       {isPassiveOverlay ? null : readOnly
         ? (
