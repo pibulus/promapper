@@ -10,9 +10,11 @@ import {
 } from "@services/supporterPass.ts";
 import {
   clearPhraseFailures,
+  getPassportRecord,
   getPassportRecordByPhrase,
   isPasskeyTakenByOther,
   isPhraseLockedOut,
+  isRetiredPasskey,
   recordPhraseFailure,
   savePassportRecord,
 } from "@services/passportStore.ts";
@@ -169,6 +171,22 @@ export const handler: Handlers = {
       let finalLicense = result.license;
       let mergedStamps = ["promapper"];
       if (result.passport) {
+        const existingRecord = await getPassportRecord(result.passport.code);
+        const phraseRetired = result.passport.phrase
+          ? await isRetiredPasskey(result.passport.phrase)
+          : false;
+        if (existingRecord?.retired || phraseRetired) {
+          return new Response(
+            JSON.stringify({
+              valid: false,
+              retired: true,
+              error:
+                "This passkey was already replaced. Unlock with your newer 4 words.",
+            }),
+            { status: 410, headers: NO_STORE },
+          );
+        }
+
         const codeHash = await hashPassportCode(result.passport.code);
         const ledgerStamps = await grantPassportStamp({ codeHash });
         const verifiedFinal = await verifySupporterPass(finalLicense);
@@ -188,17 +206,25 @@ export const handler: Handlers = {
             phrase: result.passport.phrase,
             tier: verifiedFinal.tier,
             exp: verifiedFinal.exp,
-            checkoutId: verifiedFinal.checkoutId,
-            email: verifiedFinal.email,
+            checkoutId: verifiedFinal.checkoutId ?? existingRecord?.checkoutId,
+            email: verifiedFinal.email ?? existingRecord?.email,
             stamps: mergedStamps,
           });
           finalLicense = reissued.token;
         }
         await savePassportRecord({
+          ...(existingRecord ?? {}),
           ...result.passport,
           licenseToken: finalLicense,
-          exp: result.exp ??
+          exp: existingRecord?.exp ??
+            result.exp ??
             Math.floor(Date.now() / 1000) + 365 * 24 * 60 * 60,
+          passportId: existingRecord?.passportId ??
+            verifiedFinal?.checkoutId ??
+            result.passport.code,
+          checkoutId: existingRecord?.checkoutId ?? verifiedFinal?.checkoutId,
+          email: existingRecord?.email ?? verifiedFinal?.email,
+          aliases: existingRecord?.aliases,
         });
       }
 

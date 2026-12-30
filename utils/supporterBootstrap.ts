@@ -21,6 +21,7 @@ import {
 import {
   clearPendingCheckout,
   getPendingCheckout,
+  getPendingCheckoutClaim,
   setPendingCheckout,
 } from "@utils/supporter-pass.ts";
 import { showToast } from "@utils/toast.ts";
@@ -133,7 +134,10 @@ async function redeemFromUrlAndConfirm(): Promise<void> {
 async function pollSquareCheckout(fromUrl: string | null): Promise<void> {
   const checkoutId = fromUrl || getPendingCheckout();
 
-  if (!checkoutId || isSupporterSignal.value) {
+  // Explicit ?checkout= redirects from Square MUST still be polled even if
+  // the user already holds an older/solo pass (e.g. Guild upgrade or renewal).
+  // Only skip background localStorage retries when already unlocked.
+  if (!checkoutId || (!fromUrl && isSupporterSignal.value)) {
     if (fromUrl) stripCheckoutParam();
     return;
   }
@@ -143,18 +147,36 @@ async function pollSquareCheckout(fromUrl: string | null): Promise<void> {
   // isn't there. Kept and asked about once per later visit until it pays out
   // or the server forgets it (404).
   const maxAttempts = fromUrl ? 15 : 1;
+  const claimToken = getPendingCheckoutClaim(checkoutId);
 
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-    if (isSupporterSignal.value) {
-      if (fromUrl) stripCheckoutParam();
+    if (!fromUrl && isSupporterSignal.value) {
       return;
     }
 
     try {
-      const res = await fetch(`/api/supporter/checkout/${checkoutId}`);
+      const headers: Record<string, string> = { "Cache-Control": "no-store" };
+      if (claimToken) headers["x-promapper-claim-token"] = claimToken;
+      const res = await fetch(`/api/supporter/checkout/${checkoutId}`, {
+        headers,
+      });
       if (res.status === 404) {
         clearPendingCheckout();
         if (fromUrl) stripCheckoutParam();
+        return;
+      }
+      if (res.status === 403) {
+        const errData = await res.json().catch(() => ({}));
+        clearPendingCheckout();
+        if (fromUrl) stripCheckoutParam();
+        showToast(
+          errData?.error ||
+            (isSpanish()
+              ? "Abre este enlace en el mismo navegador donde empezaste el pago o usa las 4 palabras del correo."
+              : "Open this link in the same browser that started checkout, or restore with the 4 words from your email."),
+          "warning",
+          7000,
+        );
         return;
       }
       if (res.status === 409) {
@@ -196,7 +218,7 @@ async function pollSquareCheckout(fromUrl: string | null): Promise<void> {
     if (attempt < maxAttempts) {
       await new Promise((resolve) => setTimeout(resolve, 2500));
     } else if (fromUrl) {
-      setPendingCheckout(fromUrl);
+      setPendingCheckout(fromUrl, claimToken ?? undefined);
       stripCheckoutParam();
     }
   }
@@ -215,11 +237,17 @@ export function bootstrapSupporterOnLoad(): void {
 
   void (async () => {
     await redeemFromUrlAndConfirm();
-    if (isSupporterSignal.value) {
-      void syncRemoteStamps();
-      if (fromUrl) stripCheckoutParam();
+    if (fromUrl) {
+      await pollSquareCheckout(fromUrl);
+      if (isSupporterSignal.value) {
+        void syncRemoteStamps();
+      }
       return;
     }
-    await pollSquareCheckout(fromUrl);
+    if (isSupporterSignal.value) {
+      void syncRemoteStamps();
+      return;
+    }
+    await pollSquareCheckout(null);
   })();
 }

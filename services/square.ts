@@ -198,6 +198,7 @@ export function extractSquarePayment(event: Record<string, unknown>) {
   return {
     id: payment.id as string,
     orderId: (payment.order_id as string) || "",
+    locationId: (payment.location_id as string) || "",
     status: (payment.status as string) || "",
     buyerEmail: (payment.buyer_email_address as string) || "",
     amountMoney: payment.amount_money as

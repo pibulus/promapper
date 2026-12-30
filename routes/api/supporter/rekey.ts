@@ -8,11 +8,11 @@ import {
   hashPassportCode,
   mintSupporterPassport,
   passportFromPayload,
-  verifySupporterPass,
 } from "@services/supporterPass.ts";
 import {
   rekeyPassportRecord,
   savePassportRecord,
+  verifyActiveSupporterPass,
 } from "@services/passportStore.ts";
 import { movePassportStamp } from "@services/stampLedger.ts";
 import {
@@ -61,7 +61,7 @@ export const handler: Handlers = {
     }
 
     const token = extractToken(req, body);
-    const verified = await verifySupporterPass(token);
+    const verified = await verifyActiveSupporterPass(token);
     if (!verified) {
       return new Response(
         JSON.stringify({
@@ -130,12 +130,14 @@ export const handler: Handlers = {
     // Move ProMapper stamp on the shared Edge Stamp Ledger and embed all merged cross-app stamps.
     const oldCodeHash = await hashPassportCode(res.oldCode);
     const newCodeHash = await hashPassportCode(res.newCode);
+    const existingStamps = normalizeStamps(verified.stamps || ["promapper"]);
     const movedStamps = await movePassportStamp({
       fromCodeHash: oldCodeHash,
       toCodeHash: newCodeHash,
-      fallbackStamps: ["promapper"],
+      fallbackStamps: existingStamps,
     });
     const mergedStamps = normalizeStamps([
+      ...existingStamps,
       ...movedStamps,
       "promapper",
     ]);

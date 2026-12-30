@@ -7,7 +7,12 @@ import {
   getSupporterPrice,
   isSquareConfigured,
 } from "@services/square.ts";
-import { savePendingCheckout } from "@services/checkoutStore.ts";
+import {
+  attachOrderToCheckout,
+  generateClaimToken,
+  hashClaimToken,
+  savePendingCheckout,
+} from "@services/checkoutStore.ts";
 import { isPasskeyTakenByOther } from "@services/passportStore.ts";
 import { guardPublicRequest } from "@services/requestGuard.ts";
 import { parseFourWordPasskey } from "../../../utils/softstack-passport/index.js";
@@ -76,9 +81,24 @@ export const handler: Handlers = {
       }
 
       const plan = body.plan === "guild" ? "guild" : "solo";
+      const price = getSupporterPrice(plan);
       const checkoutId = crypto.randomUUID();
+      const claimToken = generateClaimToken();
+      const claimTokenHash = await hashClaimToken(claimToken);
       const origin = new URL(req.url).origin;
       const redirectUrl = `${origin}/?checkout=${checkoutId}`;
+
+      // Persist pending checkout + sealed targetPhrase BEFORE creating the Square link
+      // so fast webhooks or process restarts never orphan a paid order.
+      await savePendingCheckout({
+        checkoutId,
+        plan,
+        amount: price.amount,
+        currency: price.currency,
+        email: body.email,
+        claimTokenHash,
+        ...(targetPhrase ? { targetPhrase } : {}),
+      });
 
       const checkout = await createSquareCheckout({
         checkoutId,
@@ -87,25 +107,23 @@ export const handler: Handlers = {
         plan,
       });
 
-      await savePendingCheckout({
-        checkoutId,
-        plan,
-        amount: checkout.amount,
-        currency: checkout.currency,
-        providerOrderId: checkout.providerOrderId,
-        email: body.email,
-        ...(targetPhrase ? { targetPhrase } : {}),
-      });
+      if (checkout.providerOrderId) {
+        await attachOrderToCheckout(checkoutId, checkout.providerOrderId);
+      }
 
       return new Response(
         JSON.stringify({
           checkoutId,
+          claimToken,
           checkoutUrl: checkout.checkoutUrl,
           amount: checkout.amount,
           currency: checkout.currency,
         }),
         {
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+            "Cache-Control": "no-store",
+          },
         },
       );
     } catch (err) {

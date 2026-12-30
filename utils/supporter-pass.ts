@@ -6,6 +6,7 @@
 
 const STORAGE_KEY = "pm_supporter_pass";
 const PENDING_CHECKOUT_KEY = "pm_pending_checkout";
+const PENDING_CHECKOUT_CLAIM_KEY = "pm_pending_checkout_claim";
 
 export type ClientSupporterTier = "supporter" | "guild" | "lifetime";
 
@@ -216,10 +217,16 @@ export function supporterPassTermLabel(
   return exp.getTime() > Date.now() ? `GOOD TIL ${label}` : `LAPSED ${label}`;
 }
 
-export function setPendingCheckout(checkoutId: string) {
+export function setPendingCheckout(checkoutId: string, claimToken?: string) {
   if (typeof localStorage === "undefined") return;
   try {
     localStorage.setItem(PENDING_CHECKOUT_KEY, checkoutId);
+    if (claimToken) {
+      localStorage.setItem(
+        PENDING_CHECKOUT_CLAIM_KEY,
+        JSON.stringify({ checkoutId, claimToken }),
+      );
+    }
   } catch {
     // Ignore blocked or full storage
   }
@@ -234,10 +241,29 @@ export function getPendingCheckout(): string | null {
   }
 }
 
+export function getPendingCheckoutClaim(checkoutId: string): string | null {
+  if (typeof localStorage === "undefined" || !checkoutId) return null;
+  try {
+    const raw = localStorage.getItem(PENDING_CHECKOUT_CLAIM_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as {
+      checkoutId?: string;
+      claimToken?: string;
+    };
+    if (parsed?.checkoutId === checkoutId && typeof parsed.claimToken === "string") {
+      return parsed.claimToken;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 export function clearPendingCheckout() {
   if (typeof localStorage === "undefined") return;
   try {
     localStorage.removeItem(PENDING_CHECKOUT_KEY);
+    localStorage.removeItem(PENDING_CHECKOUT_CLAIM_KEY);
   } catch {
     // Ignore blocked storage
   }

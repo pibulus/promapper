@@ -1,11 +1,11 @@
 import { getCookies } from "$std/http/cookie.ts";
+import { verifyActiveSupporterPass } from "./passportStore.ts";
 import { validateSession } from "@services/authSessions.ts";
 import {
   consumeByteBudget,
   consumeCallBudgets,
 } from "@services/durableBudget.ts";
 import { isProductionRuntime, jsonResponse } from "@services/http.ts";
-import { verifySupporterPass } from "@services/supporterPass.ts";
 
 /**
  * Request guard: auth + origin allow-list + rate limiting + spend budgets.
@@ -313,7 +313,7 @@ export function getSupporterToken(req: Request): string | null {
 export async function getSupporterPayload(req: Request) {
   const token = getSupporterToken(req);
   if (!token) return null;
-  return await verifySupporterPass(token);
+  return await verifyActiveSupporterPass(token);
 }
 
 /**

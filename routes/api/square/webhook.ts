@@ -10,6 +10,7 @@ import {
 } from "@services/square.ts";
 import {
   findCheckoutIdByOrderId,
+  getCheckout,
   markCheckoutPaid,
 } from "@services/checkoutStore.ts";
 
@@ -60,38 +61,92 @@ export const handler: Handlers = {
         const payment = extractSquarePayment(event);
         if (payment && payment.status === "COMPLETED") {
           let checkoutId = "";
+          let existing = null;
 
-          // 1. Try finding checkout ID from order ID
+          // 1. Primary lookup: ProMapper's own order index
           if (payment.orderId) {
             const foundId = await findCheckoutIdByOrderId(payment.orderId);
-            if (foundId) checkoutId = foundId;
+            if (foundId) {
+              checkoutId = foundId;
+              existing = await getCheckout(foundId);
+            }
           }
 
-          // 2. Try extracting from note / description if present
-          if (!checkoutId) {
+          // 2. Fallback: UUID in note ONLY if an existing ProMapper pending/paid
+          // checkout record already exists AND belongs to this order (never mint
+          // a pass from another SoftStack app's Square payment!).
+          if (!existing) {
             const note = (event?.data?.object?.payment?.note as string) ||
               (event?.data?.object?.payment?.reference_id as string) ||
               "";
-            const match = note.match(/[0-9a-fA-F-]{36}/);
-            if (match) checkoutId = match[0];
+            const match = note.match(
+              /[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/,
+            );
+            if (match) {
+              const candidate = await getCheckout(match[0]);
+              if (
+                candidate &&
+                (!candidate.providerOrderId ||
+                  !payment.orderId ||
+                  candidate.providerOrderId === payment.orderId)
+              ) {
+                checkoutId = candidate.checkoutId;
+                existing = candidate;
+              }
+            }
           }
 
-          if (checkoutId) {
-            console.log(
-              `[SquareWebhook] Payment COMPLETED for checkout: ${checkoutId}`,
-            );
-            await markCheckoutPaid({
-              checkoutId,
-              providerOrderId: payment.orderId,
-              paymentId: payment.id,
-              email: payment.buyerEmail,
-            });
-          } else {
+          if (!existing || !checkoutId) {
             console.warn(
-              "[SquareWebhook] Completed payment without matched checkout ID:",
+              "[SquareWebhook] Ignored completed payment not belonging to a ProMapper checkout:",
               payment.id,
             );
+            return new Response(
+              JSON.stringify({ received: true, ignored: true }),
+              {
+                status: 200,
+                headers: { "Content-Type": "application/json" },
+              },
+            );
           }
+
+          // Verify amount, currency, and location match the pending ProMapper checkout.
+          const amountOk = payment.amountMoney?.amount === existing.amount;
+          const currencyOk =
+            (payment.amountMoney?.currency || "").toUpperCase() ===
+              existing.currency.toUpperCase();
+          const locationOk = !config.locationId ||
+            !payment.locationId ||
+            payment.locationId === config.locationId;
+          if (!amountOk || !currencyOk || !locationOk) {
+            console.warn(
+              "[SquareWebhook] Payment amount/currency/location mismatch — refusing to mint:",
+              {
+                checkoutId,
+                expectedAmount: existing.amount,
+                actualAmount: payment.amountMoney?.amount,
+                expectedCurrency: existing.currency,
+                actualCurrency: payment.amountMoney?.currency,
+              },
+            );
+            return new Response(
+              JSON.stringify({ received: true, ignored: true }),
+              {
+                status: 200,
+                headers: { "Content-Type": "application/json" },
+              },
+            );
+          }
+
+          console.log(
+            `[SquareWebhook] Payment COMPLETED for checkout: ${checkoutId}`,
+          );
+          await markCheckoutPaid({
+            checkoutId,
+            providerOrderId: payment.orderId,
+            paymentId: payment.id,
+            email: payment.buyerEmail,
+          });
         }
       }
 

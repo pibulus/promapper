@@ -14,10 +14,8 @@ import {
   isSupporterEmailConfigured,
   sendSupporterReceiptEmail,
 } from "@services/checkoutStore.ts";
-import {
-  passportFromPayload,
-  verifySupporterPass,
-} from "@services/supporterPass.ts";
+import { passportFromPayload } from "@services/supporterPass.ts";
+import { verifyActiveSupporterPass } from "@services/passportStore.ts";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const MAX_EMAIL_LEN = 254;
@@ -145,7 +143,7 @@ export const handler: Handlers = {
       );
     }
 
-    const verified = await verifySupporterPass(rawToken);
+    const verified = await verifyActiveSupporterPass(rawToken);
     if (!verified) {
       return jsonError(
         "That Passport could not be verified.",

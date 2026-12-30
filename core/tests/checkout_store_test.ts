@@ -3,17 +3,27 @@
 import { assertEquals, assertNotEquals } from "./_assert.ts";
 import {
   findCheckoutIdByOrderId,
+  generateClaimToken,
   getCheckout,
+  hashClaimToken,
   markCheckoutPaid,
   savePendingCheckout,
   sendSupporterReceiptEmail,
+  verifyClaimToken,
 } from "../../services/checkoutStore.ts";
 import {
   getPassportRecordByPhrase,
   rekeyPassportRecord,
+  verifyActiveSupporterPass,
 } from "../../services/passportStore.ts";
-import { verifySupporterPass } from "../../services/supporterPass.ts";
+import {
+  getPassportSecret,
+  hashPassportCode,
+  verifySupporterPass,
+} from "../../services/supporterPass.ts";
+import { handler as redeemHandler } from "../../routes/api/supporter/redeem.ts";
 import { generatePassphrase } from "../../utils/softstack-passport/index.js";
+import { hashCodeAsync } from "../../utils/softstack-passport/server-crypto.js";
 
 Deno.test("savePendingCheckout and getCheckout manage checkout records", async () => {
   const checkoutId = `test-chk-${Date.now()}`;
@@ -177,4 +187,64 @@ Deno.test("rekeyPassportRecord retires old phrase, blocks hijacking, and allows 
     targetPhrase: oldPhrase,
   });
   assertEquals(back.ok, true);
+});
+
+Deno.test("C1/M5: retired JWT cannot resurrect via /api/supporter/redeem or pass verifyActiveSupporterPass", async () => {
+  const checkoutId = `c1-chk-${Date.now()}`;
+  await savePendingCheckout({
+    checkoutId,
+    amount: 4900,
+    currency: "AUD",
+    plan: "solo",
+  });
+  const paid = await markCheckoutPaid({ checkoutId, paymentId: "sq-c1-1" });
+  const oldToken = paid!.licenseToken!;
+  const oldPhrase = paid!.phrase!;
+  const oldPayload = await verifySupporterPass(oldToken);
+  const newPhrase = generatePassphrase();
+
+  const moved = await rekeyPassportRecord({
+    currentPayload: oldPayload!,
+    currentCode: paid!.code!,
+    currentPhrase: oldPhrase,
+    targetPhrase: newPhrase,
+  });
+  assertEquals(moved.ok, true);
+
+  // Old JWT is rejected by verifyActiveSupporterPass (paid gates + email-pass).
+  assertEquals(await verifyActiveSupporterPass(oldToken), null);
+
+  // Old JWT posted to /api/supporter/redeem returns 410 and does NOT resurrect oldPhrase!
+  const res = await redeemHandler.POST!(
+    new Request("https://promapper.app/api/supporter/redeem", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ code: oldToken }),
+    }),
+    {} as never,
+  );
+  assertEquals(res.status, 410);
+  assertEquals(await getPassportRecordByPhrase(oldPhrase), null);
+});
+
+Deno.test("H1/H2/codeHash: unknown checkouts refuse minting, claim tokens verify, and hashPassportCode matches HMAC-SHA256", async () => {
+  // H2: unknown/foreign checkout ID must return null, never mint a pass.
+  const foreign = await markCheckoutPaid({
+    checkoutId: `unknown-foreign-${Date.now()}`,
+    paymentId: "sq-foreign-1",
+  });
+  assertEquals(foreign, null);
+
+  // H1: claimToken round-trip
+  const tok = generateClaimToken();
+  const hash = await hashClaimToken(tok);
+  assertEquals(await verifyClaimToken(hash, tok), true);
+  assertEquals(await verifyClaimToken(hash, `${tok}x`), false);
+
+  // Cross-fleet codeHash parity: must match canonical hashCodeAsync (HMAC-SHA256).
+  const canonical = await hashCodeAsync(
+    "SS-FA39-DE19-4608",
+    getPassportSecret(),
+  );
+  assertEquals(await hashPassportCode("SS-FA39-DE19-4608"), canonical);
 });

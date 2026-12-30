@@ -68,7 +68,7 @@ export async function confirmStoredPass(): Promise<void> {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ code: pass }),
     });
-    if (res.status === 400) {
+    if (res.status === 400 || res.status === 401 || res.status === 410) {
       deactivatePass();
       return;
     }

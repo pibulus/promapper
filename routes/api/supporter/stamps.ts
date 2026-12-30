@@ -8,11 +8,11 @@ import {
   hashPassportCode,
   mintSupporterPassport,
   passportFromPayload,
-  verifySupporterPass,
 } from "@services/supporterPass.ts";
 import {
   getPassportRecord,
   savePassportRecord,
+  verifyActiveSupporterPass,
 } from "@services/passportStore.ts";
 import { readPassportStamps } from "@services/stampLedger.ts";
 import { normalizeStamps } from "../../../utils/softstack-passport/index.js";
@@ -46,7 +46,7 @@ export const handler: Handlers = {
     if (limited) return limited;
 
     const token = extractToken(req);
-    const verified = await verifySupporterPass(token);
+    const verified = await verifyActiveSupporterPass(token);
     if (!verified) {
       return new Response(JSON.stringify({ stamps: [] }), {
         status: 401,

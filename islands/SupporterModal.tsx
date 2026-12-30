@@ -238,7 +238,7 @@ export default function SupporterModal() {
       });
       const data = await res.json();
       if (res.ok && data.checkoutUrl) {
-        setPendingCheckout(data.checkoutId);
+        setPendingCheckout(data.checkoutId, data.claimToken);
         window.location.href = data.checkoutUrl;
       } else {
         setRedeemStatus(data.error || "Could not start Square checkout");

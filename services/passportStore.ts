@@ -9,6 +9,7 @@ import {
   mintSupporterPassport,
   passportForSeed,
   type SupporterPayload,
+  verifySupporterPass,
 } from "./supporterPass.ts";
 import { getSharedKv } from "@services/kv.ts";
 import { parseFourWordPasskey } from "../utils/softstack-passport/index.js";
@@ -98,6 +99,26 @@ export async function getPassportRecord(
     return res.value;
   }
   return memStore.get(normalized) ?? null;
+}
+
+/**
+ * Verify a supporter JWT AND confirm its Passport has not been retired via rekey.
+ * Use this for all paid gates, email-pass, rekey, stamps, and redeem checks.
+ */
+export async function verifyActiveSupporterPass(
+  token: string | null | undefined,
+  secret?: string,
+): Promise<SupporterPayload | null> {
+  const verified = await verifySupporterPass(token, secret);
+  if (!verified) return null;
+  if (verified.code) {
+    const stored = await getPassportRecord(verified.code);
+    if (stored?.retired) return null;
+  }
+  if (verified.phrase && await isRetiredPasskey(verified.phrase)) {
+    return null;
+  }
+  return verified;
 }
 
 export async function getPassportRecordByPhrase(
@@ -285,6 +306,14 @@ export async function rekeyPassportRecord(options: {
       KEY_PREFIX,
       options.currentCode,
     ]);
+    if (oldKv.value?.retired) {
+      return {
+        ok: false,
+        code: "NOT_FOUND",
+        error:
+          "This passkey was already replaced. Unlock with your newer 4 words.",
+      };
+    }
     const targetPhraseKv = await kv.get<string>([
       KEY_PREFIX_PHRASE,
       newPhraseHash,
@@ -302,7 +331,9 @@ export async function rekeyPassportRecord(options: {
     }
 
     const atomic = kv.atomic();
-    if (oldKv.versionstamp) atomic.check(oldKv);
+    // Always include oldKv in CAS even when versionstamp is null (absence check)
+    // so two concurrent rekeys for an unstored/expired record cannot both commit.
+    atomic.check(oldKv);
     atomic.check(targetPhraseKv);
     atomic.set([KEY_PREFIX, minted.code], nextRecord, {
       expireIn: RECORD_TTL_MS,

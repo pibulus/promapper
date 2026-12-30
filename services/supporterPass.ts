@@ -23,6 +23,7 @@ import {
   phraseInput,
   stampsFor,
 } from "../utils/softstack-passport/index.js";
+import { hashCodeAsync } from "../utils/softstack-passport/server-crypto.js";
 
 const LEGACY_PREFIX = "promapper-pass-v1";
 const DEFAULT_EXPIRY_DAYS = 365;
@@ -188,9 +189,12 @@ async function sha256Hex(value: string): Promise<string> {
   return Array.from(digest, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-/** Deterministic SHA-256 code hash matching the SoftStack Edge Stamp Ledger ID. */
-export async function hashPassportCode(code: string): Promise<string> {
-  return await sha256Hex(idInput(code));
+/** Deterministic HMAC-SHA256 code hash matching the SoftStack Edge Stamp Ledger ID across all fleet apps. */
+export async function hashPassportCode(
+  code: string,
+  secret?: string,
+): Promise<string> {
+  return await hashCodeAsync(code, secret ?? getPassportSecret());
 }
 
 async function signJwt(
