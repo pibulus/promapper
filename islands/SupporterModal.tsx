@@ -1,7 +1,7 @@
 // Supporter & Pricing Modal Island for ProMapper.
 // Handles Square checkout redirect, return poller, code redemption, and BYO API Key setup.
 
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import {
   activatePass,
   byokKeySignal,
@@ -10,14 +10,26 @@ import {
   isSupporterSignal,
   localWhisperSignal,
   passportDetailsSignal,
+  passportStampsSignal,
   refreshSupporterState,
+  rekeyPassport,
   removeByoKey,
   saveByoKey,
   supporterExpirySignal,
   supporterModalOpen,
   supporterTierSignal,
+  syncRemoteStamps,
   toggleLocalWhisper,
 } from "@signals/supporterStore.ts";
+import {
+  applyPasskeyInputEvent,
+  cardSeedFor,
+  generateMemberIdentity,
+  normalizePasskeySubmit,
+  parseFourWordPasskey,
+  renderPassportChip,
+  selectSkin,
+} from "../utils/softstack-passport/index.js";
 import {
   getLocalWhisperModel,
   hasCachedOfflineWhisper,
@@ -105,9 +117,89 @@ export default function SupporterModal() {
     "idle" | "sending" | "sent" | "error"
   >("idle");
   const [emailError, setEmailError] = useState<string | null>(null);
+  const [unifyOpen, setUnifyOpen] = useState(false);
+  const [unifyInput, setUnifyInput] = useState("");
+  const [unifyBusy, setUnifyBusy] = useState(false);
+  const [unifyError, setUnifyError] = useState<string | null>(null);
+  const [unifySuccess, setUnifySuccess] = useState<string | null>(null);
+  const [bringOpen, setBringOpen] = useState(false);
+  const [bringInput, setBringInput] = useState("");
+  const avatarModRef = useRef<
+    typeof import("../utils/softstack-passport/avatar.js") | null
+  >(null);
+  const [avatarModReady, setAvatarModReady] = useState(false);
   const [whisperPreloading, setWhisperPreloading] = useState(false);
   const [whisperProgress, setWhisperProgress] = useState<number | null>(null);
   const [whisperCached, setWhisperCached] = useState(false);
+
+  const ensureAvatarMod = () => {
+    if (avatarModRef.current) return;
+    import("../utils/softstack-passport/avatar.js")
+      .then((mod) => {
+        avatarModRef.current = mod;
+        setAvatarModReady(true);
+      })
+      .catch(() => {});
+  };
+
+  const buildChipPreview = (
+    rawValue: string,
+    { currentPhrase = "", caption = "Matching Passport" } = {},
+  ) => {
+    const parsed = parseFourWordPasskey(rawValue);
+    if (!parsed) return { html: "", sameAsCurrent: false, valid: false };
+    if (currentPhrase && parsed.phrase === currentPhrase) {
+      return { html: "", sameAsCurrent: true, valid: true };
+    }
+    ensureAvatarMod();
+    const seed = cardSeedFor(parsed.phrase);
+    const identity = generateMemberIdentity(seed, "", {
+      phrase: parsed.phrase,
+    });
+    const skin = selectSkin(seed);
+    const avatarUri = avatarModRef.current
+      ? avatarModRef.current.buildPassportAvatar(seed, identity.avatarStyle)
+      : "";
+    return {
+      html: (renderPassportChip as (opts: Record<string, unknown>) => string)({
+        identity,
+        skin,
+        avatarUri,
+        caption,
+      }),
+      sameAsCurrent: false,
+      valid: true,
+    };
+  };
+
+  const unifyPreview = useMemo(
+    () =>
+      buildChipPreview(unifyInput, {
+        currentPhrase: storedPassport?.phrase || "",
+        caption: spanish
+          ? "Se unifica con este Pasaporte"
+          : "Unifies onto this Passport",
+      }),
+    [unifyInput, storedPassport?.phrase, avatarModReady, spanish],
+  );
+
+  const bringPreview = useMemo(
+    () =>
+      buildChipPreview(bringInput, {
+        caption: spanish
+          ? "Se añadirá el sello de ProMapper"
+          : "Adds ProMapper stamp to this Passport",
+      }),
+    [bringInput, avatarModReady, spanish],
+  );
+
+  const redeemPreview = useMemo(
+    () =>
+      buildChipPreview(pastedCode, {
+        caption: spanish ? "Pasaporte reconocido" : "Matching Passport",
+      }),
+    [pastedCode, avatarModReady, spanish],
+  );
 
   // BYOK state
   const [byoInput, setByoInput] = useState(activeByoKey || "");
@@ -169,10 +261,13 @@ export default function SupporterModal() {
     };
   }, []);
 
-  // Fetch server prices when the modal opens so client and server never drift.
+  // Fetch server prices + remote cross-app stamps when the modal opens.
   useEffect(() => {
     if (!isOpen || typeof window === "undefined") return;
     let cancelled = false;
+    if (isSupporter) {
+      void syncRemoteStamps();
+    }
     void hasCachedOfflineWhisper().then((ok) => {
       if (!cancelled && ok) setWhisperCached(true);
     });
@@ -231,6 +326,16 @@ export default function SupporterModal() {
           if (fromUrl) stripCheckoutParam();
           return;
         }
+        if (res.status === 409) {
+          const errData = await res.json().catch(() => ({}));
+          clearPendingCheckout();
+          if (fromUrl) stripCheckoutParam();
+          setRedeemStatus(
+            errData?.error ||
+              "Those 4 words already belong to another ProMapper Passport.",
+          );
+          return;
+        }
         if (res.ok) {
           const data = await res.json();
           if (data.status === "paid" && data.license) {
@@ -273,13 +378,25 @@ export default function SupporterModal() {
   if (!isOpen) return null;
 
   async function handleStartCheckout(plan: "solo" | "guild" = selectedPlan) {
+    const cleanedBring = bringOpen ? normalizePasskeySubmit(bringInput) : "";
+    if (cleanedBring && !parseFourWordPasskey(cleanedBring)) {
+      setRedeemStatus(
+        spanish
+          ? "Escribe las 4 palabras válidas de tu Pasaporte o deja el campo vacío."
+          : "Enter 4 valid SoftStack Passport words, or clear the box to mint a new one.",
+      );
+      return;
+    }
     setIsStartingCheckout(true);
     setRedeemStatus(null);
     try {
       const res = await fetch("/api/supporter/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ plan }),
+        body: JSON.stringify({
+          plan,
+          ...(cleanedBring ? { targetPhrase: cleanedBring } : {}),
+        }),
       });
       const data = await res.json();
       if (res.ok && data.checkoutUrl) {
@@ -295,15 +412,48 @@ export default function SupporterModal() {
     }
   }
 
+  async function handleUnifySubmit() {
+    if (unifyBusy) return;
+    const cleaned = normalizePasskeySubmit(unifyInput);
+    if (!parseFourWordPasskey(cleaned)) {
+      setUnifyError(
+        spanish
+          ? "Escribe las 4 palabras de tu otro Pasaporte SoftStack."
+          : "Enter the 4-word passkey from your other SoftStack app.",
+      );
+      return;
+    }
+    setUnifyBusy(true);
+    setUnifyError(null);
+    setUnifySuccess(null);
+    try {
+      const res = await rekeyPassport(cleaned);
+      if (res.ok) {
+        setUnifyInput("");
+        setUnifyOpen(false);
+        setUnifySuccess(
+          spanish
+            ? "Pasaporte unificado. Tus apps ahora comparten estas 4 palabras."
+            : "Passport unified. Your apps now share these 4 words.",
+        );
+      } else {
+        setUnifyError(res.error || "Could not unify Passport.");
+      }
+    } finally {
+      setUnifyBusy(false);
+    }
+  }
+
   async function handleRedeemCode() {
-    if (!pastedCode.trim()) return;
+    const cleaned = normalizePasskeySubmit(pastedCode);
+    if (!cleaned) return;
     setIsRedeeming(true);
     setRedeemStatus(null);
     try {
       const res = await fetch("/api/supporter/redeem", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code: pastedCode.trim() }),
+        body: JSON.stringify({ code: cleaned }),
       });
       const data = await res.json();
       if (res.ok && data.license) {
@@ -413,7 +563,11 @@ export default function SupporterModal() {
   const mintedStatusLabel = isSupporter
     ? (activeTier === "guild" ? "GUILD PASS" : "PRO PASS")
     : "";
-  const earnedStamps = isSupporter ? supporterPassStamps() : ["promapper"];
+  const earnedStamps = isSupporter
+    ? (passportStampsSignal.value.length > 0
+      ? passportStampsSignal.value
+      : supporterPassStamps())
+    : ["promapper"];
 
   return (
     <BodyPortal>
@@ -524,22 +678,105 @@ export default function SupporterModal() {
                     : <PassportMembershipCard passport={null} isPreview />}
                 </div>
 
-                {/* Relocated Email Passport CTA below the card when active */}
+                {/* Active Passport actions: Email Passport + Unify apps */}
                 {isSupporter && (
                   <div class="space-y-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEmailOpen((v) => !v);
-                        setEmailStatus("idle");
-                        setEmailError(null);
-                      }}
-                      class="w-full min-h-[44px] px-4 py-2 bg-[#ffbe0b] hover:bg-[#ffd04a] text-[#1e1714] border-2 border-[#1e1714] rounded-xl text-xs font-black shadow-[3px_3px_0px_#1e1714] hover:-translate-y-0.5 active:translate-y-0 transition-[transform,box-shadow,background-color,border-color,color] cursor-pointer"
-                    >
-                      {emailStatus === "sent"
-                        ? (spanish ? "Pasaporte enviado" : "Passport emailed")
-                        : (spanish ? "Enviar Pasaporte" : "Email Passport")}
-                    </button>
+                    <div class="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEmailOpen((v) => !v);
+                          setUnifyOpen(false);
+                          setEmailStatus("idle");
+                          setEmailError(null);
+                        }}
+                        class="min-h-[44px] px-3 py-2 bg-[#ffbe0b] hover:bg-[#ffd04a] text-[#1e1714] border-2 border-[#1e1714] rounded-xl text-xs font-black shadow-[3px_3px_0px_#1e1714] hover:-translate-y-0.5 active:translate-y-0 transition-[transform,box-shadow,background-color,border-color,color] cursor-pointer"
+                      >
+                        {emailStatus === "sent"
+                          ? (spanish ? "Pasaporte enviado" : "Passport emailed")
+                          : (spanish ? "Enviar Pasaporte" : "Email Passport")}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setUnifyOpen((v) => !v);
+                          setEmailOpen(false);
+                          setUnifyError(null);
+                          setUnifySuccess(null);
+                        }}
+                        class="min-h-[44px] px-3 py-2 bg-[var(--surface-white-warm)] hover:bg-[var(--surface-cream-hover)] text-[#1e1714] border-2 border-[#1e1714] rounded-xl text-xs font-black shadow-[3px_3px_0px_#1e1714] hover:-translate-y-0.5 active:translate-y-0 transition-[transform,box-shadow,background-color,border-color,color] cursor-pointer"
+                      >
+                        {unifyOpen
+                          ? (spanish ? "Cerrar" : "Cancel unify")
+                          : (spanish ? "Unificar apps" : "Unify apps")}
+                      </button>
+                    </div>
+                    {unifySuccess && (
+                      <p
+                        class="text-xs font-bold text-center text-[var(--soft-black)]"
+                        role="status"
+                      >
+                        {unifySuccess}
+                      </p>
+                    )}
+                    {unifyOpen && (
+                      <div class="p-3 bg-[var(--surface-white-warm)] border-2 border-[var(--line-ink)] rounded-xl space-y-2">
+                        <p class="text-[11px] font-bold text-[var(--color-text-secondary)] leading-snug">
+                          {spanish
+                            ? "Mueve este pase de ProMapper a las 4 palabras de otra app SoftStack. Tus sellos y vigencia se transfieren juntos."
+                            : "Move this ProMapper pass onto a 4-word Passport from another SoftStack app. Stamps and expiry move over together."}
+                        </p>
+                        <div class="flex gap-2">
+                          <input
+                            type="text"
+                            value={unifyInput}
+                            onInput={(e) => {
+                              setUnifyInput(applyPasskeyInputEvent(e));
+                              if (unifyError) setUnifyError(null);
+                            }}
+                            placeholder="word-word-word-word"
+                            autocomplete="off"
+                            autocapitalize="none"
+                            spellcheck={false}
+                            aria-label={spanish
+                              ? "Clave de 4 palabras destino"
+                              : "Target 4-word passkey"}
+                            class="min-w-0 flex-1 min-h-[44px] px-3 border-2 border-[var(--line-ink)] rounded-xl bg-[var(--surface-card)] text-sm sm:text-xs font-mono font-bold focus:outline-none"
+                          />
+                          <button
+                            type="button"
+                            onClick={handleUnifySubmit}
+                            disabled={unifyBusy || !unifyPreview.valid ||
+                              unifyPreview.sameAsCurrent}
+                            class="shrink-0 min-h-[44px] px-4 rounded-xl border-2 border-[#1e1714] bg-[#ffbe0b] text-[#1e1714] text-xs font-black disabled:opacity-50 cursor-pointer"
+                          >
+                            {unifyBusy
+                              ? "…"
+                              : (spanish ? "Unificar" : "Unify")}
+                          </button>
+                        </div>
+                        {unifyPreview.sameAsCurrent && (
+                          <p class="text-xs font-bold text-[var(--color-text-secondary)]">
+                            {spanish
+                              ? "Ya estás usando este Pasaporte."
+                              : "Already using this Passport."}
+                          </p>
+                        )}
+                        {unifyPreview.html && (
+                          <div
+                            // deno-lint-ignore react-no-danger
+                            dangerouslySetInnerHTML={{
+                              __html: unifyPreview.html,
+                            }}
+                          />
+                        )}
+                        {unifyError && (
+                          <p class="text-xs font-bold text-[var(--accent-ink)]">
+                            {unifyError}
+                          </p>
+                        )}
+                      </div>
+                    )}
                     {emailStatus === "sent" && (
                       <p
                         class="text-xs font-bold text-center text-[var(--soft-black)]"
@@ -683,6 +920,52 @@ export default function SupporterModal() {
                     </li>
                   </ul>
 
+                  {/* Bring Your 4 Words — attach ProMapper stamp to an existing SoftStack Passport */}
+                  {!isSupporter && (
+                    <div class="mt-3 pt-2.5 border-t-2 border-[var(--line-ink)]/15 space-y-2">
+                      <button
+                        type="button"
+                        onClick={() => setBringOpen((v) => !v)}
+                        class="text-xs font-black underline text-[var(--soft-black)] hover:text-[var(--accent-ink)] cursor-pointer"
+                      >
+                        {bringOpen
+                          ? (spanish
+                            ? "Ocultar clave de otra app"
+                            : "Hide existing Passport key")
+                          : (spanish
+                            ? "¿Ya tienes un Pasaporte de otra app SoftStack?"
+                            : "Already have a Passport from another SoftStack app?")}
+                      </button>
+                      {bringOpen && (
+                        <div class="space-y-2">
+                          <input
+                            type="text"
+                            value={bringInput}
+                            onInput={(e) => {
+                              setBringInput(applyPasskeyInputEvent(e));
+                            }}
+                            placeholder="word-word-word-word"
+                            autocomplete="off"
+                            autocapitalize="none"
+                            spellcheck={false}
+                            aria-label={spanish
+                              ? "Tus 4 palabras existentes"
+                              : "Existing 4-word SoftStack passkey"}
+                            class="w-full min-h-[44px] px-3 py-2 text-sm sm:text-xs font-mono font-bold bg-[var(--surface-white-warm)] border-2 border-[var(--line-ink)] rounded-lg focus:outline-none"
+                          />
+                          {bringPreview.html && (
+                            <div
+                              // deno-lint-ignore react-no-danger
+                              dangerouslySetInnerHTML={{
+                                __html: bringPreview.html,
+                              }}
+                            />
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
                   <button
                     type="button"
                     onClick={() => handleStartCheckout(selectedPlan)}
@@ -792,7 +1075,7 @@ export default function SupporterModal() {
                       type="text"
                       value={pastedCode}
                       onInput={(e) =>
-                        setPastedCode((e.target as HTMLInputElement).value)}
+                        setPastedCode(applyPasskeyInputEvent(e))}
                       placeholder={i18n.codePlaceholder}
                       class="flex-1 min-h-[44px] px-3 py-2 text-base sm:text-xs font-mono bg-[var(--surface-white-warm)] border-2 border-[var(--line-ink)] rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--color-accent)]"
                     />
@@ -805,6 +1088,12 @@ export default function SupporterModal() {
                       {isRedeeming ? "..." : i18n.redeemBtn}
                     </button>
                   </div>
+                  {redeemPreview.html && (
+                    <div
+                      // deno-lint-ignore react-no-danger
+                      dangerouslySetInnerHTML={{ __html: redeemPreview.html }}
+                    />
+                  )}
                   {redeemStatus && (
                     <p class="text-xs font-bold text-[var(--accent-ink)]">
                       {redeemStatus}

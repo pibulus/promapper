@@ -1,20 +1,35 @@
 // Checkout Store for ProMapper Supporter Passes using Deno KV.
 // Tracks pending checkouts, marks paid transactions, and stores signed passes.
 
-import { mintSupporterPassport } from "./supporterPass.ts";
-import { savePassportRecord } from "./passportStore.ts";
+import {
+  getPassportSecret,
+  hashPassportCode,
+  mintSupporterPassport,
+} from "./supporterPass.ts";
+import { isPasskeyTakenByOther, savePassportRecord } from "./passportStore.ts";
+import { grantPassportStamp } from "./stampLedger.ts";
 import { getSharedKv } from "@services/kv.ts";
 import { escapeHtml } from "@utils/sanitize.ts";
+import {
+  openCheckoutPhraseAsync,
+  sealCheckoutPhraseAsync,
+} from "../utils/softstack-passport/server-crypto.js";
+import {
+  normalizeStamps,
+  parseFourWordPasskey,
+} from "../utils/softstack-passport/index.js";
 
 export interface CheckoutRecord {
   checkoutId: string;
-  status: "pending" | "paid" | "failed";
+  status: "pending" | "paid" | "failed" | "conflict";
   plan?: "solo" | "guild";
   amount: number;
   currency: string;
   providerOrderId?: string;
   paymentId?: string;
   email?: string;
+  targetPhraseSealed?: unknown;
+  conflictError?: string;
   licenseToken?: string;
   code?: string;
   name?: string;
@@ -40,7 +55,19 @@ export async function savePendingCheckout(data: {
   currency: string;
   providerOrderId?: string;
   email?: string;
+  targetPhrase?: string;
 }): Promise<CheckoutRecord> {
+  let targetPhraseSealed: unknown;
+  if (data.targetPhrase) {
+    const parsed = parseFourWordPasskey(data.targetPhrase);
+    if (parsed) {
+      targetPhraseSealed = await sealCheckoutPhraseAsync(
+        parsed.phrase,
+        getPassportSecret(),
+      );
+    }
+  }
+
   const record: CheckoutRecord = {
     checkoutId: data.checkoutId,
     status: "pending",
@@ -49,6 +76,7 @@ export async function savePendingCheckout(data: {
     currency: data.currency,
     providerOrderId: data.providerOrderId,
     email: data.email,
+    ...(targetPhraseSealed ? { targetPhraseSealed } : {}),
     createdAt: Date.now(),
   };
 
@@ -121,19 +149,72 @@ export async function markCheckoutPaid(options: {
   // that hiccups. The second COMPLETED must not mint a second pass or send a
   // second receipt — the first one already did the job.
   if (existing?.status === "paid" && existing.licenseToken) return existing;
+  if (existing?.status === "conflict") return existing;
   const now = Date.now();
 
   const existingAmount = existing?.amount ?? 4900;
   const plan = existing?.plan ?? (existingAmount >= 9000 ? "guild" : "solo");
   const tier = plan === "guild" ? "guild" : "supporter";
 
-  const minted = await mintSupporterPassport({
+  let targetPhrase = "";
+  if (existing?.targetPhraseSealed) {
+    const opened = await openCheckoutPhraseAsync(
+      existing.targetPhraseSealed as { v: number; iv: string; tag: string; ct: string },
+      getPassportSecret(),
+    ).catch(() => "");
+    targetPhrase = parseFourWordPasskey(opened)?.phrase || "";
+  }
+
+  if (targetPhrase && await isPasskeyTakenByOther(targetPhrase)) {
+    const conflicted: CheckoutRecord = {
+      checkoutId: options.checkoutId,
+      status: "conflict",
+      plan,
+      amount: existingAmount,
+      currency: existing?.currency ?? "AUD",
+      providerOrderId: options.providerOrderId ?? existing?.providerOrderId,
+      paymentId: options.paymentId ?? existing?.paymentId,
+      email: options.email ?? existing?.email,
+      conflictError:
+        "Those 4 words already belong to another ProMapper Passport. Contact hello@promapper.app with your checkout receipt so we can settle it right away.",
+      createdAt: existing?.createdAt ?? now,
+      paidAt: now,
+    };
+    const kv = await getKv();
+    if (kv) {
+      await kv.set(["promapper_checkouts", options.checkoutId], conflicted, {
+        expireIn: 30 * 24 * 60 * 60 * 1000,
+      });
+    } else {
+      memStore.set(options.checkoutId, conflicted);
+    }
+    return conflicted;
+  }
+
+  let minted = await mintSupporterPassport({
     seed: `checkout:${options.checkoutId}`,
+    ...(targetPhrase ? { phrase: targetPhrase } : {}),
     checkoutId: options.checkoutId,
     email: options.email ?? existing?.email,
     durationDays: 365,
     tier,
   });
+
+  // Grant ProMapper stamp on the shared Edge Stamp Ledger and embed any
+  // pre-existing cross-app stamps into the minted JWT immediately.
+  const codeHash = await hashPassportCode(minted.code);
+  const ledgerStamps = await grantPassportStamp({ codeHash });
+  const mergedStamps = normalizeStamps([...ledgerStamps, "promapper"]);
+  if (mergedStamps.length > 1) {
+    minted = await mintSupporterPassport({
+      phrase: minted.phrase,
+      checkoutId: options.checkoutId,
+      email: options.email ?? existing?.email,
+      exp: minted.exp,
+      tier,
+      stamps: mergedStamps,
+    });
+  }
 
   const updated: CheckoutRecord = {
     checkoutId: options.checkoutId,

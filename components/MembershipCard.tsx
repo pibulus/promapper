@@ -162,6 +162,7 @@ export function PassportMembershipCard({
         stamps,
       },
       {
+        disableStampBook: true,
         resolveAvatar(seed: string, style: string) {
           if (!previewRef.current && customAvatarRef.current) {
             return customAvatarRef.current;
@@ -214,6 +215,8 @@ export function PassportMembershipCard({
           setCustomAvatarUri("");
           hapticTap();
         },
+      } as Parameters<typeof mountPassportCard>[2] & {
+        disableStampBook?: boolean;
       },
     );
     controllerRef.current = controller;

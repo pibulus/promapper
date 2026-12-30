@@ -8,7 +8,9 @@ import {
   isSquareConfigured,
 } from "@services/square.ts";
 import { savePendingCheckout } from "@services/checkoutStore.ts";
+import { isPasskeyTakenByOther } from "@services/passportStore.ts";
 import { guardPublicRequest } from "@services/requestGuard.ts";
+import { parseFourWordPasskey } from "../../../utils/softstack-passport/index.js";
 
 export const handler: Handlers = {
   async POST(req) {
@@ -26,11 +28,51 @@ export const handler: Handlers = {
     }
 
     try {
-      let body: { email?: string; plan?: "solo" | "guild" } = {};
+      let body: {
+        email?: string;
+        plan?: "solo" | "guild";
+        targetPhrase?: string;
+      } = {};
       try {
         body = await req.json();
       } catch {
         // empty body is fine
+      }
+
+      let targetPhrase = "";
+      if (typeof body.targetPhrase === "string" && body.targetPhrase.trim()) {
+        const parsed = parseFourWordPasskey(body.targetPhrase.trim());
+        if (!parsed) {
+          return new Response(
+            JSON.stringify({
+              error: "Enter a valid 4-word SoftStack passkey to attach.",
+            }),
+            {
+              status: 400,
+              headers: {
+                "Content-Type": "application/json",
+                "Cache-Control": "no-store",
+              },
+            },
+          );
+        }
+        if (await isPasskeyTakenByOther(parsed.phrase)) {
+          return new Response(
+            JSON.stringify({
+              code: "PASSPORT_CONFLICT",
+              error:
+                "Those 4 words already have a ProMapper Passport. Redeem them instead of buying a duplicate.",
+            }),
+            {
+              status: 409,
+              headers: {
+                "Content-Type": "application/json",
+                "Cache-Control": "no-store",
+              },
+            },
+          );
+        }
+        targetPhrase = parsed.phrase;
       }
 
       const plan = body.plan === "guild" ? "guild" : "solo";
@@ -52,6 +94,7 @@ export const handler: Handlers = {
         currency: checkout.currency,
         providerOrderId: checkout.providerOrderId,
         email: body.email,
+        ...(targetPhrase ? { targetPhrase } : {}),
       });
 
       return new Response(

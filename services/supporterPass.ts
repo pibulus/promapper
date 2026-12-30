@@ -15,6 +15,7 @@ import {
   generateMemberIdentity,
   idInput,
   kdfInput,
+  normalizeStamps,
   parseFourWordPasskey,
   PASSKEY_INDEX_ITERATIONS,
   passkeyIndexSalt,
@@ -71,8 +72,12 @@ export interface SignOptions {
   tier?: SupporterTier;
   /** Explicit passport seed; defaults to checkoutId/email/random. */
   seed?: string;
-  /** Exact expiry for legacy in-place upgrades. */
+  /** Explicit 4-word passkey phrase (for Bring Your 4 Words / Unify apps). */
+  phrase?: string;
+  /** Exact expiry for legacy in-place upgrades or rekeys. */
   exp?: number;
+  /** Earned cross-app Visa Stamps; always includes "promapper". */
+  stamps?: string[];
 }
 
 // Master codes live ONLY in env. Five of them sat in plaintext in this public
@@ -183,6 +188,11 @@ async function sha256Hex(value: string): Promise<string> {
   return Array.from(digest, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+/** Deterministic SHA-256 code hash matching the SoftStack Edge Stamp Ledger ID. */
+export async function hashPassportCode(code: string): Promise<string> {
+  return await sha256Hex(idInput(code));
+}
+
 async function signJwt(
   payload: Omit<SupporterPayload, "iat" | "exp"> & {
     iat: number;
@@ -214,6 +224,8 @@ async function verifyJwt(
   const body = base64UrlToBytes(encodedBody);
   const sig = base64UrlToBytes(signature);
   if (!head || !body || !sig) return null;
+  // Reject non-canonical trailing base64url bits before verifying the HMAC.
+  if (bytesToBase64Url(sig) !== signature) return null;
   const key = await getHmacKey(secret);
   const ok = await crypto.subtle.verify(
     "HMAC",
@@ -323,13 +335,18 @@ export async function mintSupporterPassport(
   options: SignOptions = {},
 ): Promise<MintedPassport> {
   const secret = options.secret ?? getPassportSecret();
-  const seed = options.seed ?? options.checkoutId ?? options.email ??
+  const seed = options.phrase ?? options.seed ?? options.checkoutId ??
+    options.email ??
     crypto.randomUUID();
   const tier = options.tier ?? "supporter";
   const passport = await passportForSeed(seed, secret);
   const iat = nowSeconds();
   const exp = options.exp ??
     iat + (options.durationDays ?? DEFAULT_EXPIRY_DAYS) * 24 * 60 * 60;
+  const stamps = normalizeStamps([
+    ...(Array.isArray(options.stamps) ? options.stamps : []),
+    ...stampsFor("promapper"),
+  ]);
 
   const token = await signJwt(
     {
@@ -338,7 +355,7 @@ export async function mintSupporterPassport(
       exp,
       iat,
       v: 2,
-      stamps: stampsFor("promapper"),
+      stamps,
       sub: passport.code,
       code: passport.code,
       name: passport.name,
@@ -469,6 +486,7 @@ function legacySeed(token: string, payload: SupporterPayload): string {
  */
 export async function redeemSupporterCode(
   code: string,
+  options: { targetPhrase?: string } = {},
 ): Promise<RedeemResult> {
   const trimmed = code.trim();
   const verified = await verifySupporterPass(trimmed);
@@ -477,10 +495,14 @@ export async function redeemSupporterCode(
     return { valid: false, license: null, exp: null };
   }
 
-  // Master code → a lifetime Passport, seeded by the code itself.
+  // Master code → a lifetime Passport, seeded by the code itself (or an attached 4-word phrase).
   if (verified.code && getMasterCodes().includes(verified.code.toUpperCase())) {
+    const custom = options.targetPhrase
+      ? parseFourWordPasskey(options.targetPhrase)?.phrase
+      : undefined;
     const minted = await mintSupporterPassport({
       seed: `master:${verified.code.toUpperCase()}`,
+      ...(custom ? { phrase: custom } : {}),
       tier: "lifetime",
       durationDays: 36500,
     });

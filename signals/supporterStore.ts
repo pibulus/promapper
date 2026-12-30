@@ -9,6 +9,7 @@ import {
   setSupporterPass,
   type StoredPassport,
   supporterPassExpiry,
+  supporterPassStamps,
   supporterPassTier,
 } from "../utils/supporter-pass.ts";
 import { clearByoKey, getByoKey, setByoKey } from "../utils/byoKey.ts";
@@ -23,6 +24,7 @@ export const supporterTierSignal = signal<ClientSupporterTier | null>(null);
 export const supporterExpirySignal = signal<Date | null>(null);
 /** SS- code + shared name/phrase, once the token carries one. */
 export const passportDetailsSignal = signal<StoredPassport | null>(null);
+export const passportStampsSignal = signal<string[]>(["promapper"]);
 export const byokKeySignal = signal<string | null>(null);
 export const localWhisperSignal = signal(false);
 
@@ -37,6 +39,7 @@ export function refreshSupporterState() {
   supporterTierSignal.value = supporterPassTier();
   supporterExpirySignal.value = supporterPassExpiry();
   passportDetailsSignal.value = getStoredPassport();
+  passportStampsSignal.value = supporterPassStamps();
 
   const byo = getByoKey();
   byokKeySignal.value = byo;
@@ -102,6 +105,78 @@ export function activatePass(pass: string): boolean {
 export function deactivatePass() {
   clearSupporterPass();
   refreshSupporterState();
+}
+
+/**
+ * Refresh earned cross-app Visa Stamps from the Edge Stamp Ledger and persist
+ * any reissued JWT carrying updated stamps.
+ */
+export async function syncRemoteStamps(): Promise<string[]> {
+  const pass = getSupporterPass();
+  if (!pass) return ["promapper"];
+  try {
+    const res = await fetch("/api/supporter/stamps", {
+      method: "GET",
+      headers: {
+        "x-promapper-supporter-token": pass,
+        "Cache-Control": "no-store",
+      },
+    });
+    if (!res.ok) return passportStampsSignal.value;
+    const data = await res.json().catch(() => ({}));
+    if (typeof data.license === "string" && data.license !== pass) {
+      setSupporterPass(data.license);
+      refreshSupporterState();
+    }
+    if (Array.isArray(data.stamps) && data.stamps.length > 0) {
+      passportStampsSignal.value = data.stamps;
+      return data.stamps;
+    }
+  } catch {
+    // fail-open
+  }
+  return passportStampsSignal.value;
+}
+
+/**
+ * Unify this ProMapper Passport onto another 4-word SoftStack passkey.
+ */
+export async function rekeyPassport(
+  targetPhrase: string,
+): Promise<{ ok: boolean; error?: string; stamps?: string[] }> {
+  const pass = getSupporterPass();
+  if (!pass) {
+    return {
+      ok: false,
+      error: "Unlock your ProMapper Passport before unifying apps.",
+    };
+  }
+  try {
+    const res = await fetch("/api/supporter/rekey", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-promapper-supporter-token": pass,
+        "Cache-Control": "no-store",
+      },
+      body: JSON.stringify({ targetPhrase }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data?.license) {
+      return {
+        ok: false,
+        error: data?.error || "Could not unify onto that passkey.",
+      };
+    }
+    setSupporterPass(data.license);
+    refreshSupporterState();
+    if (Array.isArray(data.stamps) && data.stamps.length > 0) {
+      passportStampsSignal.value = data.stamps;
+    }
+    return { ok: true, stamps: data.stamps };
+  } catch {
+    return { ok: false, error: "Network error unifying Passport." };
+  }
 }
 
 export function saveByoKey(key: string) {

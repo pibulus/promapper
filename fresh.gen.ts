@@ -25,6 +25,8 @@ import * as $api_supporter_checkout_checkoutId_ from "./routes/api/supporter/che
 import * as $api_supporter_email_pass from "./routes/api/supporter/email-pass.ts";
 import * as $api_supporter_passport from "./routes/api/supporter/passport.ts";
 import * as $api_supporter_redeem from "./routes/api/supporter/redeem.ts";
+import * as $api_supporter_rekey from "./routes/api/supporter/rekey.ts";
+import * as $api_supporter_stamps from "./routes/api/supporter/stamps.ts";
 import * as $demo from "./routes/demo.tsx";
 import * as $dev_colors from "./routes/dev/colors.tsx";
 import * as $dev_nodemap from "./routes/dev/nodemap.tsx";
@@ -108,6 +110,8 @@ const manifest = {
     "./routes/api/supporter/email-pass.ts": $api_supporter_email_pass,
     "./routes/api/supporter/passport.ts": $api_supporter_passport,
     "./routes/api/supporter/redeem.ts": $api_supporter_redeem,
+    "./routes/api/supporter/rekey.ts": $api_supporter_rekey,
+    "./routes/api/supporter/stamps.ts": $api_supporter_stamps,
     "./routes/demo.tsx": $demo,
     "./routes/dev/colors.tsx": $dev_colors,
     "./routes/dev/nodemap.tsx": $dev_nodemap,

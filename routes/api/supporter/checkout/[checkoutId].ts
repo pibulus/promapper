@@ -18,7 +18,32 @@ export const handler: Handlers = {
     if (!checkout) {
       return new Response(
         JSON.stringify({ error: "Checkout not found", status: "not_found" }),
-        { status: 404, headers: { "Content-Type": "application/json" } },
+        {
+          status: 404,
+          headers: {
+            "Content-Type": "application/json",
+            "Cache-Control": "no-store",
+          },
+        },
+      );
+    }
+
+    if (checkout.status === "conflict") {
+      return new Response(
+        JSON.stringify({
+          checkoutId: checkout.checkoutId,
+          status: "conflict",
+          code: "PASSPORT_CONFLICT",
+          error: checkout.conflictError ||
+            "Those 4 words already belong to another ProMapper Passport.",
+        }),
+        {
+          status: 409,
+          headers: {
+            "Content-Type": "application/json",
+            "Cache-Control": "no-store",
+          },
+        },
       );
     }
 
@@ -28,7 +53,12 @@ export const handler: Handlers = {
         status: checkout.status,
         license: checkout.status === "paid" ? checkout.licenseToken : null,
       }),
-      { headers: { "Content-Type": "application/json" } },
+      {
+        headers: {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store",
+        },
+      },
     );
   },
 };
