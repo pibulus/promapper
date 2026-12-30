@@ -110,13 +110,21 @@ Deno.test("Bring Your 4 Words seals targetPhrase on checkout and mints on it whe
     currency: "AUD",
     targetPhrase,
   });
-  const dupPaid = await markCheckoutPaid({ checkoutId: dupId, paymentId: "sq-by4w-2" });
+  const dupPaid = await markCheckoutPaid({
+    checkoutId: dupId,
+    paymentId: "sq-by4w-2",
+  });
   assertEquals(dupPaid?.status, "conflict");
 });
 
 Deno.test("rekeyPassportRecord retires old phrase, blocks hijacking, and allows own unify-back", async () => {
   const checkoutId = `rekey-chk-${Date.now()}`;
-  await savePendingCheckout({ checkoutId, amount: 9900, currency: "AUD", plan: "guild" });
+  await savePendingCheckout({
+    checkoutId,
+    amount: 9900,
+    currency: "AUD",
+    plan: "guild",
+  });
   const paid = await markCheckoutPaid({ checkoutId, paymentId: "sq-rekey-1" });
   assertNotEquals(paid?.licenseToken, undefined);
 
@@ -141,8 +149,15 @@ Deno.test("rekeyPassportRecord retires old phrase, blocks hijacking, and allows 
 
   // Another holder cannot hijack the retired phrase.
   const otherId = `other-chk-${Date.now()}`;
-  await savePendingCheckout({ checkoutId: otherId, amount: 4900, currency: "AUD" });
-  const otherPaid = await markCheckoutPaid({ checkoutId: otherId, paymentId: "sq-rekey-2" });
+  await savePendingCheckout({
+    checkoutId: otherId,
+    amount: 4900,
+    currency: "AUD",
+  });
+  const otherPaid = await markCheckoutPaid({
+    checkoutId: otherId,
+    paymentId: "sq-rekey-2",
+  });
   const otherPayload = await verifySupporterPass(otherPaid!.licenseToken!);
   const hijack = await rekeyPassportRecord({
     currentPayload: otherPayload!,

@@ -22,7 +22,8 @@ A module is:
 ```
 
 Registered in `utils/moduleRegistry.ts` — drop a file in `islands/modules/`, add
-one entry. Same seam as `vizRegistry` and the export formats.
+one entry. Same drop-in seam as the export formats in
+`utils/markdownPrompts.ts`.
 
 ## The rules
 
@@ -61,14 +62,14 @@ one entry. Same seam as `vizRegistry` and the export formats.
 
 ## Current rack & Content-Aware Board Shelf (Nov 2026)
 
-| Module | Size   | Icon              | What it does                                                                                      |
-| ------ | ------ | ----------------- | ------------------------------------------------------------------------------------------------- |
-| Notes  | medium | `fa-note-sticky`  | Scratch pad stored in the conversation JSON.                                                      |
-| Ask    | medium | `fa-comment`      | Ask a question — answered from this conversation only.                                            |
-| Magpie | medium | `fa-gem`          | A shelf for shiny things — drop files, links, scraps.                                             |
-| Takes  | medium | `fa-record-vinyl` | Every recording kept — listen back + append receipts (reads recordingsDB, same rows as the dock). |
-| Sound  | small  | `fa-radio`        | Radio + Tones as one dial: SomaFM/KPAB streams up top, WebAudio moods below the seam.             |
-| Dice   | medium | `fa-dice-five`    | Polyhedral tabletop roller (d4–d100) for TTRPG sessions and quick tie-breakers.                   |
+| Module | Size   | Icon              | What it does                                                                                                                                                                     |
+| ------ | ------ | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Notes  | medium | `fa-note-sticky`  | SoftStack Peel Stickies pack (5 warm peel-paper colors, fold-to-strip, micro-tilt) stored in `conversationData.noteTabs` (sticky 0 mirrored to `notes` for export/share parity). |
+| Ask    | medium | `fa-comment`      | Ask a question — answered from this conversation only.                                                                                                                           |
+| Magpie | medium | `fa-gem`          | A shelf for shiny things — drop files, links, scraps.                                                                                                                            |
+| Takes  | medium | `fa-record-vinyl` | Every recording kept — listen back + append receipts (reads recordingsDB, same rows as the dock).                                                                                |
+| Sound  | small  | `fa-radio`        | Radio + Tones as one dial: SomaFM/KPAB streams up top, WebAudio moods below the seam.                                                                                            |
+| Dice   | medium | `fa-dice-five`    | Polyhedral tabletop roller (d4–d100) for TTRPG sessions and quick tie-breakers.                                                                                                  |
 
 **Content-aware board & shelf (`utils/boardLayout.ts` +
 `islands/ModuleRack.tsx`)**:
@@ -89,14 +90,14 @@ migrates legacy enabled ids on load.
 
 ## Height units (July 22 — replaced the July 19 width units)
 
-Sizes are fixed HEIGHTS on a row rhythm (`--board-row` in styles.css): every
-card spans 2 grid columns (one pillar), and `small`/`medium`/`tall` span 1/2/4
-row units. Core cards default `medium`; users cycle any card's size by tapping
-its grip and drag anything anywhere — order + size overrides live in
-`promapper-board-order` / `promapper-board-sizes`
-(`@signals/boardOrderStore.ts`). The grid's dense flow does all packing; the
-notes+takes pair sharing one card is the only grouping logic left in code
-(`utils/boardLayout.ts` planCells).
+Sizes are fixed HEIGHTS on a row rhythm (`--board-row` in `styles/01-tokens.css`
+& `styles/09-board-and-loader.css`): every card spans 2 grid columns (one
+pillar), and `small`/`medium`/`tall` span 1/2/4 row units. Core cards default
+`medium`; users cycle any card's size by tapping its grip and drag anything
+anywhere — order + size overrides live in `promapper-board-order` /
+`promapper-board-sizes` (`@signals/boardOrderStore.ts`). The grid's dense flow
+does all packing; the notes+takes pair sharing one card is the only grouping
+logic left in code (`utils/boardLayout.ts` planCells).
 
 ## Faceplates (July 20 — MONO)
 
@@ -105,7 +106,8 @@ trio and the brief duo experiment are both dead — Pablo's ruling: "headers are
 consistent"). The rack's colour relationships live between LAYERS instead: each
 theme's ground family ↔ the band ↔ the CTA plate — the trio law in
 docs/COLOR-SYSTEM.md. Per-theme grounds and accents are defined in FOUR places
-that must stay in sync: `static/styles.css` (:root defaults and recipes),
+that must stay in sync: `styles/01-tokens.css` (`:root` defaults and recipes,
+compiled via `styles/styles.css` into `static/styles.build.css`),
 `core/theme/themes.ts` (per-theme cssVars incl. `--gradient-bg` skies),
 `routes/_app.tsx` (FOUC map), `core/theme/randomTheme.ts` (shuffle pairs).
 

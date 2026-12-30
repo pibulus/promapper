@@ -22,7 +22,7 @@ export interface ViewportTransform {
   k: number;
 }
 
-export const WARM_PAPER = "#fffdf5";
+const WARM_PAPER = "#fffdf5";
 export const WARM_INK = "#1e1714";
 
 const NOTE_WIDTH = 196;
@@ -74,7 +74,7 @@ export function worldPointToScreen(
   return [wx * k + vp.x, wy * k + vp.y];
 }
 
-export function wrapNoteLines(
+function wrapNoteLines(
   ctx: CanvasRenderingContext2D,
   note: SketchNote,
 ): string[] {
@@ -132,7 +132,7 @@ export function measureNoteBox(
   return { x: note.x, y: note.y, w: NOTE_WIDTH, h, lines };
 }
 
-export function drawRoundedRectPath(
+function drawRoundedRectPath(
   ctx: CanvasRenderingContext2D,
   x: number,
   y: number,
@@ -150,7 +150,7 @@ export function drawRoundedRectPath(
   ctx.closePath();
 }
 
-export function drawMarkerStroke(
+function drawMarkerStroke(
   ctx: CanvasRenderingContext2D,
   pts: SketchPoint[],
   color: string,
@@ -185,7 +185,7 @@ export function drawMarkerStroke(
   ctx.restore();
 }
 
-export function drawPenStroke(
+function drawPenStroke(
   ctx: CanvasRenderingContext2D,
   pts: SketchPoint[],
   color: string,
@@ -239,7 +239,7 @@ export function drawPenStroke(
   ctx.restore();
 }
 
-export function drawNoteCard(
+function drawNoteCard(
   ctx: CanvasRenderingContext2D,
   note: SketchNote,
 ): void {
@@ -334,7 +334,7 @@ export function renderElements(
   }
 }
 
-export function pointToSegmentDistance(
+function pointToSegmentDistance(
   p: SketchPoint,
   a: SketchPoint,
   b: SketchPoint,

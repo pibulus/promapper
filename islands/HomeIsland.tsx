@@ -6,6 +6,7 @@
  */
 
 import { IS_BROWSER } from "$fresh/runtime.ts";
+import type { ComponentType } from "preact";
 import { useSignal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
 import {
@@ -55,14 +56,7 @@ import {
   unreadChatCount,
 } from "@signals/partyConnectionStore.ts";
 import { getLocalIdentity, remoteUsers } from "@signals/presenceStore.ts";
-import {
-  sendChatMessage,
-  startLiveSync,
-  stopLiveSync,
-} from "@signals/liveSync.ts";
-import ChatPanel from "../components/ChatPanel.tsx";
 import TactileLoader from "../components/TactileLoader.tsx";
-import { sendTranscriptChunk } from "@signals/partyService.ts";
 import {
   flushLiveAnalysis,
   noteLiveChunk,
@@ -84,24 +78,98 @@ import {
   shouldPreferDiarization,
 } from "@signals/recorderSettingsStore.ts";
 import UploadIsland from "./UploadIsland.tsx";
-import DashboardIsland from "./DashboardIsland.tsx";
-import MobileHistoryMenu from "./MobileHistoryMenu.tsx";
-import ShareButton from "./ShareButton.tsx";
-import MarkdownMakerDrawer from "./MarkdownMakerDrawer.tsx";
-import AudioRecorder from "./AudioRecorder.tsx";
 import ThemeSwitcher from "./ThemeSwitcher.tsx";
 import SoundToggle from "./SoundToggle.tsx";
-import ShortcutsModal from "../components/ShortcutsModal.tsx";
 import PorchTable from "../components/PorchTable.tsx";
 import PorchHistoryPanel from "../components/PorchHistoryPanel.tsx";
-import SupporterModal from "./SupporterModal.tsx";
 import {
   isSupporterSignal,
   openSupporterModal,
+  supporterModalOpen,
 } from "@signals/supporterStore.ts";
+import { bootstrapSupporterOnLoad } from "@utils/supporterBootstrap.ts";
 import AuthModalIsland from "./AuthModalIsland.tsx";
-import VoicePanel from "./VoicePanel.tsx";
 import { isSpanish, type Locale, t } from "@utils/i18n.ts";
+
+type LiveSyncModule = typeof import("@signals/liveSync.ts");
+type PartyServiceModule = typeof import("@signals/partyService.ts");
+
+// Module-level caches for lazy islands & live-room transport so reopening a
+// drawer/modal or switching rooms is instantaneous with zero flash. Never
+// populated during SSR (IS_BROWSER-gated).
+const lazyComponentCache = new Map<string, ComponentType<any>>();
+const lazyComponentPending = new Map<string, Promise<ComponentType<any>>>();
+
+function useLazyComponent<C extends ComponentType<any>>(
+  cacheKey: string,
+  shouldLoad: boolean,
+  loader: () => Promise<{ default: C }>,
+): C | null {
+  const comp = useSignal<C | null>(
+    IS_BROWSER
+      ? ((lazyComponentCache.get(cacheKey) as C | undefined) ?? null)
+      : null,
+  );
+
+  useEffect(() => {
+    if (!IS_BROWSER || !shouldLoad) return;
+    const cached = lazyComponentCache.get(cacheKey) as C | undefined;
+    if (cached) {
+      if (comp.value !== cached) comp.value = cached;
+      return;
+    }
+
+    let cancelled = false;
+    let pending = lazyComponentPending.get(cacheKey);
+    if (!pending) {
+      pending = loader()
+        .then((mod) => {
+          lazyComponentCache.set(cacheKey, mod.default);
+          lazyComponentPending.delete(cacheKey);
+          return mod.default;
+        })
+        .catch((err) => {
+          lazyComponentPending.delete(cacheKey);
+          throw err;
+        });
+      lazyComponentPending.set(cacheKey, pending);
+    }
+
+    pending
+      .then((resolved) => {
+        if (!cancelled) {
+          comp.value = resolved as C;
+        }
+      })
+      .catch((err) => {
+        console.error(`Failed to lazy-load ${cacheKey}:`, err);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [cacheKey, shouldLoad]);
+
+  return comp.value;
+}
+
+let cachedLiveSync: LiveSyncModule | null = null;
+function loadLiveSync(): Promise<LiveSyncModule> {
+  if (cachedLiveSync) return Promise.resolve(cachedLiveSync);
+  return import("../signals/liveSync.ts").then((mod) => {
+    cachedLiveSync = mod;
+    return mod;
+  });
+}
+
+let cachedPartyService: PartyServiceModule | null = null;
+function loadPartyService(): Promise<PartyServiceModule> {
+  if (cachedPartyService) return Promise.resolve(cachedPartyService);
+  return import("../signals/partyService.ts").then((mod) => {
+    cachedPartyService = mod;
+    return mod;
+  });
+}
 
 const SILENCE_FLUSH_MS = 1_800;
 const MIN_CHUNK_MS = 10_200;
@@ -137,6 +205,70 @@ export default function HomeIsland({ lang }: HomeIslandProps = {}) {
   // every later hook "conditional".
   const liveRoomId = liveSession.value?.roomId;
   const livePartyHost = liveSession.value?.partyHost;
+  const hasConversation = Boolean(conversationData.value);
+  const isProcessingConversation = Boolean(processingConversation.value);
+  const shouldLoadDashboard = hasConversation || isProcessingConversation;
+  const isLiveRoom = Boolean(liveRoomId);
+  const isDrawerOpen = drawerOpen.value;
+  const isSupporterOpen = supporterModalOpen.value;
+  const isHistoryOpen = historyDrawerOpen.value;
+  const isShortcutsOpen = shortcutsOpen.value;
+
+  // Lazy-load heavy child islands only when their UI is actually needed,
+  // keeping empty `/` Porch first-paint JS slim and fast.
+  const DashboardIsland = useLazyComponent(
+    "DashboardIsland",
+    shouldLoadDashboard,
+    () => import("./DashboardIsland.tsx"),
+  );
+  const MarkdownMakerDrawer = useLazyComponent(
+    "MarkdownMakerDrawer",
+    isDrawerOpen,
+    () => import("./MarkdownMakerDrawer.tsx"),
+  );
+  const SupporterModal = useLazyComponent(
+    "SupporterModal",
+    isSupporterOpen,
+    () => import("./SupporterModal.tsx"),
+  );
+  const MobileHistoryMenu = useLazyComponent(
+    "MobileHistoryMenu",
+    isHistoryOpen,
+    () => import("./MobileHistoryMenu.tsx"),
+  );
+  const ShareButton = useLazyComponent(
+    "ShareButton",
+    hasConversation,
+    () => import("./ShareButton.tsx"),
+  );
+  const AudioRecorder = useLazyComponent(
+    "AudioRecorder",
+    hasConversation,
+    () => import("./AudioRecorder.tsx"),
+  );
+  const VoicePanel = useLazyComponent(
+    "VoicePanel",
+    isLiveRoom,
+    () => import("./VoicePanel.tsx"),
+  );
+  const ShortcutsModal = useLazyComponent(
+    "ShortcutsModal",
+    isShortcutsOpen,
+    () => import("../components/ShortcutsModal.tsx"),
+  );
+  const ChatPanel = useLazyComponent(
+    "ChatPanel",
+    isLiveRoom,
+    () => import("../components/ChatPanel.tsx"),
+  );
+
+  // Run supporter/passport boot (local state, #phrase=/?pass=/?passport=
+  // redemption, remote stamps, Square ?checkout= polling) without importing
+  // SupporterModal or softstack-passport on initial Porch load.
+  useEffect(() => {
+    if (!IS_BROWSER) return;
+    bootstrapSupporterOnLoad();
+  }, []);
 
   // Auto-start live mode if arriving via /live/:roomId link
   useEffect(() => {
@@ -427,9 +559,11 @@ export default function HomeIsland({ lang }: HomeIslandProps = {}) {
   // Start/stop PartyKit live sync when liveSession changes
   useEffect(() => {
     if (!session) {
-      stopLiveSync();
+      cachedLiveSync?.stopLiveSync();
       return;
     }
+    let cancelled = false;
+    let started = false;
     // A live room never sets isViewingShared. That flag means one thing now —
     // a read-only /shared/<id> snapshot — and SharedConversationLoader owns it.
     // Everyone in a room keeps their own copy of the map, host and guest alike:
@@ -437,80 +571,87 @@ export default function HomeIsland({ lang }: HomeIslandProps = {}) {
     // than only if you leave by the right door. (It cost the host their
     // autosave and board layout for the whole session, and handed guests a
     // copy or not depending on how they closed the tab.)
-    startLiveSync({
-      host: session.partyHost,
-      roomId: session.roomId,
-      avatar: getLocalIdentity(),
-    }, {
-      onInit: () => {
-        const recover = async () => {
-          if (liveSession.value?.roomId !== session.roomId) return;
-          const [segments, raw, activeIds] = await Promise.all([
-            listLiveSegments(session.roomId),
-            readJournal(),
-            liveTakeIds(),
-          ]);
-          for (const take of raw.ready) {
-            if (
-              take.meta.roomId !== session.roomId ||
-              activeIds.has(take.meta.takeId)
-            ) continue;
-            const segment: LiveSegment = {
-              id: take.meta.takeId,
-              roomId: session.roomId,
-              conversationId: take.meta.conversationId ?? "",
-              createdAt: Date.parse(take.meta.startedAt) || Date.now(),
-              audio: take.blob,
-            };
-            if (!segments.some((item) => item.id === segment.id)) {
-              segments.push(segment);
+    void loadLiveSync().then((liveSync) => {
+      if (cancelled) return;
+      started = true;
+      liveSync.startLiveSync({
+        host: session.partyHost,
+        roomId: session.roomId,
+        avatar: getLocalIdentity(),
+      }, {
+        onInit: () => {
+          const recover = async () => {
+            if (liveSession.value?.roomId !== session.roomId) return;
+            const [segments, raw, activeIds] = await Promise.all([
+              listLiveSegments(session.roomId),
+              readJournal(),
+              liveTakeIds(),
+            ]);
+            for (const take of raw.ready) {
+              if (
+                take.meta.roomId !== session.roomId ||
+                activeIds.has(take.meta.takeId)
+              ) continue;
+              const segment: LiveSegment = {
+                id: take.meta.takeId,
+                roomId: session.roomId,
+                conversationId: take.meta.conversationId ?? "",
+                createdAt: Date.parse(take.meta.startedAt) || Date.now(),
+                audio: take.blob,
+              };
+              if (!segments.some((item) => item.id === segment.id)) {
+                segments.push(segment);
+              }
+              if (await saveLiveSegment(segment)) {
+                await clearTake(take.meta.takeId);
+              }
             }
-            if (await saveLiveSegment(segment)) {
-              await clearTake(take.meta.takeId);
-            }
-          }
-          const known = new Set(pendingChunksRef.current.map((s) => s.id));
-          pendingChunksRef.current.push(
-            ...segments.filter((s) => !known.has(s.id)),
+            const known = new Set(pendingChunksRef.current.map((s) => s.id));
+            pendingChunksRef.current.push(
+              ...segments.filter((s) => !known.has(s.id)),
+            );
+            pendingChunksRef.current.sort((a, b) => a.createdAt - b.createdAt);
+            pendingLiveCount.value = pendingChunksRef.current.length;
+            if (pendingChunksRef.current.length) void sendChunk();
+          };
+          void recover();
+          // A tab just closed can still appear in Web Locks for a beat. Check
+          // once more after the browser releases it, without needing a reload.
+          setTimeout(() => void recover(), 1500);
+        },
+        onRoomExpired: () => {
+          // Without this the socket retried forever against a dead room and the
+          // header sat on "Reconnecting…" until the tab closed.
+          showToast(
+            "This live room has expired — you're back to solo editing",
+            "warning",
           );
-          pendingChunksRef.current.sort((a, b) => a.createdAt - b.createdAt);
-          pendingLiveCount.value = pendingChunksRef.current.length;
-          if (pendingChunksRef.current.length) void sendChunk();
-        };
-        void recover();
-        // A tab just closed can still appear in Web Locks for a beat. Check
-        // once more after the browser releases it, without needing a reload.
-        setTimeout(() => void recover(), 1500);
-      },
-      onRoomExpired: () => {
-        // Without this the socket retried forever against a dead room and the
-        // header sat on "Reconnecting…" until the tab closed.
-        showToast(
-          "This live room has expired — you're back to solo editing",
-          "warning",
-        );
-        stopLiveMode();
-      },
-      onChat: () => {
-        // liveSync already appended the message; we just track unread while
-        // the panel is closed (own echoes land with it open, so they don't
-        // inflate the badge).
-        if (!chatOpen.value) unreadChatCount.value++;
-      },
-      onTranscriptChunk: (chunk) => {
-        liveTranscript.value = [
-          ...liveTranscript.value,
-          {
-            id: chunk.chunkId,
-            text: chunk.text,
-            speakers: chunk.speakers,
-          },
-        ].slice(-20);
-      },
+          stopLiveMode();
+        },
+        onChat: () => {
+          // liveSync already appended the message; we just track unread while
+          // the panel is closed (own echoes land with it open, so they don't
+          // inflate the badge).
+          if (!chatOpen.value) unreadChatCount.value++;
+        },
+        onTranscriptChunk: (chunk) => {
+          liveTranscript.value = [
+            ...liveTranscript.value,
+            {
+              id: chunk.chunkId,
+              text: chunk.text,
+              speakers: chunk.speakers,
+            },
+          ].slice(-20);
+        },
+      });
+      soundPortal();
+    }).catch((err) => {
+      console.error("Failed to load live sync:", err);
     });
-    soundPortal();
     return () => {
-      stopLiveSync();
+      cancelled = true;
+      if (started) cachedLiveSync?.stopLiveSync();
       // A guest's copy saves as they go (see the note above — saving only on a
       // clean exit handed people a copy or not depending on how they closed the
       // tab). But "saved reliably" and "wanted" are different things: this is
@@ -857,6 +998,7 @@ export default function HomeIsland({ lang }: HomeIslandProps = {}) {
           speakers,
         }].slice(-20);
       }
+      const { sendTranscriptChunk } = await loadPartyService();
       const ack = await sendTranscriptChunk(text, speakers, segment.id);
       if (!ack.ok) {
         if (ack.reason === "transcript_limit") {
@@ -1019,13 +1161,13 @@ export default function HomeIsland({ lang }: HomeIslandProps = {}) {
                       bar. History stays a ghost: it's navigation, not an
                       action on the thing in front of you. */
                   }
-                  {conversationData.value && (
+                  {conversationData.value && AudioRecorder && (
                     <AudioRecorder
                       conversationId={conversationData.value.conversation.id ??
                         ""}
                     />
                   )}
-                  <ShareButton />
+                  {ShareButton && <ShareButton />}
 
                   <button
                     onClick={() => {
@@ -1189,7 +1331,7 @@ export default function HomeIsland({ lang }: HomeIslandProps = {}) {
       </header>
 
       {/* MarkdownMaker Drawer */}
-      {conversationData.value && (
+      {conversationData.value && MarkdownMakerDrawer && (
         <MarkdownMakerDrawer
           isOpen={drawerOpen.value}
           onClose={() => drawerOpen.value = false}
@@ -1225,14 +1367,16 @@ export default function HomeIsland({ lang }: HomeIslandProps = {}) {
             >
               <i class="fa fa-times" aria-hidden="true" />
             </button>
-            <VoicePanel
-              roomId={session.roomId}
-              displayName={getLocalIdentity()}
-              peerDisplayNames={users
-                .filter((u) => u.avatar !== getLocalIdentity())
-                .map((u) => u.alias || u.avatar)
-                .filter(Boolean)}
-            />
+            {VoicePanel && (
+              <VoicePanel
+                roomId={session.roomId}
+                displayName={getLocalIdentity()}
+                peerDisplayNames={users
+                  .filter((u) => u.avatar !== getLocalIdentity())
+                  .map((u) => u.alias || u.avatar)
+                  .filter(Boolean)}
+              />
+            )}
           </div>
         </>
       )}
@@ -1295,8 +1439,8 @@ export default function HomeIsland({ lang }: HomeIslandProps = {}) {
           between the sticky header and the locked footer chrome. */
       }
       <div class="flex flex-1">
-        {/* Mobile History Menu - Rendered always to be triggerable via header or floating button */}
-        <MobileHistoryMenu />
+        {/* Mobile History Menu - Lazy-loaded on first open */}
+        {MobileHistoryMenu && <MobileHistoryMenu />}
 
         {/* Content Area - Full width, centered */}
         {
@@ -1464,7 +1608,7 @@ export default function HomeIsland({ lang }: HomeIslandProps = {}) {
                     )}
                   </div>
                 )}
-                <DashboardIsland />
+                {DashboardIsland && <DashboardIsland />}
               </section>
             )}
           </div>
@@ -1608,7 +1752,7 @@ export default function HomeIsland({ lang }: HomeIslandProps = {}) {
 
       {/* Auth modal — triggered by requestAuthToken() from anywhere */}
       {/* In-session chat — FAB bottom-right, only while live */}
-      {session && (
+      {session && ChatPanel && (
         <ChatPanel
           open={chatOpen.value}
           messages={chatMessages.value}
@@ -1617,22 +1761,26 @@ export default function HomeIsland({ lang }: HomeIslandProps = {}) {
             chatOpen.value = !chatOpen.value;
             if (chatOpen.value) unreadChatCount.value = 0;
           }}
-          onSend={sendChatMessage}
+          onSend={(text) => {
+            void loadLiveSync().then((m) => m.sendChatMessage(text));
+          }}
         />
       )}
 
       <AuthModalIsland />
 
       {/* Keyboard shortcuts cheat sheet */}
-      <ShortcutsModal
-        open={shortcutsOpen.value}
-        onClose={() => shortcutsOpen.value = false}
-      />
+      {ShortcutsModal && (
+        <ShortcutsModal
+          open={shortcutsOpen.value}
+          onClose={() => shortcutsOpen.value = false}
+        />
+      )}
 
       {/* The Keys door — BYO OpenRouter key */}
 
       {/* Supporter & Pricing Modal */}
-      <SupporterModal />
+      {SupporterModal && <SupporterModal />}
 
       {/* Tactile In-Between Loader for subsequent takes */}
       <TactileLoader

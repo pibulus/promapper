@@ -25,7 +25,7 @@ thumb: imports point _downward_ (UI → state → core), never upward.
 | `services/`   | `core/`, Deno/server APIs          | Preact, `islands/`, `components/`        | server only      |
 | `signals/`    | `core/` types, `@preact/signals`   | `services/`, server-only APIs            | browser state    |
 | `islands/`    | `signals/`, `components/`, `core/` | `services/` directly (call routes)       | hydration roots  |
-| `components/` | `core/` types, `signals/` (read)   | `islands/` (no upward imports)           | pure render      |
+| `components/` | `core/` types, `signals/` (read)   | `islands/` (except SSR page layouts\*)   | pure render      |
 | `routes/`     | anything (entry points)            | —                                        | server + hydrate |
 
 Notes:
@@ -38,9 +38,11 @@ Notes:
 - `islands/` are the only hydration roots. A presentational file that needs
   state or browser APIs should still live in `components/` when it is always
   rendered _inside_ an island (Preact hydrates the whole island subtree).
-- `components/` must never import from `islands/`. If a component reaches up
-  into an island, either the island leaf should become a component, or the
-  component is actually an island.
+- `components/` normally never imports from `islands/`. **Fresh SSR layout
+  exception (\*):** server-rendered page shells such as
+  `components/VerticalLandingPage.tsx` stay in `components/` so static SEO copy
+  ships with zero client JS, while embedding a tiny leaf island
+  (`islands/VerticalDemoCta.tsx`) to hydrate only the interactive CTA.
 
 ## Structure
 
@@ -48,29 +50,46 @@ Notes:
 /core/
 ├── ai/
 │   ├── types.ts                # Provider-neutral AIService and audio types
-│   ├── prompts.ts              # Prompt builders
-│   ├── helpers.ts              # Shared JSON/speaker parsing helpers
+│   ├── prompts.ts              # Prompt builders & topic-map lenses
+│   ├── helpers.ts              # Shared JSON/speaker parsing & error helpers
 │   ├── openrouter.ts           # OpenRouter chat/audio implementation
-│   └── gemini.ts               # Gemini fallback implementation
+│   ├── geminiFallback.ts       # Direct-Gemini backup on OpenRouter quota exhaustion
+│   └── ask.ts                  # Conversation Q&A prompt/context builder
+├── export/
+│   └── exportContext.ts        # Shared export context assembly
 ├── types/
 │   ├── action-item.ts
 │   ├── conversation.ts
 │   ├── conversation-data.ts
 │   ├── edge.ts
+│   ├── index.ts
 │   ├── node.ts
-│   ├── transcript.ts
+│   └── transcript.ts
 ├── orchestration/
 │   ├── conversation-flow.ts    # Main Audio/Text -> Data flow
 │   ├── parallel-analysis.ts    # Parallel topics/actions/status/summary
-│   └── append-merge.ts         # Merge appended results + AI self-checkoff
+│   ├── append-merge.ts         # Merge appended results + AI self-checkoff
+│   ├── append-reconcile.ts     # Reconcile appends against in-flight edits
+│   ├── append-receipt.ts       # Append provenance receipts
+│   ├── conversation-ops.ts     # Pure topic/edge/action/speaker mutations
+│   └── live-analysis-policy.ts # Live round cadence & threshold rules
 ├── realtime/
 │   ├── shareProtocol.ts        # Sanitized share-room contract
-│   └── shareStore.ts           # Memory/Supabase share-store adapters
+│   ├── shareStore.ts           # Memory/Supabase share-store adapters
+│   ├── whiteboardScene.ts      # CRDT-friendly Canvas2D sketch scene helpers
+│   └── whiteboardState.ts      # Sketch scene equality & version helpers
 ├── storage/
-│   ├── localStorage.ts
-│   ├── backup.ts
-│   ├── shareService.ts
-│   └── dates.ts
+│   ├── idb.ts                  # Shared IndexedDB lifecycle, tx & cursor plumbing
+│   ├── localStorage.ts         # Local conversation store & autosave
+│   ├── backup.ts               # Backup export/import parsing & merge
+│   ├── shareService.ts         # URL-compressed & server share helpers
+│   ├── recordingsDB.ts         # IndexedDB audio take storage & eviction
+│   ├── magpieFilesDB.ts        # IndexedDB file attachment store (Magpie)
+│   ├── takeJournal.ts          # Chunk-by-chunk recording crash-recovery journal
+│   ├── liveSegmentJournal.ts   # IndexedDB journal for live audio segments
+│   ├── exportSnapshots.ts      # Saved export snapshot storage
+│   └── dates.ts                # Date formatting helpers
+└── theme/                      # OKLCH solver, named themes, speaker colors
 ```
 
 ## Provider Setup
@@ -82,16 +101,17 @@ import { createOpenRouterService } from "./ai/openrouter.ts";
 
 const aiService = createOpenRouterService({
   apiKey: openRouterApiKey,
-  model: "google/gemini-3.1-flash-lite",
+  model: "~google/gemini-flash-latest",
 });
 ```
 
-OpenRouter is the only provider — the direct Gemini implementation
-(`core/ai/gemini.ts`) was removed in June 2026 along with the
-`@google/generative-ai` dependency.
+When `GEMINI_API_KEY` is set on the house key (`allowHouseFallback: true`),
+`core/ai/geminiFallback.ts` acts as a narrow backup provider if OpenRouter hits
+a `402`/`429` balance or quota failure. (The old standalone `core/ai/gemini.ts`
+provider and `@google/generative-ai` dependency were removed in June 2026.)
 
-The Fresh server normally uses `services/ai.ts` to select and cache the service
-from environment variables.
+The Fresh server uses `services/ai.ts` to select and cache the service from
+environment variables.
 
 ## Processing Text
 
@@ -110,26 +130,23 @@ const result = await processText(
 
 ## Processing Audio
 
-Server routes should create a provider-specific `AudioPart` first. In this app,
-that is handled by `services/audio.ts`.
+Server routes build an inline base64 `OpenRouterAudioPart` via
+`services/audio.ts` (or use `LAZY_AUDIO_PART` when transcription runs through
+the house Groq/Deepgram cascade first):
 
 ```typescript
 import { processAudio } from "./orchestration/conversation-flow.ts";
 import { uploadAudioFile } from "../services/audio.ts";
 
-const { part: audioPart, fileName } = await uploadAudioFile(file);
+const { part: audioPart } = await uploadAudioFile(file);
 
-try {
-  const result = await processAudio(
-    aiService,
-    audioPart,
-    conversationId,
-    existingActionItems,
-    existingNodes,
-  );
-} finally {
-  await deleteUploadedFile(fileName);
-}
+const result = await processAudio(
+  aiService,
+  audioPart,
+  conversationId,
+  existingActionItems,
+  existingNodes,
+);
 ```
 
 ## Result Shape
@@ -177,11 +194,12 @@ Markdown export prompts live in `utils/markdownPrompts.ts` and are served by the
 
 Core tests live in `core/tests/` and cover:
 
-- prompt builders
-- Gemini response parsing and failure paths
-- OpenRouter request formatting
-- text/audio orchestration
-- parallel analysis behavior
+- prompt builders & response parsing
+- OpenRouter request formatting & direct-Gemini quota fallback
+  (`geminiFallback.ts`)
+- text/audio orchestration, parallel analysis & append reconciliation
+- storage durability, IndexedDB journals & backup/share round-trips
+- OKLCH theme contrast, Passport v2 parity & live-collab sanitizer parity
 
 Run them with:
 

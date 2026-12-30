@@ -66,8 +66,7 @@ export const handler: Handlers = {
       return new Response(
         JSON.stringify({
           valid: false,
-          error:
-            "Passport session could not be verified. Unlock again first.",
+          error: "Passport session could not be verified. Unlock again first.",
         }),
         { status: 401, headers: NO_STORE },
       );

@@ -77,7 +77,11 @@ export const handler: Handlers = {
     const ledgerStamps = await readPassportStamps({ codeHash });
 
     const tokenStamps = normalizeStamps(verified.stamps || ["promapper"]);
-    const merged = normalizeStamps([...tokenStamps, ...ledgerStamps, "promapper"]);
+    const merged = normalizeStamps([
+      ...tokenStamps,
+      ...ledgerStamps,
+      "promapper",
+    ]);
 
     let refreshedLicense: string | undefined;
     if (JSON.stringify(merged) !== JSON.stringify(tokenStamps)) {

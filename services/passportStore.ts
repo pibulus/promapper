@@ -219,7 +219,8 @@ export async function rekeyPassportRecord(options: {
     return {
       ok: false,
       code: "NOT_FOUND",
-      error: "This passkey was already replaced. Unlock with your newer 4 words.",
+      error:
+        "This passkey was already replaced. Unlock with your newer 4 words.",
     };
   }
 

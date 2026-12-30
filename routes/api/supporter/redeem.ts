@@ -135,7 +135,9 @@ export const handler: Handlers = {
         const parsedTarget = parseFourWordPasskey(rawTarget);
         if (!parsedTarget) {
           return new Response(
-            JSON.stringify({ error: "Enter a valid 4-word SoftStack passkey." }),
+            JSON.stringify({
+              error: "Enter a valid 4-word SoftStack passkey.",
+            }),
             { status: 400, headers: NO_STORE },
           );
         }
@@ -178,7 +180,9 @@ export const handler: Handlers = {
         if (
           verifiedFinal &&
           JSON.stringify(mergedStamps) !==
-            JSON.stringify(normalizeStamps(verifiedFinal.stamps || ["promapper"]))
+            JSON.stringify(
+              normalizeStamps(verifiedFinal.stamps || ["promapper"]),
+            )
         ) {
           const reissued = await mintSupporterPassport({
             phrase: result.passport.phrase,

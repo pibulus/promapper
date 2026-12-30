@@ -1,7 +1,9 @@
 # ProMapper Color System — the law
 
 Current visible rules: October 2026. The July 2026 generation history remains
-below. `static/styles.css` decides which surfaces consume a roll;
+below. The `styles/` partials (`styles/01-tokens.css` through
+`styles/10-studios.css`, compiled via `styles/styles.css` into
+`static/styles.build.css`) decide which surfaces consume a roll;
 `core/theme/randomTheme.ts` generates it; `core/theme/themeEngine.ts` saves it;
 and `routes/_app.tsx` restores its variables before paint. Named themes in
 `core/theme/themes.ts` are the fallback. Contrast and generator math live in

@@ -159,7 +159,12 @@ export async function markCheckoutPaid(options: {
   let targetPhrase = "";
   if (existing?.targetPhraseSealed) {
     const opened = await openCheckoutPhraseAsync(
-      existing.targetPhraseSealed as { v: number; iv: string; tag: string; ct: string },
+      existing.targetPhraseSealed as {
+        v: number;
+        iv: string;
+        tag: string;
+        ct: string;
+      },
       getPassportSecret(),
     ).catch(() => "");
     targetPhrase = parseFourWordPasskey(opened)?.phrase || "";

@@ -21,7 +21,7 @@ export interface Channel {
 // Access-Control-Allow-Origin: * — one CORS-less load failure flips the
 // session-wide corsBlocked flag and every station's meter drops to the
 // idle sway (upgrade path: per-channel flag if mixed-CORS stations happen).
-export const CHANNELS: Channel[] = [
+const CHANNELS: Channel[] = [
   {
     id: "groovesalad",
     name: "Groove Salad",
@@ -58,7 +58,7 @@ export const CHANNELS: Channel[] = [
  * (droplet/crackle/thunder/cricket timers). `teardownSoundscape` handles both. */
 export type Teardown = AudioNode | (() => void);
 
-export interface Mood {
+interface Mood {
   id: string;
   name: string;
   line: string;
@@ -78,7 +78,7 @@ function rand(lo: number, hi: number): number {
 }
 
 /** Slow sine wired into an AudioParam — the "alive" ingredient. */
-export function slowLfo(
+function slowLfo(
   ctx: AudioContext,
   param: AudioParam,
   rate: number,
@@ -95,7 +95,7 @@ export function slowLfo(
 
 /** 2s looped noise buffer with decorrelated channels (true stereo width);
  * brown = integrated white (deeper, softer). */
-export function noiseSource(
+function noiseSource(
   ctx: AudioContext,
   brown: boolean,
 ): AudioBufferSourceNode {
@@ -120,7 +120,7 @@ export function noiseSource(
   return src;
 }
 
-export function drone(
+function drone(
   ctx: AudioContext,
   out: GainNode,
   freqs: number[],
@@ -157,7 +157,7 @@ export function drone(
 
 /** An extra voice that swells in and out on a very slow cycle — heard as a
  * visitor, not a member of the chord. */
-export function breathVoice(
+function breathVoice(
   ctx: AudioContext,
   out: GainNode,
   freq: number,
@@ -178,7 +178,7 @@ export function breathVoice(
   return [osc, lp, g, ...slowLfo(ctx, g.gain, 1 / cycleSec, level / 2)];
 }
 
-export function noiseBed(
+function noiseBed(
   ctx: AudioContext,
   out: GainNode,
   brown: boolean,
@@ -211,7 +211,7 @@ export function noiseBed(
 
 /** Random little blips over the rain bed — the difference between hiss and
  * weather. A short noise burst through a narrow bandpass, panned wherever. */
-export function droplets(ctx: AudioContext, out: GainNode): Teardown[] {
+function droplets(ctx: AudioContext, out: GainNode): Teardown[] {
   const len = Math.floor(ctx.sampleRate * 0.06);
   const burst = ctx.createBuffer(1, len, ctx.sampleRate);
   const data = burst.getChannelData(0);
@@ -241,7 +241,7 @@ export function droplets(ctx: AudioContext, out: GainNode): Teardown[] {
 }
 
 /** Crackling campfire / tavern hearth — micro-noise bursts at Poisson intervals. */
-export function crackles(ctx: AudioContext, out: GainNode): Teardown[] {
+function crackles(ctx: AudioContext, out: GainNode): Teardown[] {
   const len = Math.floor(ctx.sampleRate * 0.03);
   const burst = ctx.createBuffer(1, len, ctx.sampleRate);
   const data = burst.getChannelData(0);
@@ -271,7 +271,7 @@ export function crackles(ctx: AudioContext, out: GainNode): Teardown[] {
 }
 
 /** Resonant dungeon/cavern wind with wandering resonant bandpass filter. */
-export function cavernWind(
+function cavernWind(
   ctx: AudioContext,
   out: GainNode,
   level: number,
@@ -295,7 +295,7 @@ export function cavernWind(
 }
 
 /** Distant rolling thunder — intermittent sub-bass swells. */
-export function thunderSwells(ctx: AudioContext, out: GainNode): Teardown[] {
+function thunderSwells(ctx: AudioContext, out: GainNode): Teardown[] {
   const src = noiseSource(ctx, true);
   const lp = ctx.createBiquadFilter();
   lp.type = "lowpass";
@@ -321,7 +321,7 @@ export function thunderSwells(ctx: AudioContext, out: GainNode): Teardown[] {
 }
 
 /** Subtle nocturnal forest crickets — intermittent high-frequency trills. */
-export function crickets(ctx: AudioContext, out: GainNode): Teardown[] {
+function crickets(ctx: AudioContext, out: GainNode): Teardown[] {
   const osc1 = ctx.createOscillator();
   const osc2 = ctx.createOscillator();
   osc1.frequency.value = 4600;
@@ -353,7 +353,7 @@ export function crickets(ctx: AudioContext, out: GainNode): Teardown[] {
   return [osc1, osc2, g, pan, () => clearTimeout(timer)];
 }
 
-export const MOODS: Mood[] = [
+const MOODS: Mood[] = [
   {
     id: "focus",
     name: "Focus",

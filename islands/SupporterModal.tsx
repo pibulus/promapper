@@ -6,12 +6,10 @@ import {
   activatePass,
   byokKeySignal,
   closeSupporterModal,
-  confirmStoredPass,
   isSupporterSignal,
   localWhisperSignal,
   passportDetailsSignal,
   passportStampsSignal,
-  refreshSupporterState,
   rekeyPassport,
   removeByoKey,
   saveByoKey,
@@ -36,56 +34,18 @@ import {
   preloadOfflineWhisper,
 } from "../utils/offlineWhisper.ts";
 import {
-  clearPendingCheckout,
-  getPendingCheckout,
   getSupporterPass,
   setPendingCheckout,
   supporterPassStamps,
   supporterPassTermLabel,
 } from "../utils/supporter-pass.ts";
+import { bootstrapSupporterOnLoad } from "../utils/supporterBootstrap.ts";
 import BodyPortal from "../components/BodyPortal.tsx";
 import { PassportMembershipCard } from "../components/MembershipCard.tsx";
+import ByokTab from "../components/supporter/ByokTab.tsx";
+import SupporterFaqTab from "../components/supporter/SupporterFaqTab.tsx";
 import { isSpanish, t } from "../utils/i18n.ts";
 import { useBodyScrollLock } from "../utils/useOverlay.ts";
-
-function stripCheckoutParam() {
-  if (typeof window === "undefined") return;
-  const url = new URL(window.location.href);
-  if (!url.searchParams.has("checkout")) return;
-  url.searchParams.delete("checkout");
-  history.replaceState(null, "", url.toString());
-}
-
-function stripPassportParams() {
-  if (typeof window === "undefined") return;
-  const url = new URL(window.location.href);
-  const hashParams = new URLSearchParams(url.hash.replace(/^#/, ""));
-  let changed = false;
-  if (url.searchParams.has("passport") || url.searchParams.has("pass")) {
-    url.searchParams.delete("passport");
-    url.searchParams.delete("pass");
-    changed = true;
-  }
-  if (
-    hashParams.has("phrase") ||
-    hashParams.has("unlock") ||
-    hashParams.has("passport")
-  ) {
-    hashParams.delete("phrase");
-    hashParams.delete("unlock");
-    hashParams.delete("passport");
-    const nextHash = hashParams.toString();
-    url.hash = nextHash ? `#${nextHash}` : "";
-    changed = true;
-  }
-  if (changed) {
-    history.replaceState(
-      null,
-      "",
-      url.pathname + (url.search || "") + (url.hash || ""),
-    );
-  }
-}
 
 export default function SupporterModal() {
   const i18n = t();
@@ -206,59 +166,9 @@ export default function SupporterModal() {
   const [byoTestStatus, setByoTestStatus] = useState<string | null>(null);
   const [isTestingByo, setIsTestingByo] = useState(false);
 
-  // Arrive with #phrase=<4-words> (card QR or recovery email) or ?pass=token,
-  // then confirm whatever is stored. Bare ?passport=SS-... codes never restore
-  // a token and are scrubbed cleanly.
+  // Idempotent boot fallback if SupporterModal is mounted outside HomeIsland.
   useEffect(() => {
-    let cancelled = false;
-    const bootstrap = async () => {
-      if (typeof window === "undefined") return;
-      const url = new URL(window.location.href);
-      const params = url.searchParams;
-      const hashParams = new URLSearchParams(url.hash.replace(/^#/, ""));
-      const phrase = (
-        hashParams.get("phrase") ||
-        hashParams.get("unlock") ||
-        ""
-      ).trim();
-      const hashPass = (hashParams.get("pass") || "").trim();
-      const legacyCode = params.get("passport");
-      const legacyQueryPass = params.get("pass");
-      try {
-        // Never accept bearer tokens or codes from the URL query string; scrub immediately.
-        if (legacyQueryPass) {
-          stripPassportParams();
-        }
-        if (phrase) {
-          stripPassportParams();
-          const res = await fetch("/api/supporter/redeem", {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              "Cache-Control": "no-store",
-            },
-            body: JSON.stringify({ phrase }),
-          });
-          const data = await res.json().catch(() => ({}));
-          if (cancelled) return;
-          if (res.ok && typeof data.license === "string") {
-            activatePass(data.license);
-          }
-        } else if (hashPass) {
-          if (activatePass(hashPass)) stripPassportParams();
-        } else if (legacyCode) {
-          stripPassportParams();
-          supporterModalOpen.value = true;
-        }
-      } catch {
-        // A dead link is not an error state; the redeem form still works.
-      }
-      if (!cancelled) await confirmStoredPass();
-    };
-    void bootstrap();
-    return () => {
-      cancelled = true;
-    };
+    bootstrapSupporterOnLoad();
   }, []);
 
   // Fetch server prices + remote cross-app stamps when the modal opens.
@@ -291,78 +201,6 @@ export default function SupporterModal() {
       cancelled = true;
     };
   }, [isOpen]);
-
-  // Initial sync on mount
-  useEffect(() => {
-    refreshSupporterState();
-
-    // Check if coming back from Square (?checkout=CHECKOUT_ID)
-    if (typeof window === "undefined") return;
-    const fromUrl = new URL(window.location.href).searchParams.get("checkout");
-    const checkoutId = fromUrl || getPendingCheckout();
-
-    if (!checkoutId || isSupporter) {
-      if (fromUrl) stripCheckoutParam();
-      return;
-    }
-
-    let cancelled = false;
-    let attempts = 0;
-    // Square only sends people back to ?checkout= after they've paid, so a
-    // poll that times out THEN means the webhook is late, not that the money
-    // isn't there. This used to clear the pending checkout after ~37s either
-    // way — a slow webhook meant money taken and no pass, with no email to
-    // fall back on. Now it's kept and asked about once per later visit until
-    // it pays out or the server forgets it (404).
-    const maxAttempts = fromUrl ? 15 : 1;
-
-    const poll = async () => {
-      if (cancelled) return;
-      attempts++;
-      try {
-        const res = await fetch(`/api/supporter/checkout/${checkoutId}`);
-        if (res.status === 404) {
-          clearPendingCheckout();
-          if (fromUrl) stripCheckoutParam();
-          return;
-        }
-        if (res.status === 409) {
-          const errData = await res.json().catch(() => ({}));
-          clearPendingCheckout();
-          if (fromUrl) stripCheckoutParam();
-          setRedeemStatus(
-            errData?.error ||
-              "Those 4 words already belong to another ProMapper Passport.",
-          );
-          return;
-        }
-        if (res.ok) {
-          const data = await res.json();
-          if (data.status === "paid" && data.license) {
-            activatePass(data.license);
-            clearPendingCheckout();
-            stripCheckoutParam();
-            setRedeemStatus("Supporter pass activated! Thank you 💜");
-            return;
-          }
-        }
-      } catch (err) {
-        console.error("Poller error:", err);
-      }
-
-      if (attempts < maxAttempts) {
-        setTimeout(poll, 2500);
-      } else if (fromUrl) {
-        setPendingCheckout(fromUrl);
-        stripCheckoutParam();
-      }
-    };
-
-    void poll();
-    return () => {
-      cancelled = true;
-    };
-  }, [isSupporter]);
 
   useBodyScrollLock(isOpen);
 
@@ -750,9 +588,7 @@ export default function SupporterModal() {
                               unifyPreview.sameAsCurrent}
                             class="shrink-0 min-h-[44px] px-4 rounded-xl border-2 border-[#1e1714] bg-[#ffbe0b] text-[#1e1714] text-xs font-black disabled:opacity-50 cursor-pointer"
                           >
-                            {unifyBusy
-                              ? "…"
-                              : (spanish ? "Unificar" : "Unify")}
+                            {unifyBusy ? "…" : (spanish ? "Unificar" : "Unify")}
                           </button>
                         </div>
                         {unifyPreview.sameAsCurrent && (
@@ -1074,8 +910,7 @@ export default function SupporterModal() {
                     <input
                       type="text"
                       value={pastedCode}
-                      onInput={(e) =>
-                        setPastedCode(applyPasskeyInputEvent(e))}
+                      onInput={(e) => setPastedCode(applyPasskeyInputEvent(e))}
                       placeholder={i18n.codePlaceholder}
                       class="flex-1 min-h-[44px] px-3 py-2 text-base sm:text-xs font-mono bg-[var(--surface-white-warm)] border-2 border-[var(--line-ink)] rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--color-accent)]"
                     />
@@ -1104,157 +939,22 @@ export default function SupporterModal() {
             )}
 
             {tab === "byok" && (
-              <div class="space-y-4">
-                <div class="p-4 bg-[var(--surface-cream-hover)] border-3 border-[var(--line-ink)] rounded-xl shadow-[3px_3px_0px_var(--line-ink)]">
-                  <h4 class="font-black text-sm text-[var(--soft-black)]">
-                    {i18n.byokTitle}
-                  </h4>
-                  <p class="text-xs text-[var(--color-text-secondary)] mt-1 leading-relaxed">
-                    {i18n.byokDesc}
-                  </p>
-                </div>
-
-                <div class="space-y-2">
-                  <label class="block text-xs font-bold text-[var(--soft-black)]">
-                    {i18n.byokLabel}
-                  </label>
-                  <input
-                    type="password"
-                    value={byoInput}
-                    onInput={(e) =>
-                      setByoInput((e.target as HTMLInputElement).value)}
-                    placeholder="sk-or-v1-..."
-                    class="w-full min-h-[44px] px-3 py-2 text-base sm:text-xs font-mono bg-[var(--surface-white-warm)] border-2 border-[var(--line-ink)] rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--color-accent)]"
-                  />
-                </div>
-
-                <div class="flex gap-3">
-                  <button
-                    type="button"
-                    onClick={handleSaveByoKey}
-                    disabled={isTestingByo}
-                    class="flex-1 min-h-[44px] py-2.5 px-4 bg-[var(--soft-black)] hover:bg-[var(--accent-strong)] text-[var(--surface-white-warm)] font-black text-xs rounded-xl border-2 border-[var(--line-ink)] shadow-[3px_3px_0px_var(--line-ink)] hover:-translate-y-0.5 active:translate-y-0 transition-[transform,box-shadow,background-color,border-color,color] cursor-pointer disabled:opacity-50"
-                  >
-                    {isTestingByo ? i18n.byokVerifying : i18n.byokSave}
-                  </button>
-                  {activeByoKey && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        removeByoKey();
-                        setByoInput("");
-                        setByoTestStatus(i18n.byokRemoved);
-                      }}
-                      class="min-h-[44px] py-2.5 px-4 bg-[var(--surface-white-warm)] hover:bg-[var(--surface-cream-hover)] text-[var(--color-text-secondary)] font-black text-xs rounded-xl border-2 border-[var(--line-ink)] shadow-[3px_3px_0px_var(--line-ink)] hover:-translate-y-0.5 active:translate-y-0 transition-[transform,box-shadow,background-color,border-color,color] cursor-pointer"
-                    >
-                      {i18n.byokClear}
-                    </button>
-                  )}
-                </div>
-
-                {byoTestStatus && (
-                  <p class="text-xs font-bold text-[var(--accent-ink)]">
-                    {byoTestStatus}
-                  </p>
-                )}
-
-                <div class="text-[11px] text-[var(--color-text-secondary)] space-y-1 pt-2">
-                  <p>
-                    🔒 <strong>Privacy:</strong> {i18n.byokPrivacy}
-                  </p>
-                </div>
-              </div>
+              <ByokTab
+                byoInput={byoInput}
+                activeByoKey={activeByoKey}
+                isTestingByo={isTestingByo}
+                byoTestStatus={byoTestStatus}
+                onInputChange={setByoInput}
+                onSave={handleSaveByoKey}
+                onClear={() => {
+                  removeByoKey();
+                  setByoInput("");
+                  setByoTestStatus(i18n.byokRemoved);
+                }}
+              />
             )}
 
-            {tab === "faq" && (
-              <div class="space-y-3 text-xs text-[var(--color-text)]">
-                {isSpanish()
-                  ? (
-                    <>
-                      <div class="p-3 bg-[var(--surface-card)] border-2 border-[var(--line-ink)] rounded-lg">
-                        <strong class="text-[var(--soft-black)] block mb-1">
-                          ¿Es una suscripción recurrente?
-                        </strong>
-                        No. Es un pago único de $49 AUD por 365 días. Cero
-                        tarjetas guardadas, cero cobros automáticos.
-                      </div>
-                      <div class="p-3 bg-[var(--surface-card)] border-2 border-[var(--line-ink)] rounded-lg">
-                        <strong class="text-[var(--soft-black)] block mb-1">
-                          ¿Pago desde fuera de Australia?
-                        </strong>
-                        Sin problema: el precio está en dólares australianos
-                        (AUD), que suele quedar más accesible al convertir. El
-                        banco aplica el tipo de cambio del día.
-                      </div>
-                      <div class="p-3 bg-[var(--surface-card)] border-2 border-[var(--line-ink)] rounded-lg">
-                        <strong class="text-[var(--soft-black)] block mb-1">
-                          ¿Cómo funciona en otro celular o computadora?
-                        </strong>
-                        Usa Enviar Pasaporte o escribe las cuatro palabras de la
-                        tarjeta en el recuadro de desbloqueo de cualquier otro
-                        dispositivo.
-                      </div>
-                      <div class="p-3 bg-[var(--surface-card)] border-2 border-[var(--line-ink)] rounded-lg">
-                        <strong class="text-[var(--soft-black)] block mb-1">
-                          ¿Qué incluye la mesa gratuita?
-                        </strong>
-                        Mapas locales ilimitados en el navegador, tomas de audio
-                        diarias, los 8 formatos de exportación y conexión
-                        gratuita para llave propia (BYOK). El Pase de Soporte
-                        amplía el margen diario de audio y abre salas
-                        colaborativas en vivo.
-                      </div>
-                      <div class="p-3 bg-[var(--surface-card)] border-2 border-[var(--line-ink)] rounded-lg">
-                        <strong class="text-[var(--soft-black)] block mb-1">
-                          ¿Política de reembolso?
-                        </strong>
-                        30 días sin preguntas ni trabas en hello@promapper.app.
-                      </div>
-                    </>
-                  )
-                  : (
-                    <>
-                      <div class="p-3 bg-[var(--surface-card)] border-2 border-[var(--line-ink)] rounded-lg">
-                        <strong class="text-[var(--soft-black)] block mb-1">
-                          Is this a recurring subscription?
-                        </strong>
-                        No. It is a single $49 AUD flat payment for 365 days. No
-                        cards stored, no auto-renewals.
-                      </div>
-                      <div class="p-3 bg-[var(--surface-card)] border-2 border-[var(--line-ink)] rounded-lg">
-                        <strong class="text-[var(--soft-black)] block mb-1">
-                          Paying from outside Australia?
-                        </strong>
-                        Fine — the price is in Australian dollars, which lands
-                        lower than it reads almost everywhere else. Card issuers
-                        handle the conversion at their own rate.
-                      </div>
-                      <div class="p-3 bg-[var(--surface-card)] border-2 border-[var(--line-ink)] rounded-lg">
-                        <strong class="text-[var(--soft-black)] block mb-1">
-                          How does a pass move to another laptop or phone?
-                        </strong>
-                        Use Email Passport or enter the 4-word passkey from the
-                        card into the redeem box on any other browser or device.
-                      </div>
-                      <div class="p-3 bg-[var(--surface-card)] border-2 border-[var(--line-ink)] rounded-lg">
-                        <strong class="text-[var(--soft-black)] block mb-1">
-                          What is included on the free table?
-                        </strong>
-                        Unlimited local maps in the browser, daily audio takes,
-                        all 8 Markdown export decks, and free BYOK key routing.
-                        The Supporter Pass expands daily audio allowances and
-                        unlocks full collaborative live rooms.
-                      </div>
-                      <div class="p-3 bg-[var(--surface-card)] border-2 border-[var(--line-ink)] rounded-lg">
-                        <strong class="text-[var(--soft-black)] block mb-1">
-                          Refund policy?
-                        </strong>
-                        30 days, no questions asked via hello@promapper.app.
-                      </div>
-                    </>
-                  )}
-              </div>
-            )}
+            {tab === "faq" && <SupporterFaqTab spanish={spanish} />}
           </div>
         </div>
       </div>
