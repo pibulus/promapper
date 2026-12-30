@@ -39,7 +39,7 @@ export function isSpanish(): boolean {
 export const TRANSLATIONS = {
   en: {
     // Hero & Landing
-    heroLines: ["See what you're", "really saying"],
+    heroLines: ["See what you’re", "really saying"],
     heroDesc: "Drop in a thought, a meeting, a scene, or a whole court case.",
     heroCaption:
       "A friendly project map you can keep adding to, share around, and turn into documents.",
@@ -88,6 +88,17 @@ export const TRANSLATIONS = {
     sourceMicTip: "Record your microphone",
     systemAudioPill: "Mic + Computer",
     systemAudioEnded: "Computer audio stopped — still recording your mic.",
+    speakersLabel: "Speakers",
+    speakersAria: "Number of speakers",
+    speakersAuto: "Auto",
+    speakersAutoTip: "Detect speakers automatically",
+    speakersSoloTip: "1 speaker — clean transcript without speaker splits",
+    speakersMultiTip: (n: string) =>
+      `Expect ${n} speakers — tunes speaker separation`,
+    speakersSoloBadge: "Solo",
+    speakersUnit: "speakers",
+    porchTabNew: "New map",
+    porchTabHistory: "Saved maps",
 
     // Toasts & Feedback
     micError:
@@ -219,6 +230,17 @@ export const TRANSLATIONS = {
     sourceMicTip: "Graba solo tu micrófono",
     systemAudioPill: "Mic + Compu",
     systemAudioEnded: "Se cortó el audio de la compu — seguimos con tu mic.",
+    speakersLabel: "Voces",
+    speakersAria: "Número de personas hablando",
+    speakersAuto: "Auto",
+    speakersAutoTip: "Detectar voces automáticamente",
+    speakersSoloTip: "1 persona — transcripción limpia sin separar voces",
+    speakersMultiTip: (n: string) =>
+      `Esperar ${n} voces — afina la separación de hablantes`,
+    speakersSoloBadge: "Solo",
+    speakersUnit: "voces",
+    porchTabNew: "Nuevo mapa",
+    porchTabHistory: "Mapas guardados",
 
     // Toasts & Feedback
     micError:

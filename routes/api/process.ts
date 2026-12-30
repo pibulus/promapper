@@ -28,6 +28,7 @@ import {
 } from "@services/deepgram.ts";
 import { pushResultToRoom } from "@services/partyUpdates.ts";
 import { SHARE_ROOM_LIMITS } from "@core/realtime/shareProtocol.ts";
+import { normalizeExpectedSpeakers } from "@core/ai/helpers.ts";
 
 // Max accepted text length, reusing the existing transcript ceiling so anything
 // processable is also shareable (one source of truth, no second magic number).
@@ -108,12 +109,15 @@ export const handler: Handlers = {
         if (budgetBlock) return budgetBlock;
 
         validateAudioMimeType(audioFile);
+        const expectedSpeakers = normalizeExpectedSpeakers(
+          formData.get("speakerCount"),
+        );
         const preferDiarization = formData.get("diarize") === "1" ||
           Deno.env.get("PROMAPPER_PREFER_DIARIZE") === "true";
         const cascadeAiService = withHouseCascadeTranscription(
           audioFile,
           aiService,
-          { byoKey, preferDiarization },
+          { byoKey, preferDiarization, expectedSpeakers },
         );
 
         const ctrl = new AbortController();

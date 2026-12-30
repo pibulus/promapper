@@ -9,6 +9,7 @@ import { chatViaGemini, isQuotaError } from "./geminiFallback.ts";
 import type { ActionItem, EdgeInput, NodeInput } from "../types/index.ts";
 import {
   cleanTranscriptText,
+  type ExpectedSpeakers,
   extractSpeakers,
   parseActionItemsResponse,
   parseGraphResponse,
@@ -22,7 +23,8 @@ import {
   buildSummaryPrompt,
   buildTitlePrompt,
   buildTopicExtractionPrompt,
-  TRANSCRIPTION_PROMPT,
+  buildTranscriptionPrompt,
+  type TopicExtractionOptions,
 } from "./prompts.ts";
 import type {
   AIService,
@@ -358,10 +360,14 @@ export function createOpenRouterService(
   }
 
   return {
-    async transcribeAudio(audioInput: AudioInput, signal?: AbortSignal) {
+    async transcribeAudio(
+      audioInput: AudioInput,
+      signal?: AbortSignal,
+      expectedSpeakers?: ExpectedSpeakers,
+    ) {
       try {
         const rawTranscript = await chatAudio(
-          TRANSCRIPTION_PROMPT,
+          buildTranscriptionPrompt(expectedSpeakers),
           audioInput,
           options.transcriptionModel,
           signal,
@@ -369,7 +375,9 @@ export function createOpenRouterService(
         const transcriptText = cleanTranscriptText(rawTranscript);
         return {
           text: transcriptText,
-          speakers: extractSpeakers(transcriptText),
+          speakers: expectedSpeakers === "1"
+            ? []
+            : extractSpeakers(transcriptText),
         };
       } catch (error) {
         console.error("❌ Error transcribing audio:", error);
@@ -464,6 +472,7 @@ export function createOpenRouterService(
       existingSummary?: string,
       onParseError?: ParseErrorSink,
       signal?: AbortSignal,
+      topicOptions?: TopicExtractionOptions,
     ) {
       if (!text) return { nodes: [], edges: [] };
 
@@ -475,6 +484,7 @@ export function createOpenRouterService(
               existingNodes,
               existingEdges,
               existingSummary,
+              topicOptions,
             ),
             options.topicModel,
             signal,

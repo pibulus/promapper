@@ -17,7 +17,7 @@ import {
 import type { ConversationData } from "../core/types/conversation-data.ts";
 import { showActionToast, showToast } from "../utils/toast.ts";
 import { liveSession } from "@signals/liveSessionStore.ts";
-import { isModuleEnabled, toggleModule } from "@signals/moduleStore.ts";
+import { resetModules } from "@signals/moduleStore.ts";
 
 export type { ConversationData };
 
@@ -112,17 +112,22 @@ export function applyRemoteConversation(data: ConversationData): void {
  * so the example link seeded a board and landed back on the empty porch.
  * Returns false when the id isn't in storage.
  */
-export function openStoredConversation(id: string): boolean {
+export function openStoredConversation(
+  id: string,
+  options?: { resetOptionalModules?: boolean },
+): boolean {
   const conv = loadConversation(id);
   if (!conv) return false;
   // Land the outgoing conversation's pending edit BEFORE the signal moves:
   // the assignment below re-arms the autosave debounce with the NEW data,
   // clearing the timer that was holding the old one's last change.
   flushPendingSave();
-  // A map with notes/clippings opens with those modules showing.
-  if (conv.notes?.trim() && !isModuleEnabled("notes")) toggleModule("notes");
-  if (conv.magpie?.length && !isModuleEnabled("magpie")) {
-    toggleModule("magpie");
+  // Demo rolls and fresh loads reset optional modules so Magpie/Sound/Ask
+  // never pop open uninvited. Content-bearing modules (e.g. Notes on a saved
+  // board) already surface automatically via utils/boardLayout.ts without
+  // mutating the user's global enabledModules store.
+  if (options?.resetOptionalModules) {
+    resetModules();
   }
   conversationData.value = conv;
   return true;

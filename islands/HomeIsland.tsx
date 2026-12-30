@@ -89,6 +89,7 @@ import ThemeSwitcher from "./ThemeSwitcher.tsx";
 import SoundToggle from "./SoundToggle.tsx";
 import ShortcutsModal from "../components/ShortcutsModal.tsx";
 import PorchTable from "../components/PorchTable.tsx";
+import PorchHistoryPanel from "../components/PorchHistoryPanel.tsx";
 import SupporterModal from "./SupporterModal.tsx";
 import {
   isSupporterSignal,
@@ -121,8 +122,10 @@ export default function HomeIsland({ lang }: HomeIslandProps = {}) {
   const voiceDrawerOpen = useSignal(false);
   const shortcutsOpen = useSignal(false);
   const brewNoteIndex = useSignal(0);
-  // A history button with nothing behind it is a mystery door — only show
-  // it once there's actually something saved to reopen.
+  // Front-page tab ("new" = capture studio, "history" = saved maps inline)
+  const porchTab = useSignal<"new" | "history">("new");
+  // Saved map count for porch badge + history discoverability
+  const savedCount = useSignal(0);
   const hasHistory = useSignal(false);
 
   // Plain consts for hook dependency arrays — ternaries/optional chains
@@ -151,18 +154,23 @@ export default function HomeIsland({ lang }: HomeIslandProps = {}) {
   // the example door (/example → DemoSeedIsland) lands on its board.
   useEffect(() => {
     const conversationIds = Object.keys(getAllConversations());
+    savedCount.value = conversationIds.length;
     hasHistory.value = conversationIds.length > 0;
 
     const url = new URL(window.location.href);
     const openId = url.searchParams.get("open");
+    const freshOpen = url.searchParams.get("fresh") === "1";
     if (openId) {
       url.searchParams.delete("open");
+      url.searchParams.delete("fresh");
       window.history.replaceState(
         window.history.state,
         "",
         url.pathname + url.search + url.hash,
       );
-      if (!liveSession.value) openStoredConversation(openId);
+      if (!liveSession.value) {
+        openStoredConversation(openId, { resetOptionalModules: freshOpen });
+      }
     }
 
     // Import link handling: #import= or ?import= (e.g. from StageType thermal receipt)
@@ -229,6 +237,16 @@ export default function HomeIsland({ lang }: HomeIslandProps = {}) {
     // arriving in a live room, where the home table isn't in reach.
     if (!liveSession.value) void recoverUnfinishedTake();
   }, []);
+
+  // Keep saved-map count fresh whenever returning to the Porch from a board
+  useEffect(() => {
+    if (!IS_BROWSER) return;
+    if (!conversationData.value) {
+      const count = Object.keys(getAllConversations()).length;
+      savedCount.value = count;
+      hasHistory.value = count > 0;
+    }
+  }, [conversationData.value]);
 
   // Cmd/Ctrl+Z → undo the last destructive map/action-item mutation. Skipped
   // while typing in a field so native text-undo still works there.
@@ -1128,26 +1146,23 @@ export default function HomeIsland({ lang }: HomeIslandProps = {}) {
               </>
             )
             : (
-              // Default header — wordmark, plus history only when something
-              // is saved (an icon with nothing behind it is a mystery door).
+              // Default porch header — wordmark only; the Porch stage owns the
+              // single [New map | Saved maps] switcher so there is never a
+              // duplicate button mirrored 40px below.
               <>
-                <a href={homeUrl} class="app-header__brand">
+                <a
+                  href={homeUrl}
+                  class="app-header__brand"
+                  onClick={(e) => {
+                    if (porchTab.value === "history") {
+                      e.preventDefault();
+                      porchTab.value = "new";
+                    }
+                  }}
+                >
                   ProMapper<span class="app-header__brand-dot">.</span>
                 </a>
-                <div class="app-header__actions">
-                  {hasHistory.value && (
-                    <button
-                      onClick={() =>
-                        historyDrawerOpen.value = !historyDrawerOpen.value}
-                      class="header-icon-btn"
-                      data-tip="History"
-                      data-tip-align="right"
-                      aria-label="View history"
-                    >
-                      <i class="fa fa-history" aria-hidden="true"></i>
-                    </button>
-                  )}
-                </div>
+                <div class="app-header__actions" />
               </>
             )}
         </div>
@@ -1276,7 +1291,11 @@ export default function HomeIsland({ lang }: HomeIslandProps = {}) {
         }
         <main
           id="main-content"
-          class="app-scroll flex-1 overflow-y-auto px-2.5 pt-3 sm:px-6 sm:pt-4"
+          class={`app-scroll flex-1 overflow-y-auto pt-3 sm:px-6 sm:pt-4 ${
+            !conversationData.value && !processingConversation.value
+              ? "px-4"
+              : "px-2.5"
+          }`}
         >
           {
             /* THE PORCH — two screens with a membrane between them (scroll
@@ -1292,36 +1311,101 @@ export default function HomeIsland({ lang }: HomeIslandProps = {}) {
             <div class="porch">
               <section class="mapper-stage" id="porch">
                 <div class="mapper-hero">
-                  <h1 class="mapper-hero-title">
-                    {heroLines.map((line, lineIndex) => (
-                      <span
-                        class="mapper-hero-line"
-                        key={line}
-                        style={{ animationDelay: `${lineIndex * 140}ms` }}
+                  <div class="porch-mode-bar">
+                    <div
+                      class="porch-mode-tabs"
+                      role="tablist"
+                      aria-label={spanish ? "Modo de inicio" : "Start view"}
+                    >
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={porchTab.value === "new"}
+                        class={`porch-mode-tab${
+                          porchTab.value === "new" ? " is-active" : ""
+                        }`}
+                        onClick={() => {
+                          porchTab.value = "new";
+                        }}
                       >
-                        {line}
-                      </span>
-                    ))}
-                  </h1>
-                  {
-                    /* The two subtitle lines ride INTO the capture row, so
-                      the mic sits on their right, level with them. */
-                  }
-                  <UploadIsland>
-                    <p class="mapper-hero-desc">
-                      {i18n.heroDesc}
-                    </p>
-                    <p class="mapper-hero-caption">
-                      {i18n.heroCaption}
-                    </p>
-                  </UploadIsland>
+                        <i class="fa fa-microphone" aria-hidden="true"></i>
+                        <span>{i18n.porchTabNew}</span>
+                      </button>
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={porchTab.value === "history"}
+                        class={`porch-mode-tab${
+                          porchTab.value === "history" ? " is-active" : ""
+                        }`}
+                        onClick={() => {
+                          porchTab.value = "history";
+                        }}
+                      >
+                        <i class="fa fa-history" aria-hidden="true"></i>
+                        <span>{i18n.porchTabHistory}</span>
+                        {savedCount.value > 0 && (
+                          <span class="porch-mode-tab__badge">
+                            {savedCount.value}
+                          </span>
+                        )}
+                      </button>
+                    </div>
+                  </div>
+
+                  {porchTab.value === "new"
+                    ? (
+                      <>
+                        <h1 class="mapper-hero-title">
+                          {heroLines.map((line, lineIndex) => (
+                            <span
+                              class="mapper-hero-line"
+                              key={line}
+                              style={{
+                                animationDelay: `${lineIndex * 140}ms`,
+                              }}
+                            >
+                              {line}
+                            </span>
+                          ))}
+                        </h1>
+                        {
+                          /* The two subtitle lines ride INTO the capture row, so
+                            the mic sits on their right, level with them. */
+                        }
+                        <UploadIsland>
+                          <p class="mapper-hero-desc">
+                            {i18n.heroDesc}
+                          </p>
+                          <p class="mapper-hero-caption">
+                            {i18n.heroCaption}
+                          </p>
+                        </UploadIsland>
+                      </>
+                    )
+                    : (
+                      <PorchHistoryPanel
+                        spanish={spanish}
+                        onStartNew={() => {
+                          porchTab.value = "new";
+                        }}
+                        onCountChange={(count) => {
+                          savedCount.value = count;
+                          hasHistory.value = count > 0;
+                        }}
+                      />
+                    )}
                 </div>
-                <a href="#table" class="porch-cue">
-                  {i18n.porchCue}
-                  <i class="fa fa-chevron-down" aria-hidden="true"></i>
-                </a>
+                {porchTab.value === "new" && (
+                  <a href="#table" class="porch-cue">
+                    {i18n.porchCue}
+                    <i class="fa fa-chevron-down" aria-hidden="true"></i>
+                  </a>
+                )}
               </section>
-              <PorchTable lang={spanish ? "es" : "en"} />
+              {porchTab.value === "new" && (
+                <PorchTable lang={spanish ? "es" : "en"} />
+              )}
             </div>
           )}
           <div
@@ -1385,11 +1469,21 @@ export default function HomeIsland({ lang }: HomeIslandProps = {}) {
           }
           {conversationData.value?.conversation.title
             ? (
-              <span
-                class="app-footer__brand app-footer__brand--project flex items-center gap-2 min-w-0"
-                aria-hidden="true"
+              <button
+                type="button"
+                class="app-footer__brand app-footer__brand--project app-footer__switcher flex items-center gap-2 min-w-0"
+                onClick={() => {
+                  if (!historyDrawerOpen.value) drawerOpen.value = false;
+                  historyDrawerOpen.value = !historyDrawerOpen.value;
+                }}
+                aria-label={isSpanish()
+                  ? "Abrir mapas guardados"
+                  : "Open saved maps"}
+                data-tip={isSpanish()
+                  ? "Cambiar de mapa (Historial)"
+                  : "Switch map (History)"}
               >
-                <span class="soft-kicker-pill max-w-[220px] sm:max-w-[340px] truncate">
+                <span class="soft-kicker-pill app-footer__switcher-pill max-w-[220px] sm:max-w-[340px]">
                   <span
                     class="w-2 h-2 rounded-full shrink-0"
                     style={{ background: "var(--color-accent)" }}
@@ -1397,8 +1491,13 @@ export default function HomeIsland({ lang }: HomeIslandProps = {}) {
                   <span class="truncate">
                     {conversationData.value.conversation.title}
                   </span>
+                  <i
+                    class="fa fa-chevron-down app-footer__switcher-chevron"
+                    aria-hidden="true"
+                  >
+                  </i>
                 </span>
-              </span>
+              </button>
             )
             : (
               <span class="app-footer__brand app-footer__brand--porch flex items-center gap-2">
@@ -1418,16 +1517,19 @@ export default function HomeIsland({ lang }: HomeIslandProps = {}) {
             <span class="app-footer__controls">
               <button
                 type="button"
-                class="header-icon-btn"
+                class="header-icon-btn footer-history-pill"
                 onClick={() => {
                   if (!historyDrawerOpen.value) drawerOpen.value = false;
                   historyDrawerOpen.value = !historyDrawerOpen.value;
                 }}
-                aria-label="View history"
-                data-tip={isSpanish() ? "Historial" : "History"}
+                aria-label="View saved maps"
+                data-tip={isSpanish() ? "Mapas guardados" : "Saved maps"}
                 data-tip-align="right"
               >
                 <i class="fa fa-history" aria-hidden="true"></i>
+                <span class="footer-history-pill__label">
+                  {isSpanish() ? "Historial" : "History"}
+                </span>
               </button>
               <ThemeSwitcher />
               <SoundToggle />

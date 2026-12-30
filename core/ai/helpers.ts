@@ -10,6 +10,92 @@ import { withEdgeKind } from "../types/edge.ts";
 // SPEAKERS
 // ===================================================================
 
+export type ExpectedSpeakers = "auto" | "1" | "2" | "3" | "4+";
+
+export function normalizeExpectedSpeakers(raw: unknown): ExpectedSpeakers {
+  const value = typeof raw === "string"
+    ? raw.trim().toLowerCase()
+    : typeof raw === "number"
+    ? String(raw)
+    : "";
+  if (value === "1" || value === "solo") return "1";
+  if (value === "2") return "2";
+  if (value === "3") return "3";
+  if (value === "4+" || value === "4" || value === "5" || value === "many") {
+    return "4+";
+  }
+  return "auto";
+}
+
+/** Exact numeric upper bound when the user explicitly picks 1, 2, or 3 speakers. */
+export function expectedSpeakerCap(
+  expected: ExpectedSpeakers | undefined,
+): number | null {
+  if (expected === "1") return 1;
+  if (expected === "2") return 2;
+  if (expected === "3") return 3;
+  return null;
+}
+
+/**
+ * Consolidate noisy diarization output when the user declared an expected
+ * speaker cap (e.g. 2 speakers in the room, but Deepgram invented Speaker3-5
+ * from laughs/crosstalk). Keeps the top `maxSpeakers` voices by word volume
+ * and folds minor phantom turns into the nearest adjacent kept speaker.
+ */
+export function consolidateSpeakerTurns<
+  T extends { speaker?: number | null; text: string },
+>(turns: T[], maxSpeakers: number): T[] {
+  if (turns.length === 0) return turns;
+  if (maxSpeakers <= 1) {
+    return turns.map((t) => ({ ...t, speaker: null }));
+  }
+
+  const wordWeight = new Map<number, number>();
+  const firstSeen = new Map<number, number>();
+  turns.forEach((turn, idx) => {
+    if (typeof turn.speaker !== "number") return;
+    const words = turn.text.trim().split(/\s+/).filter(Boolean).length || 1;
+    wordWeight.set(turn.speaker, (wordWeight.get(turn.speaker) ?? 0) + words);
+    if (!firstSeen.has(turn.speaker)) firstSeen.set(turn.speaker, idx);
+  });
+
+  if (wordWeight.size <= maxSpeakers) return turns;
+
+  const kept = new Set(
+    [...wordWeight.entries()]
+      .sort((a, b) =>
+        b[1] - a[1] || (firstSeen.get(a[0]) ?? 0) - (firstSeen.get(b[0]) ?? 0)
+      )
+      .slice(0, maxSpeakers)
+      .map(([id]) => id),
+  );
+  const topSpeaker = [...kept][0] ?? null;
+
+  return turns.map((turn, idx) => {
+    if (typeof turn.speaker !== "number" || kept.has(turn.speaker)) {
+      return turn;
+    }
+    // Fold stray phantom turn into nearest temporal kept speaker
+    let replacement: number | null = null;
+    for (let dist = 1; dist < turns.length; dist++) {
+      const prev = idx - dist >= 0 ? turns[idx - dist].speaker : undefined;
+      if (typeof prev === "number" && kept.has(prev)) {
+        replacement = prev;
+        break;
+      }
+      const next = idx + dist < turns.length
+        ? turns[idx + dist].speaker
+        : undefined;
+      if (typeof next === "number" && kept.has(next)) {
+        replacement = next;
+        break;
+      }
+    }
+    return { ...turn, speaker: replacement ?? topSpeaker };
+  });
+}
+
 export function extractSpeakers(text: string): string[] {
   const speakerSet = new Set<string>();
   const lines = text.split("\n");

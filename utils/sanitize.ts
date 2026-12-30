@@ -60,7 +60,8 @@ export function formatTranscriptSafe(
   let html = "";
   let isFirstUtterance = true;
 
-  for (const line of lines) {
+  for (let lineIdx = 0; lineIdx < lines.length; lineIdx++) {
+    const line = lines[lineIdx];
     let newSpeaker = null;
     let restOfLine = line;
 
@@ -95,7 +96,7 @@ export function formatTranscriptSafe(
       html +=
         `<div class="transcript-utterance" style="margin-bottom: 1.25rem; border-left: 3px solid ${currentColor}; padding-left: 0.85rem;">`;
       html +=
-        `<div class="transcript-speaker" data-speaker="${currentSpeaker}" style="font-weight: 700; font-size: 0.8rem; letter-spacing: 0.02em; color: ${resolvedSpeakerText}; margin-bottom: 0.2rem; cursor: pointer;">${currentSpeaker}</div>`;
+        `<div class="transcript-speaker" data-speaker="${currentSpeaker}" data-line-index="${lineIdx}" title="Click to rename, merge, or reassign this line" style="font-weight: 700; font-size: 0.8rem; letter-spacing: 0.02em; color: ${resolvedSpeakerText}; margin-bottom: 0.2rem; cursor: pointer;">${currentSpeaker}</div>`;
       html +=
         `<div class="transcript-text" style="color: var(--color-text); line-height: 1.6;">`;
       if (restOfLine.trim()) {

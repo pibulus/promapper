@@ -7,6 +7,8 @@ import type {
   NodeInput,
   TranscriptionResult,
 } from "../types/index.ts";
+import type { ExpectedSpeakers } from "./helpers.ts";
+import type { TopicExtractionOptions } from "./prompts.ts";
 
 export type OpenRouterAudioFormat =
   | "wav"
@@ -43,6 +45,7 @@ export interface AIService {
   transcribeAudio(
     audioInput: AudioInput,
     signal?: AbortSignal,
+    expectedSpeakers?: ExpectedSpeakers,
   ): Promise<TranscriptionResult>;
   generateTitle(transcript: string, signal?: AbortSignal): Promise<string>;
   extractActionItems(
@@ -66,6 +69,7 @@ export interface AIService {
     existingSummary?: string,
     onParseError?: ParseErrorSink,
     signal?: AbortSignal,
+    options?: TopicExtractionOptions,
   ): Promise<ConversationGraph>;
   generateSummary(
     text: string,

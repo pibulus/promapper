@@ -1,19 +1,44 @@
 /**
  * TopicVisualizationsCard Island
- * Lazy-loading hydration wrapper for the topic visualizations. Lives in
- * islands/ (not components/) because it owns browser state — an
- * IntersectionObserver + signal — and gates the viz subtree's hydration.
+ * Lazy-loading hydration wrapper for the topic visualizations, with a clean
+ * header toolbar: Remap/Lens studio, Annotate lock toggle, PNG export, and
+ * Fullscreen.
  */
 
 import { useSignal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
-import { conversationData } from "@signals/conversationStore.ts";
+import {
+  canUndo,
+  conversationData,
+  isViewingShared,
+  undoLastMutation,
+} from "@signals/conversationStore.ts";
+import { replaceTopicMap } from "@signals/actionItemsStore.ts";
 import { activeMapViz, mapAnnotateLocked } from "@signals/topicLensStore.ts";
-import { soundToggle } from "@utils/sound.ts";
+import { TOPIC_MAP_LENSES, type TopicMapLens } from "@core/ai/prompts.ts";
+import { ensureApiSession } from "@utils/apiAuth.ts";
+import { enqueueApiRequest } from "@utils/requestQueue.ts";
+import { soundBloom, soundTick, soundToggle } from "@utils/sound.ts";
+import { showErrorToast, showToast, showUndoToast } from "@utils/toast.ts";
+import Modal from "../components/Modal.tsx";
 import VisualizationSelector from "./VisualizationSelector.tsx";
+
+const LENS_ICON_META: Record<
+  TopicMapLens,
+  { icon: string; bg: string }
+> = {
+  concepts: { icon: "fa-diagram-project", bg: "#f9e3d4" },
+  decisions: { icon: "fa-compass", bg: "#f7ecc7" },
+  causal: { icon: "fa-share-nodes", bg: "#d9eee4" },
+  people: { icon: "fa-users", bg: "#dfe6fb" },
+  timeline: { icon: "fa-clock", bg: "#eee1f7" },
+};
 
 export default function TopicVisualizationsCard() {
   const isVisible = useSignal(false);
+  const remapOpen = useSignal(false);
+  const isRemapping = useSignal(false);
+  const customFocus = useSignal("");
   const cardRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -37,13 +62,96 @@ export default function TopicVisualizationsCard() {
     return () => observer.disconnect();
   }, []);
 
-  const nodeCount = conversationData.value?.nodes?.length ?? 0;
-  const edgeCount = conversationData.value?.edges?.length ?? 0;
+  async function runRemap(lens: TopicMapLens, focusText?: string) {
+    const current = conversationData.value;
+    if (!current || isViewingShared.value || isRemapping.value) return;
+    const sourceText = current.transcript?.text?.trim() ||
+      current.summary?.trim() || "";
+    if (!sourceText) {
+      showToast("Need a transcript or summary before remapping.", "warning");
+      return;
+    }
+
+    const convId = current.conversation.id;
+    const trimmedFocus = (focusText ?? "").trim();
+    isRemapping.value = true;
+    remapOpen.value = false;
+    soundTick();
+
+    try {
+      await ensureApiSession();
+      const payload = await enqueueApiRequest(async ({ signal }) => {
+        const res = await fetch("/api/remap", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            conversationId: convId,
+            text: sourceText,
+            summary: current.summary ?? "",
+            lens,
+            customFocus: trimmedFocus || undefined,
+          }),
+          signal,
+        });
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(json.error || "Remap failed");
+        }
+        return json;
+      });
+
+      // Drop result if the user switched boards mid-flight
+      if (conversationData.value?.conversation.id !== convId) return;
+
+      const nodes = Array.isArray(payload?.nodes) ? payload.nodes : [];
+      const edges = Array.isArray(payload?.edges) ? payload.edges : [];
+      if (nodes.length === 0) {
+        showToast(
+          "No topics came back from that angle — try another lens.",
+          "warning",
+        );
+        return;
+      }
+
+      const lensLabel = typeof payload?.lensLabel === "string"
+        ? payload.lensLabel
+        : undefined;
+      replaceTopicMap(nodes, edges, lensLabel);
+      customFocus.value = "";
+      soundBloom();
+      if (canUndo()) {
+        showUndoToast(
+          lensLabel
+            ? `Remapped as ${lensLabel} (${nodes.length} topics)`
+            : `Rerolled map (${nodes.length} topics)`,
+          undoLastMutation,
+        );
+      } else {
+        showToast(`Mapped ${nodes.length} topics`, "success");
+      }
+    } catch (err) {
+      console.error("Topic map remap failed:", err);
+      showErrorToast(err, "Couldn't remap topics — try again.");
+    } finally {
+      isRemapping.value = false;
+    }
+  }
+
+  const data = conversationData.value;
+  const nodeCount = data?.nodes?.length ?? 0;
+  const edgeCount = data?.edges?.length ?? 0;
   const isMapView = activeMapViz.value === "map";
+  const readOnly = isViewingShared.value;
+  const hasSourceText = Boolean(
+    data?.transcript?.text?.trim() || data?.summary?.trim(),
+  );
+  const activeLens = data?.mapLens && data.mapLens !== "Concepts"
+    ? data.mapLens
+    : null;
 
   return (
     <div class="dashboard-card" ref={cardRef}>
-      <div class="dashboard-card-header">
+      <div class="dashboard-card-header topic-map-card-header">
         <div class="card-header-title">
           <span class="card-header-icon" aria-hidden="true">
             <i class="fa fa-diagram-project"></i>
@@ -53,17 +161,54 @@ export default function TopicVisualizationsCard() {
             <span class="card-header-count">
               {nodeCount} {nodeCount === 1 ? "topic" : "topics"}
               {edgeCount > 0 && (
-                <span class="hidden sm:inline">· {edgeCount} links</span>
+                <span class="hidden sm:inline">&nbsp;· {edgeCount} links</span>
               )}
             </span>
           )}
+          {activeLens && (
+            <span
+              class="topic-lens-chip hidden md:inline-flex"
+              title={`Map lens: ${activeLens}`}
+            >
+              {activeLens}
+            </span>
+          )}
         </div>
-        <div class="card-header-actions">
+        <div class="card-header-actions topic-map-header-actions">
+          {isVisible.value && !readOnly && hasSourceText && (
+            <button
+              type="button"
+              class={`card-header-btn--pill topic-remap-btn${
+                remapOpen.value ? " is-active" : ""
+              }`}
+              disabled={isRemapping.value}
+              aria-haspopup="dialog"
+              aria-expanded={remapOpen.value}
+              data-tip="Reroll or switch map type"
+              onClick={() => {
+                remapOpen.value = true;
+              }}
+            >
+              <i
+                class={`fa ${
+                  isRemapping.value
+                    ? "fa-spinner fa-spin"
+                    : "fa-wand-magic-sparkles"
+                }`}
+                aria-hidden="true"
+              >
+              </i>
+              <span class="hidden sm:inline">
+                {isRemapping.value ? "Mapping…" : "Remap"}
+              </span>
+            </button>
+          )}
+
           {isVisible.value && nodeCount > 0 && isMapView && (
             <>
               <button
                 type="button"
-                class={`topic-annotate-toggle${
+                class={`card-header-btn--pill topic-annotate-toggle${
                   mapAnnotateLocked.value ? " is-locked" : ""
                 }`}
                 aria-pressed={mapAnnotateLocked.value}
@@ -96,23 +241,10 @@ export default function TopicVisualizationsCard() {
                       <path d="M8 11V7a4 4 0 0 1 8 0v4" />
                     </svg>
                   )
-                  : (
-                    <svg
-                      width="12"
-                      height="12"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2.4"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      <path d="M12 20h9" />
-                      <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
-                    </svg>
-                  )}
-                <span>{mapAnnotateLocked.value ? "Locked" : "Annotate"}</span>
+                  : <i class="fa fa-feather" aria-hidden="true"></i>}
+                <span class="hidden sm:inline">
+                  {mapAnnotateLocked.value ? "Locked" : "Annotate"}
+                </span>
               </button>
               <button
                 type="button"
@@ -161,6 +293,95 @@ export default function TopicVisualizationsCard() {
             </div>
           )}
       </div>
+
+      <Modal
+        open={remapOpen.value}
+        onClose={() => (remapOpen.value = false)}
+        titleId="topic-remap-modal-title"
+        panelClass="topic-remap-modal"
+      >
+        <div class="topic-remap-modal__stack">
+          <div class="topic-remap-popover__head">
+            <h3 id="topic-remap-modal-title">Shape this topic map</h3>
+            <p>
+              Reroll fresh or reframe the same conversation through a different
+              lens. Your previous map stays one click away with Undo.
+            </p>
+          </div>
+
+          <div class="topic-remap-lenses">
+            {TOPIC_MAP_LENSES.map((lens) => {
+              const iconSpec = LENS_ICON_META[lens.id];
+              const isCurrent = (data?.mapLens ?? "Concepts") === lens.label;
+              return (
+                <button
+                  key={lens.id}
+                  type="button"
+                  class={`topic-remap-lens-btn${
+                    isCurrent ? " is-current" : ""
+                  }`}
+                  onClick={() => runRemap(lens.id)}
+                >
+                  <span
+                    class="topic-remap-lens-btn__badge"
+                    style={{ backgroundColor: iconSpec.bg }}
+                    aria-hidden="true"
+                  >
+                    <i class={`fa ${iconSpec.icon}`}></i>
+                  </span>
+                  <span class="topic-remap-lens-btn__copy">
+                    <span class="topic-remap-lens-btn__title-row">
+                      <strong>{lens.label}</strong>
+                      {isCurrent && (
+                        <span class="topic-remap-active-tag">Current</span>
+                      )}
+                    </span>
+                    <span>{lens.tagline}</span>
+                  </span>
+                  <i
+                    class="fa fa-arrow-right topic-remap-lens-btn__arrow"
+                    aria-hidden="true"
+                  >
+                  </i>
+                </button>
+              );
+            })}
+          </div>
+
+          <div class="topic-remap-custom">
+            <label
+              for="topic-remap-focus-input"
+              class="topic-remap-custom__label"
+            >
+              Or request a custom map focus
+            </label>
+            <div class="topic-remap-custom__row">
+              <input
+                id="topic-remap-focus-input"
+                type="text"
+                value={customFocus.value}
+                onInput={(e) =>
+                  customFocus.value = (e.target as HTMLInputElement).value}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && customFocus.value.trim()) {
+                    runRemap("concepts", customFocus.value);
+                  }
+                }}
+                placeholder="e.g. pricing, blockers, owners…"
+                maxLength={240}
+              />
+              <button
+                type="button"
+                class="topic-remap-custom__go"
+                disabled={!customFocus.value.trim()}
+                onClick={() => runRemap("concepts", customFocus.value)}
+              >
+                Map it
+              </button>
+            </div>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 }

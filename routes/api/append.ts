@@ -46,6 +46,7 @@ import {
   parseExistingEdges,
   parseExistingNodes,
 } from "@services/appendParsing.ts";
+import { normalizeExpectedSpeakers } from "@core/ai/helpers.ts";
 /** Append audio processing timeout (threaded as AbortSignal to all fetches). */
 const APPEND_TIMEOUT_MS = 60_000;
 
@@ -182,12 +183,15 @@ export const handler: Handlers = {
           if (budgetBlock) return budgetBlock;
 
           validateAudioMimeType(audioFile!);
+          const expectedSpeakers = normalizeExpectedSpeakers(
+            formData.get("speakerCount"),
+          );
           const preferDiarization = formData.get("diarize") === "1" ||
             Deno.env.get("PROMAPPER_PREFER_DIARIZE") === "true";
           const cascadeAiService = withHouseCascadeTranscription(
             audioFile!,
             aiService,
-            { byoKey, preferDiarization },
+            { byoKey, preferDiarization, expectedSpeakers },
           );
           result = await processAudio(
             cascadeAiService,

@@ -7,7 +7,13 @@
  * - Final safety net (and sole path for BYO OpenRouter keys): `aiService.transcribeAudio`.
  */
 
-import { cleanTranscriptText, extractSpeakers } from "@core/ai/helpers.ts";
+import {
+  cleanTranscriptText,
+  consolidateSpeakerTurns,
+  expectedSpeakerCap,
+  type ExpectedSpeakers,
+  extractSpeakers,
+} from "@core/ai/helpers.ts";
 import type { AIService } from "@core/ai/types.ts";
 import {
   inferOpenRouterAudioFormat,
@@ -103,6 +109,7 @@ export async function mintDeepgramToken(
  */
 export function formatDeepgramResult(
   data: DeepgramResponse,
+  expectedSpeakers: ExpectedSpeakers = "auto",
 ): { text: string; speakers: string[] } {
   const utterances = (data.results?.utterances ?? [])
     .map((u) => ({
@@ -111,22 +118,62 @@ export function formatDeepgramResult(
     }))
     .filter((u) => u.transcript.length > 0);
 
-  const distinct = new Set(
-    utterances.map((u) => u.speaker).filter((s) => s !== undefined),
-  );
-
-  if (utterances.length && distinct.size > 1) {
-    const speakers: string[] = [];
-    const lines = utterances.map((u) => {
-      const label = `Speaker${(u.speaker ?? 0) + 1}`;
-      if (!speakers.includes(label)) speakers.push(label);
-      return `${label}: ${u.transcript.trim()}`;
-    });
-    return { text: lines.join("\n"), speakers };
+  if (expectedSpeakers === "1") {
+    const plain = utterances.length
+      ? utterances.map((u) => u.transcript.trim()).join(" ")
+      : cleanTranscriptText(
+        data.results?.channels?.[0]?.alternatives?.[0]?.transcript ?? "",
+      );
+    return { text: plain, speakers: [] };
   }
 
-  const plain = utterances.length
-    ? utterances.map((u) => u.transcript.trim()).join(" ")
+  const cap = expectedSpeakerCap(expectedSpeakers);
+  const normalizedTurns = cap
+    ? consolidateSpeakerTurns(
+      utterances.map((u) => ({
+        speaker: u.speaker ?? null,
+        text: u.transcript,
+      })),
+      cap,
+    )
+    : utterances.map((u) => ({
+      speaker: u.speaker ?? null,
+      text: u.transcript,
+    }));
+
+  const distinct = new Set(
+    normalizedTurns.map((u) => u.speaker).filter((s): s is number =>
+      typeof s === "number"
+    ),
+  );
+
+  if (normalizedTurns.length && distinct.size > 1) {
+    const labelMap = new Map<number, string>();
+    const speakers: string[] = [];
+    const mergedLines: Array<{ label: string; text: string }> = [];
+    for (const u of normalizedTurns) {
+      const key = typeof u.speaker === "number" ? u.speaker : 0;
+      if (!labelMap.has(key)) {
+        const label = `Speaker${labelMap.size + 1}`;
+        labelMap.set(key, label);
+        speakers.push(label);
+      }
+      const label = labelMap.get(key)!;
+      const prev = mergedLines[mergedLines.length - 1];
+      if (prev && prev.label === label) {
+        prev.text = `${prev.text} ${u.text.trim()}`;
+      } else {
+        mergedLines.push({ label, text: u.text.trim() });
+      }
+    }
+    return {
+      text: mergedLines.map((l) => `${l.label}: ${l.text}`).join("\n"),
+      speakers,
+    };
+  }
+
+  const plain = normalizedTurns.length
+    ? normalizedTurns.map((u) => u.text.trim()).join(" ")
     : cleanTranscriptText(
       data.results?.channels?.[0]?.alternatives?.[0]?.transcript ?? "",
     );
@@ -305,6 +352,7 @@ export async function transcribeAudioGroq(
 export async function transcribeChunkDeepgram(
   file: File,
   signal?: AbortSignal,
+  expectedSpeakers: ExpectedSpeakers = "auto",
 ): Promise<{ text: string; speakers: string[] }> {
   const key = deepgramKey();
   if (!key) throw new Error("Deepgram key not configured");
@@ -315,8 +363,9 @@ export async function transcribeChunkDeepgram(
   const model = Deno.env.get("DEEPGRAM_MODEL") || "nova-3";
   const baseUrl = Deno.env.get("DEEPGRAM_LISTEN_URL") ||
     "https://api.deepgram.com/v1/listen";
+  const diarizeFlag = expectedSpeakers === "1" ? "false" : "true";
   const url = `${baseUrl}?model=${model}` +
-    "&language=multi&smart_format=true&diarize=true&utterances=true";
+    `&language=multi&smart_format=true&diarize=${diarizeFlag}&utterances=true`;
 
   try {
     const res = await fetch(url, {
@@ -339,7 +388,7 @@ export async function transcribeChunkDeepgram(
       }
       throw new Error(`Deepgram transcription failed: ${res.status}`);
     }
-    const result = formatDeepgramResult(await res.json());
+    const result = formatDeepgramResult(await res.json(), expectedSpeakers);
     dgConsecutiveFailures = 0;
     return result;
   } catch (err) {
@@ -360,6 +409,7 @@ export async function transcribeChunkDeepgram(
 export interface HouseCascadeOptions {
   byoKey?: string | null;
   preferDiarization?: boolean;
+  expectedSpeakers?: ExpectedSpeakers;
   signal?: AbortSignal;
 }
 
@@ -375,20 +425,32 @@ export async function transcribeWithHouseCascade(
   options: HouseCascadeOptions = {},
 ): Promise<{ text: string; speakers: string[] }> {
   validateAudioMimeType(file);
-  const { byoKey, preferDiarization = false, signal } = options;
+  const {
+    byoKey,
+    preferDiarization = false,
+    expectedSpeakers = "auto",
+    signal,
+  } = options;
 
   if (byoKey?.trim()) {
     const { part } = await uploadAudioFile(file);
-    return await aiService.transcribeAudio(part, signal);
+    return await aiService.transcribeAudio(part, signal, expectedSpeakers);
   }
+
+  const wantsDiarize = expectedSpeakers === "1"
+    ? false
+    : preferDiarization || expectedSpeakers === "2" ||
+      expectedSpeakers === "3" || expectedSpeakers === "4+";
 
   const providers: Array<
     () => Promise<{ text: string; speakers: string[] }>
   > = [];
 
-  if (preferDiarization) {
+  if (wantsDiarize) {
     if (deepgramKey()) {
-      providers.push(() => transcribeChunkDeepgram(file, signal));
+      providers.push(() =>
+        transcribeChunkDeepgram(file, signal, expectedSpeakers)
+      );
     }
     if (groqKey()) {
       providers.push(() => transcribeAudioGroq(file, signal));
@@ -398,7 +460,9 @@ export async function transcribeWithHouseCascade(
       providers.push(() => transcribeAudioGroq(file, signal));
     }
     if (deepgramKey()) {
-      providers.push(() => transcribeChunkDeepgram(file, signal));
+      providers.push(() =>
+        transcribeChunkDeepgram(file, signal, expectedSpeakers)
+      );
     }
   }
 
@@ -412,7 +476,7 @@ export async function transcribeWithHouseCascade(
   }
 
   const { part } = await uploadAudioFile(file);
-  return await aiService.transcribeAudio(part, signal);
+  return await aiService.transcribeAudio(part, signal, expectedSpeakers);
 }
 
 /**

@@ -17,6 +17,7 @@ import {
   houseFastSttConfigured,
   transcribeWithHouseCascade,
 } from "@services/deepgram.ts";
+import { normalizeExpectedSpeakers } from "@core/ai/helpers.ts";
 
 /** Live chunks can be very small (Opus compressed silence <200 bytes).
  *  Raise the floor only for clearly invalid blobs (<64 bytes = no audio). */
@@ -67,9 +68,13 @@ export const handler: Handlers = {
       );
       if (budgetBlock) return budgetBlock;
 
+      const reqUrl = new URL(req.url);
+      const expectedSpeakers = normalizeExpectedSpeakers(
+        formData.get("speakerCount") ?? reqUrl.searchParams.get("speakers"),
+      );
       const preferDiarization =
         Deno.env.get("PROMAPPER_LIVE_DIARIZE") === "true" ||
-        new URL(req.url).searchParams.get("diarize") === "1";
+        reqUrl.searchParams.get("diarize") === "1";
 
       const ctrl = new AbortController();
       const timer = setTimeout(() => ctrl.abort(), CHUNK_TRANSCRIBE_TIMEOUT_MS);
@@ -83,6 +88,7 @@ export const handler: Handlers = {
           {
             byoKey,
             preferDiarization,
+            expectedSpeakers,
             signal: ctrl.signal,
           },
         );

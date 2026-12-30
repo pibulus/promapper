@@ -21,10 +21,13 @@ import {
   addTopic as addTopicOp,
   deleteEdge as deleteEdgeOp,
   deleteTopic as deleteTopicOp,
+  mergeSpeakers as mergeSpeakersOp,
   mergeTopics as mergeTopicsOp,
   persistTopicPositions as persistTopicPositionsOp,
+  reassignTurnSpeaker as reassignTurnSpeakerOp,
   renameSpeaker as renameSpeakerOp,
   renameTopic as renameTopicOp,
+  replaceTopicMap as replaceTopicMapOp,
   toggleActionItemStatus as toggleActionItemStatusOp,
   updateActionItems as updateActionItemsOp,
   updateEdge as updateEdgeOp,
@@ -80,6 +83,48 @@ export function renameSpeaker(oldName: string, newName: string): void {
   // the most destructive of the rename ops.
   withUndo(() => {
     conversationData.value = renameSpeakerOp(current, oldName, newName);
+  });
+}
+
+export function mergeSpeakers(
+  sourceSpeakers: readonly string[],
+  targetSpeaker: string,
+): boolean {
+  const current = editableConversation();
+  if (!current) return false;
+  return withUndo(() => {
+    conversationData.value = mergeSpeakersOp(
+      current,
+      sourceSpeakers,
+      targetSpeaker,
+    );
+  });
+}
+
+export function reassignTurnSpeaker(
+  lineIndex: number,
+  newSpeaker: string,
+): boolean {
+  const current = editableConversation();
+  if (!current) return false;
+  return withUndo(() => {
+    conversationData.value = reassignTurnSpeakerOp(
+      current,
+      lineIndex,
+      newSpeaker,
+    );
+  });
+}
+
+export function replaceTopicMap(
+  nodes: ConversationData["nodes"],
+  edges: ConversationData["edges"],
+  mapLens?: string,
+): boolean {
+  const current = editableConversation();
+  if (!current) return false;
+  return withUndo(() => {
+    conversationData.value = replaceTopicMapOp(current, nodes, edges, mapLens);
   });
 }
 

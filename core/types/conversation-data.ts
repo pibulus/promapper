@@ -59,6 +59,8 @@ export interface ConversationData {
   actionItems: ActionItem[];
   statusUpdates: ActionItemStatusUpdate[];
   summary?: string;
+  /** Active topic-map framing lens label (e.g. "Decisions & Tensions" or custom focus). */
+  mapLens?: string;
   /** Transient: non-empty when an AI step degraded — shown once, not persisted. */
   warnings?: string[];
   /** The Sketch Pad scene (serialised JSON). Survives browser restarts. */

@@ -32,7 +32,11 @@ import {
 } from "@utils/audioCapture.ts";
 import {
   captureModeSignal,
+  type ExpectedSpeakers,
+  expectedSpeakersSignal,
   setCaptureMode,
+  setExpectedSpeakers,
+  shouldPreferDiarization,
 } from "@signals/recorderSettingsStore.ts";
 import {
   createDeepgramLiveClient,
@@ -68,7 +72,9 @@ export default function UploadIsland(
   const liveInterim = useSignal("");
   const isLiveConnected = useSignal(false);
   const activeSystemAudio = useSignal(false);
-  const canCaptureSystemAudio = supportsSystemAudioCapture();
+  const isTouchPhone = typeof globalThis.matchMedia === "function" &&
+    globalThis.matchMedia("(pointer: coarse)").matches;
+  const canCaptureSystemAudio = supportsSystemAudioCapture() && !isTouchPhone;
 
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
@@ -242,7 +248,7 @@ export default function UploadIsland(
 
       let liveClient: DeepgramLiveClient | null = null;
       if (!localWhisperSignal.value) {
-        liveClient = createDeepgramLiveClient();
+        liveClient = createDeepgramLiveClient(expectedSpeakersSignal.value);
         deepgramClientRef.current = liveClient;
 
         const unsubTranscript = liveClient.state.transcript.subscribe((val) => {
@@ -450,9 +456,11 @@ export default function UploadIsland(
     const demo = getRandomDemo();
     saveConversation(demo);
     setTimeout(() => {
-      openStoredConversation(demo.conversation.id);
+      openStoredConversation(demo.conversation.id, {
+        resetOptionalModules: true,
+      });
       isRollingDemo.value = false;
-      showToast(`🎲 Rolled: ${demo.conversation.title}`);
+      showToast(`Rolled: ${demo.conversation.title}`);
     }, 1200);
   }
 
@@ -553,7 +561,11 @@ export default function UploadIsland(
           : "webm";
         const formData = new FormData();
         formData.append("audio", audioBlob, `recording.${ext}`);
-        if (diarize) formData.append("diarize", "1");
+        const speakerCount = expectedSpeakersSignal.value;
+        formData.append("speakerCount", speakerCount);
+        if (shouldPreferDiarization(diarize, speakerCount)) {
+          formData.append("diarize", "1");
+        }
 
         const response = await fetch("/api/process", {
           method: "POST",
@@ -721,6 +733,11 @@ export default function UploadIsland(
     try {
       const formData = new FormData();
       formData.append("audio", file);
+      const speakerCount = expectedSpeakersSignal.value;
+      formData.append("speakerCount", speakerCount);
+      if (shouldPreferDiarization(false, speakerCount)) {
+        formData.append("diarize", "1");
+      }
 
       await ensureApiSession();
       const result = await enqueueApiRequest(async ({ signal }) => {
@@ -891,43 +908,6 @@ export default function UploadIsland(
                     {primaryLabel.value}
                   </button>
 
-                  {canCaptureSystemAudio &&
-                    primaryLabel.value === i18n.btnStartRecording && (
-                    <div
-                      class="capture-source-toggle"
-                      role="group"
-                      aria-label="Audio source"
-                    >
-                      <button
-                        type="button"
-                        class={`capture-source-toggle__btn${
-                          captureModeSignal.value === "mic" ? " is-active" : ""
-                        }`}
-                        aria-pressed={captureModeSignal.value === "mic"}
-                        onClick={() => setCaptureMode("mic")}
-                        data-tip={i18n.sourceMicTip}
-                      >
-                        <i class="fa fa-microphone" aria-hidden="true"></i>
-                        <span>{i18n.sourceMic}</span>
-                      </button>
-                      <button
-                        type="button"
-                        class={`capture-source-toggle__btn${
-                          captureModeSignal.value === "mic+system"
-                            ? " is-active"
-                            : ""
-                        }`}
-                        aria-pressed={captureModeSignal.value === "mic+system"}
-                        onClick={() => setCaptureMode("mic+system")}
-                        data-tip={i18n.sourceMicAndComputerTip}
-                        data-tip-align="right"
-                      >
-                        <i class="fa fa-display" aria-hidden="true"></i>
-                        <span>{i18n.sourceMicAndComputer}</span>
-                      </button>
-                    </div>
-                  )}
-
                   {lastUploadName.value && !selectedFile.value &&
                     !hasText.value && (
                     <span class="mapper-block-meta">
@@ -938,6 +918,86 @@ export default function UploadIsland(
               )}
           </div>
         </div>
+
+        {!isRecording.value && (
+          <div class="porch-setup-bar" aria-label="Capture setup">
+            {canCaptureSystemAudio && (
+              <div
+                class="capture-source-toggle"
+                role="group"
+                aria-label="Audio source"
+              >
+                <button
+                  type="button"
+                  class={`capture-source-toggle__btn${
+                    captureModeSignal.value === "mic" ? " is-active" : ""
+                  }`}
+                  aria-pressed={captureModeSignal.value === "mic"}
+                  onClick={() => setCaptureMode("mic")}
+                  data-tip={i18n.sourceMicTip}
+                >
+                  <i class="fa fa-microphone" aria-hidden="true"></i>
+                  <span>{i18n.sourceMic}</span>
+                </button>
+                <button
+                  type="button"
+                  class={`capture-source-toggle__btn${
+                    captureModeSignal.value === "mic+system" ? " is-active" : ""
+                  }`}
+                  aria-pressed={captureModeSignal.value === "mic+system"}
+                  onClick={() =>
+                    setCaptureMode("mic+system")}
+                  data-tip={i18n.sourceMicAndComputerTip}
+                >
+                  <i class="fa fa-display" aria-hidden="true"></i>
+                  <span>{i18n.sourceMicAndComputer}</span>
+                </button>
+              </div>
+            )}
+
+            <div class="porch-speakers-group">
+              <span class="porch-speakers-label">
+                <i class="fa fa-users" aria-hidden="true"></i>
+                <span>{i18n.speakersLabel}</span>
+              </span>
+              <div
+                class="capture-source-toggle porch-speakers-toggle"
+                role="group"
+                aria-label={i18n.speakersAria}
+              >
+                {(
+                  [
+                    { id: "auto", label: i18n.speakersAuto },
+                    { id: "1", label: "1" },
+                    { id: "2", label: "2" },
+                    { id: "3", label: "3" },
+                    { id: "4+", label: "4+" },
+                  ] as Array<{ id: ExpectedSpeakers; label: string }>
+                ).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    class={`capture-source-toggle__btn porch-speakers-toggle__btn${
+                      expectedSpeakersSignal.value === opt.id
+                        ? " is-active"
+                        : ""
+                    }`}
+                    aria-pressed={expectedSpeakersSignal.value === opt.id}
+                    onClick={() => setExpectedSpeakers(opt.id)}
+                    data-tip={opt.id === "auto"
+                      ? i18n.speakersAutoTip
+                      : opt.id === "1"
+                      ? i18n.speakersSoloTip
+                      : i18n.speakersMultiTip(opt.id)}
+                    data-tip-align={opt.id === "4+" ? "right" : undefined}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
 
         <div
           data-dropzone
@@ -976,6 +1036,22 @@ export default function UploadIsland(
                         >
                         </i>
                         {i18n.systemAudioPill}
+                      </span>
+                    )}
+                    {expectedSpeakersSignal.value !== "auto" && (
+                      <span
+                        class="mapper-live-pill soft-kicker-pill"
+                        title={i18n.speakersAria}
+                      >
+                        <i
+                          class="fa fa-users"
+                          aria-hidden="true"
+                          style={{ marginRight: "0.3rem" }}
+                        >
+                        </i>
+                        {expectedSpeakersSignal.value === "1"
+                          ? i18n.speakersSoloBadge
+                          : `${expectedSpeakersSignal.value} ${i18n.speakersUnit}`}
                       </span>
                     )}
                     {isLiveConnected.value && (
@@ -1104,7 +1180,11 @@ export default function UploadIsland(
                     disabled={primaryDisabled.value || isRollingDemo.value}
                     title="Roll a random pop-culture board: Terminator 2, Sailor Moon, Evil Wizard, or Dusty Gulch"
                   >
-                    <span class="sample-icon" aria-hidden="true">🎲</span>
+                    <i
+                      class="fa fa-dice-five sample-icon"
+                      aria-hidden="true"
+                    >
+                    </i>
                     <span>or roll a sample take</span>
                   </button>
                 )}

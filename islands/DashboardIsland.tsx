@@ -10,12 +10,12 @@ import {
   conversationData,
   isViewingShared,
 } from "@signals/conversationStore.ts";
-import { renameSpeaker, setActionItems } from "@signals/actionItemsStore.ts";
 import {
-  activeSpeakerFilter,
-  filterTranscriptBySpeaker,
-  transcriptFlipFrontNonce,
-} from "@signals/topicLensStore.ts";
+  mergeSpeakers,
+  reassignTurnSpeaker,
+  renameSpeaker,
+  setActionItems,
+} from "@signals/actionItemsStore.ts";
 import {
   clearCompletedActionItems,
   completeAllActionItems,
@@ -32,7 +32,6 @@ import { soundTick, soundToggle } from "@utils/sound.ts";
 import { showToast } from "@utils/toast.ts";
 import CardSizeButton from "../components/CardSizeButton.tsx";
 import TranscriptCard from "../components/TranscriptCard.tsx";
-import TranscriptBack from "../components/TranscriptBack.tsx";
 import SummaryCard from "../components/SummaryCard.tsx";
 import SummaryBack from "../components/SummaryBack.tsx";
 import ActionItemsCard from "../components/ActionItemsCard.tsx";
@@ -622,35 +621,15 @@ export default function DashboardIsland() {
 
   function renderCore(id: string, sizeControl: ComponentChildren) {
     switch (id) {
-      // Transcript — flips to Voices (who held the floor)
+      // Transcript — inline Transcript | Speakers studio (no hidden flip needed!)
       case "transcript":
         return (
-          <FlipCard
-            label="Voices & talk share"
-            pillIcon={{ front: "fa-users", back: "fa-rotate-left" }}
-            tipLabel={{
-              front: "Voices & talk share",
-              back: "Back to Transcript",
-            }}
+          <TranscriptCard
+            transcript={transcript}
             sizeControl={sizeControl}
-            forceFrontNonce={transcriptFlipFrontNonce.value}
-            front={
-              <TranscriptCard
-                transcript={transcript}
-                onRenameSpeaker={renameSpeaker}
-              />
-            }
-            back={
-              <TranscriptBack
-                text={transcript?.text ?? ""}
-                speakers={transcript?.speakers ?? []}
-                activeSpeaker={activeSpeakerFilter.value}
-                onSelectSpeaker={(speaker) =>
-                  filterTranscriptBySpeaker(
-                    activeSpeakerFilter.value === speaker ? null : speaker,
-                  )}
-              />
-            }
+            onRenameSpeaker={renameSpeaker}
+            onMergeSpeakers={mergeSpeakers}
+            onReassignTurn={reassignTurnSpeaker}
           />
         );
       // Summary — flips to Pulse (takes + receipts, the append story)

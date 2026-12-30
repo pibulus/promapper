@@ -185,7 +185,10 @@ export const handler: Handlers = {
     );
     if (!ipVerdict.ok) {
       return json(
-        { sent: false, error: "Too many Passport emails today — try again tomorrow." },
+        {
+          sent: false,
+          error: "Too many Passport emails today — try again tomorrow.",
+        },
         429,
       );
     }

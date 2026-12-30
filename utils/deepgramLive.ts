@@ -6,7 +6,12 @@
  */
 
 import { signal } from "@preact/signals";
-import { cleanTranscriptText } from "@core/ai/helpers.ts";
+import {
+  cleanTranscriptText,
+  consolidateSpeakerTurns,
+  expectedSpeakerCap,
+  type ExpectedSpeakers,
+} from "@core/ai/helpers.ts";
 
 const DEEPGRAM_LIVE_URL = "wss://api.deepgram.com/v1/listen";
 export const DEEPGRAM_TOKEN_PROTOCOL = "bearer";
@@ -14,14 +19,16 @@ const DEFAULT_FINISH_GRACE_MS = 1800;
 const IDLE_SILENCE_HIBERNATE_MS = 45_000;
 const MAX_BUFFERED_CHUNKS = 60;
 
-export function buildDeepgramLiveUrl(): string {
+export function buildDeepgramLiveUrl(
+  expectedSpeakers: ExpectedSpeakers = "auto",
+): string {
   const params = new URLSearchParams({
     model: "nova-3",
     language: "multi",
     smart_format: "true",
     interim_results: "true",
     punctuate: "true",
-    diarize: "true",
+    diarize: expectedSpeakers === "1" ? "false" : "true",
     endpointing: "400",
     utterance_end_ms: "1000",
     vad_events: "true",
@@ -74,21 +81,33 @@ export function extractLiveTurns(
 
 /**
  * Render accumulated turns: plain text for a solo speaker, "Speaker1:" /
- * "Speaker2:" lines once two or more distinct speakers appear.
+ * "Speaker2:" lines once two or more distinct speakers appear. When the user
+ * declared an expected speaker cap (1, 2, or 3), noisy phantom voices are
+ * consolidated cleanly into the primary speakers.
  */
-export function formatLiveTurns(turns: LiveSpeakerTurn[]): string {
+export function formatLiveTurns(
+  turns: LiveSpeakerTurn[],
+  expectedSpeakers: ExpectedSpeakers = "auto",
+): string {
   if (turns.length === 0) return "";
+  if (expectedSpeakers === "1") {
+    return turns.map((t) => t.text.trim()).filter(Boolean).join(" ").trim();
+  }
+  const cap = expectedSpeakerCap(expectedSpeakers);
+  const workingTurns = cap ? consolidateSpeakerTurns(turns, cap) : turns;
+
   const distinct = new Set<number>();
-  for (const t of turns) {
+  for (const t of workingTurns) {
     if (typeof t.speaker === "number") distinct.add(t.speaker);
   }
   if (distinct.size <= 1) {
-    return turns.map((t) => t.text.trim()).filter(Boolean).join(" ").trim();
+    return workingTurns.map((t) => t.text.trim()).filter(Boolean).join(" ")
+      .trim();
   }
   // Map raw Deepgram speaker indices in order of first appearance -> Speaker1, Speaker2...
   const labelMap = new Map<number, string>();
   const lines: Array<{ label: string | null; text: string }> = [];
-  for (const t of turns) {
+  for (const t of workingTurns) {
     const text = t.text.trim();
     if (!text) continue;
     let label: string | null = null;
@@ -142,7 +161,9 @@ export interface DeepgramLiveClient {
   reset: () => void;
 }
 
-export function createDeepgramLiveClient(): DeepgramLiveClient {
+export function createDeepgramLiveClient(
+  expectedSpeakers: ExpectedSpeakers = "auto",
+): DeepgramLiveClient {
   const connected = signal(false);
   const connecting = signal(false);
   const hibernated = signal(false);
@@ -233,7 +254,7 @@ export function createDeepgramLiveClient(): DeepgramLiveClient {
       if (!isConnecting) return false;
 
       // 2. Open WebSocket
-      const wsUrl = buildDeepgramLiveUrl();
+      const wsUrl = buildDeepgramLiveUrl(expectedSpeakers);
       const ws = new WebSocket(wsUrl, [DEEPGRAM_TOKEN_PROTOCOL, token]);
       socket = ws;
 
@@ -313,7 +334,10 @@ export function createDeepgramLiveClient(): DeepgramLiveClient {
                 const newTurns = extractLiveTurns(alt);
                 if (newTurns.length > 0) {
                   finalizedTurns.push(...newTurns);
-                  transcript.value = formatLiveTurns(finalizedTurns);
+                  transcript.value = formatLiveTurns(
+                    finalizedTurns,
+                    expectedSpeakers,
+                  );
                 }
                 interim.value = "";
               } else if (text) {

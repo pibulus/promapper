@@ -49,7 +49,7 @@ export default function DemoSeedIsland({ preset }: DemoSeedIslandProps = {}) {
       // Brief pause to allow the TactileLoader to flash its playful vibe before landing
       setTimeout(() => {
         globalThis.location.replace(
-          `${homePath}?open=${chosenDemo.conversation.id}`,
+          `${homePath}?open=${chosenDemo.conversation.id}&fresh=1`,
         );
       }, 700);
     } else {

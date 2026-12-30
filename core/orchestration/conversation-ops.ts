@@ -10,6 +10,7 @@
 import type { ConversationData } from "../types/conversation-data.ts";
 import { type EdgeKind, normalizeEdgeKind } from "../types/edge.ts";
 import { normalizeDescription } from "./append-merge.ts";
+import { extractSpeakers } from "../ai/helpers.ts";
 
 // ===================================================================
 // DELETE MEMORY (tombstones)
@@ -249,6 +250,185 @@ export function renameSpeaker(
     nodes: nextNodes,
     actionItems: nextActionItems,
     summary: nextSummary,
+  };
+}
+
+/**
+ * Collapse back-to-back lines attributed to the exact same `targetSpeaker` into
+ * a single utterance turn, without crossing blank lines or `--- New Recording ---`
+ * section dividers. Keeps merged transcripts tidy instead of repeating
+ * "Speaker1: ..." on every sentence after folding noisy diarization splits.
+ */
+function collapseAdjacentSpeakerLines(
+  text: string,
+  targetSpeaker: string,
+): string {
+  const escaped = targetSpeaker.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const targetPrefix = new RegExp(`^${escaped}:\\s*(.*)$`);
+  const lines = text.split("\n");
+  const out: string[] = [];
+  let prevWasTarget = false;
+
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (!trimmed || /^---\s*New Recording\s*---$/i.test(trimmed)) {
+      out.push(line);
+      prevWasTarget = false;
+      continue;
+    }
+    const match = targetPrefix.exec(line);
+    if (match) {
+      const spoken = match[1].trim();
+      if (prevWasTarget && out.length > 0 && spoken) {
+        out[out.length - 1] = `${out[out.length - 1].trimEnd()} ${spoken}`;
+      } else {
+        out.push(line);
+      }
+      prevWasTarget = true;
+    } else {
+      out.push(line);
+      prevWasTarget = false;
+    }
+  }
+  return out.join("\n");
+}
+
+/**
+ * Merge one or more speakers into `targetSpeaker` across transcript, speakers
+ * list, action items, nodes, and summary — then collapse newly adjacent turns
+ * by `targetSpeaker` so fractured diarization reads cleanly again.
+ */
+export function mergeSpeakers(
+  data: ConversationData,
+  sourceSpeakers: readonly string[],
+  targetSpeaker: string,
+): ConversationData {
+  const trimmedTarget = targetSpeaker.trim();
+  if (!trimmedTarget) return data;
+  const sources = Array.from(
+    new Set(
+      sourceSpeakers
+        .map((s) => s.trim())
+        .filter((s) => Boolean(s) && s !== trimmedTarget),
+    ),
+  );
+  if (sources.length === 0) return data;
+
+  let next = data;
+  for (const source of sources) {
+    next = renameSpeaker(next, source, trimmedTarget);
+  }
+  if (next === data) return data;
+
+  const collapsedText = collapseAdjacentSpeakerLines(
+    next.transcript.text,
+    trimmedTarget,
+  );
+  const collapsedConvText = collapseAdjacentSpeakerLines(
+    next.conversation.transcript,
+    trimmedTarget,
+  );
+  return {
+    ...next,
+    conversation: {
+      ...next.conversation,
+      transcript: collapsedConvText,
+    },
+    transcript: {
+      ...next.transcript,
+      text: collapsedText,
+    },
+  };
+}
+
+/**
+ * Reassign a single transcript line (by 0-based line index in transcript.text)
+ * to `newSpeaker`. Useful when diarization misattributed just one line without
+ * merging two entire voices. Updates speakers list cleanly.
+ */
+export function reassignTurnSpeaker(
+  data: ConversationData,
+  lineIndex: number,
+  newSpeaker: string,
+): ConversationData {
+  const trimmedNew = newSpeaker.trim();
+  if (!trimmedNew || !Number.isInteger(lineIndex) || lineIndex < 0) return data;
+
+  const lines = data.transcript.text.split("\n");
+  if (lineIndex >= lines.length) return data;
+
+  const original = lines[lineIndex];
+  const knownPattern = data.transcript.speakers
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+    .join("|");
+  const knownRe = knownPattern
+    ? new RegExp(`^(${knownPattern}):\\s*(.*)$`)
+    : null;
+  const fallbackRe = /^([\p{L}\p{N}\s\-'()]+):\s*(.*)$/u;
+
+  let rest = original;
+  let oldSpeaker: string | null = null;
+  const km = knownRe?.exec(original);
+  if (km) {
+    oldSpeaker = km[1];
+    rest = km[2];
+  } else {
+    const fm = fallbackRe.exec(original);
+    if (fm) {
+      oldSpeaker = fm[1].trim();
+      rest = fm[2];
+    }
+  }
+
+  if (oldSpeaker === trimmedNew) return data;
+
+  const updatedLines = [...lines];
+  updatedLines[lineIndex] = rest ? `${trimmedNew}: ${rest}` : `${trimmedNew}:`;
+  const updatedText = updatedLines.join("\n");
+
+  // Recompute speakers while preserving order of surviving speakers
+  const presentInText = new Set(extractSpeakers(updatedText));
+  const nextSpeakers = data.transcript.speakers.filter((s) =>
+    presentInText.has(s)
+  );
+  if (!nextSpeakers.includes(trimmedNew)) {
+    nextSpeakers.push(trimmedNew);
+  }
+  for (const s of presentInText) {
+    if (!nextSpeakers.includes(s)) nextSpeakers.push(s);
+  }
+
+  return {
+    ...data,
+    conversation: {
+      ...data.conversation,
+      transcript: updatedText,
+    },
+    transcript: {
+      ...data.transcript,
+      text: updatedText,
+      speakers: nextSpeakers,
+    },
+  };
+}
+
+/**
+ * Replace the topic graph (nodes + edges) with a freshly generated remap/lens,
+ * clearing stale node positions so the new constellation lays out cleanly.
+ */
+export function replaceTopicMap(
+  data: ConversationData,
+  nodes: TopicNode[],
+  edges: TopicEdge[],
+  mapLens?: string,
+): ConversationData {
+  return {
+    ...data,
+    nodes,
+    edges,
+    ...(mapLens !== undefined ? { mapLens } : {}),
   };
 }
 

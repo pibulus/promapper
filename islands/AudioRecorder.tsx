@@ -52,6 +52,8 @@ import { formatTime, useRecorder } from "@utils/useRecorder.ts";
 import { supportsSystemAudioCapture } from "@utils/audioCapture.ts";
 import {
   captureModeSignal,
+  expectedSpeakersSignal,
+  shouldPreferDiarization,
   toggleSystemAudioMode,
 } from "@signals/recorderSettingsStore.ts";
 import {
@@ -303,7 +305,13 @@ export default function AudioRecorder(
           : "webm";
         const form = new FormData();
         form.append("audio", blob, `chunk.${ext}`);
-        const chunkUrl = recordingUsedSystemAudioRef.current
+        const speakerCount = expectedSpeakersSignal.value;
+        form.append("speakerCount", speakerCount);
+        const wantsDiarize = shouldPreferDiarization(
+          recordingUsedSystemAudioRef.current,
+          speakerCount,
+        );
+        const chunkUrl = wantsDiarize
           ? "/api/live/chunk?diarize=1"
           : "/api/live/chunk";
         const res = await fetch(chunkUrl, {
@@ -637,8 +645,14 @@ export default function AudioRecorder(
         payload: { audio?: Blob; transcriptText?: string },
       ) => {
         const fd = new FormData();
-        if (payload.audio) fd.append("audio", payload.audio);
-        if (payload.audio && diarize) fd.append("diarize", "1");
+        if (payload.audio) {
+          fd.append("audio", payload.audio);
+          const speakerCount = expectedSpeakersSignal.value;
+          fd.append("speakerCount", speakerCount);
+          if (shouldPreferDiarization(diarize, speakerCount)) {
+            fd.append("diarize", "1");
+          }
+        }
         if (payload.transcriptText) {
           fd.append("transcriptText", payload.transcriptText);
         }

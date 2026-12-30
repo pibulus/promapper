@@ -179,10 +179,10 @@ function buildToastShell(
   toast.setAttribute("role", type === "error" ? "alert" : "status");
   toast.setAttribute("aria-live", type === "error" ? "assertive" : "polite");
   toast.style.cssText =
-    `position:fixed;right:1rem;bottom:1rem;z-index:45;max-width:min(360px,calc(100vw - 2rem));` +
+    `position:fixed;right:1rem;bottom:4.25rem;z-index:45;max-width:min(360px,calc(100vw - 2rem));` +
     `display:flex;align-items:center;gap:0.55rem;padding:0.65rem 0.95rem;border-radius:12px;` +
-    `background:${bg};color:#1e1714;border:2px solid #1e1714;font-weight:600;font-size:0.875rem;` +
-    `line-height:1.4;box-shadow:3px 3px 0 #1e1714;`;
+    `background:${bg};color:#1e1714;border:1.5px solid #1e1714;font-weight:600;font-size:0.875rem;` +
+    `line-height:1.4;box-shadow:2.5px 2.5px 0 #1e1714;`;
 
   // Icon (decorative) — safe static markup.
   const iconEl = document.createElement("i");

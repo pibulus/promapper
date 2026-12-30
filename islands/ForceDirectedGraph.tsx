@@ -39,6 +39,7 @@ import {
 } from "@signals/actionItemsStore.ts";
 import {
   askAboutTopic,
+  filterTranscriptBySpeaker,
   focusMapTopicRequest,
   jumpToTranscript,
   mapAnnotateLocked,
@@ -244,6 +245,7 @@ export default function ForceDirectedGraph(
   const customEmojiValue = useSignal("");
   const pickingMerge = useSignal(false);
   const pickingLinkTarget = useSignal(false);
+  const quickLinkedLabel = useSignal("");
 
   // Map view controls
   const layoutMode = useSignal<LayoutMode>("organic");
@@ -316,6 +318,23 @@ export default function ForceDirectedGraph(
           undoLastMutation,
         );
       }
+    }
+  }
+
+  function connectNewTopic(sourceId: string) {
+    if (isViewingShared.value) return;
+    const label = quickLinkedLabel.value.trim();
+    if (!label) return;
+    const newId = addTopic({ label, emoji: "✨" });
+    if (!newId) return;
+    addEdge({ sourceId, targetId: newId, kind: "leads_to" });
+    quickLinkedLabel.value = "";
+    pickingLinkTarget.value = false;
+    linkingFromId.value = null;
+    selectedNodeId.value = newId;
+    selectedEdgeId.value = null;
+    if (canUndo()) {
+      showUndoToast(`Added & linked "${label}"`, undoLastMutation);
     }
   }
 
@@ -773,6 +792,7 @@ export default function ForceDirectedGraph(
     ]);
   }
   const lastGraphSigRef = useRef<string>("");
+  const lastNodeIdsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     if (topics.value.length > 0 && emojimapHandleRef.current) {
@@ -780,9 +800,24 @@ export default function ForceDirectedGraph(
       if (sig === lastGraphSigRef.current) return;
       lastGraphSigRef.current = sig;
 
+      const nextIds = new Set(topics.value.map((t) => t.id));
+      let overlap = 0;
+      for (const id of nextIds) {
+        if (lastNodeIdsRef.current.has(id)) overlap++;
+      }
+      const replacedWholeMap = lastNodeIdsRef.current.size > 0 && overlap === 0;
+      lastNodeIdsRef.current = nextIds;
+
       const preset = LAYOUT_PRESETS[layoutMode.value];
-      const layoutChanged = lastLayoutModeRef.current !== layoutMode.value;
+      const layoutChanged = lastLayoutModeRef.current !== layoutMode.value ||
+        replacedWholeMap;
       lastLayoutModeRef.current = layoutMode.value;
+
+      if (replacedWholeMap) {
+        selectedNodeId.value = null;
+        selectedEdgeId.value = null;
+        focusedNodeId.value = null;
+      }
 
       emojimapHandleRef.current.update({
         nodes: topics.value,
@@ -850,9 +885,39 @@ export default function ForceDirectedGraph(
     return () => clearTimeout(timeoutId);
   }, [isFullscreen.value]);
 
-  // Unified, layered Escape handler (peels strictly ONE layer per press)
+  // Unified, layered Escape + Delete/Backspace handler
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      const el = event.target as HTMLElement | null;
+      const isTyping = el?.tagName === "INPUT" ||
+        el?.tagName === "TEXTAREA" || Boolean(el?.isContentEditable);
+
+      if (
+        (event.key === "Delete" || event.key === "Backspace") &&
+        !isTyping && !isViewingShared.value && !showAddNode.value &&
+        !contextMenuVisible.value && !mapAnnotateLocked.value
+      ) {
+        if (selectedNodeId.value) {
+          event.preventDefault();
+          removeTopicWithUndo(selectedNodeId.value);
+          return;
+        }
+        if (selectedEdgeId.value) {
+          const edge = relationships.value.find((r, i) =>
+            getRelationshipId(r, i) === selectedEdgeId.value
+          );
+          if (edge) {
+            event.preventDefault();
+            deleteEdge(edge.source_topic_id, edge.target_topic_id);
+            selectedEdgeId.value = null;
+            if (canUndo()) {
+              showUndoToast("Removed link", undoLastMutation);
+            }
+          }
+          return;
+        }
+      }
+
       if (event.key !== "Escape") return;
       // Let Modal / ContextMenu handle their own Escape first!
       if (showAddNode.value || contextMenuVisible.value) return;
@@ -1372,102 +1437,111 @@ export default function ForceDirectedGraph(
           </div>
         )}
 
-        {/* Primary actions */}
-        <div class="topic-node-detail__actions">
-          <button
-            type="button"
-            class={`topic-node-action ${isFocused ? "is-active" : ""}`}
-            onClick={() => {
-              focusedNodeId.value = isFocused ? null : selectedNode.id;
-            }}
-          >
-            <i class="fa fa-compass" aria-hidden="true"></i>
-            <span>{isFocused ? "Unfocus" : "Focus"}</span>
-          </button>
-
-          {!readOnly && otherTopics.length > 0 && (
+        {/* Primary actions — 3 roomy actions + detached warm-rose delete button */}
+        <div class="topic-node-actions-row">
+          <div class="topic-node-detail__actions">
             <button
               type="button"
-              class={`topic-node-action ${
-                linkingFromId.value === selectedNode.id ||
-                  pickingLinkTarget.value
-                  ? "is-active"
-                  : ""
-              }`}
+              class={`topic-node-action ${isFocused ? "is-active" : ""}`}
               onClick={() => {
-                const next = !pickingLinkTarget.value;
-                pickingLinkTarget.value = next;
-                linkingFromId.value = next ? selectedNode.id : null;
-                pickingMerge.value = false;
-                editingEmoji.value = false;
+                focusedNodeId.value = isFocused ? null : selectedNode.id;
               }}
             >
-              <i class="fa fa-link" aria-hidden="true"></i>
-              <span>Link</span>
+              <i class="fa fa-compass" aria-hidden="true"></i>
+              <span>{isFocused ? "Unfocus" : "Focus"}</span>
             </button>
-          )}
+
+            {!readOnly && (
+              <button
+                type="button"
+                class="topic-node-action"
+                onClick={() => startInlineRename(selectedNode.id)}
+              >
+                <i class="fa fa-pen" aria-hidden="true"></i>
+                <span>Rename</span>
+              </button>
+            )}
+
+            {!readOnly && otherTopics.length > 0 && (
+              <button
+                type="button"
+                class={`topic-node-action ${
+                  pickingMerge.value ? "is-active" : ""
+                }`}
+                onClick={() => {
+                  pickingMerge.value = !pickingMerge.value;
+                  pickingLinkTarget.value = false;
+                  linkingFromId.value = null;
+                  editingEmoji.value = false;
+                }}
+              >
+                <i class="fa fa-compress" aria-hidden="true"></i>
+                <span>Merge</span>
+              </button>
+            )}
+          </div>
 
           {!readOnly && (
             <button
               type="button"
-              class="topic-node-action"
-              onClick={() => startInlineRename(selectedNode.id)}
-            >
-              <i class="fa fa-pen" aria-hidden="true"></i>
-              <span>Rename</span>
-            </button>
-          )}
-
-          {!readOnly && otherTopics.length > 0 && (
-            <button
-              type="button"
-              class={`topic-node-action ${
-                pickingMerge.value ? "is-active" : ""
-              }`}
-              onClick={() => {
-                pickingMerge.value = !pickingMerge.value;
-                pickingLinkTarget.value = false;
-                linkingFromId.value = null;
-                editingEmoji.value = false;
-              }}
-            >
-              <i class="fa fa-compress" aria-hidden="true"></i>
-              <span>Merge</span>
-            </button>
-          )}
-
-          {!readOnly && (
-            <button
-              type="button"
-              class="topic-node-action topic-node-action--recede"
+              class="topic-node-delete-btn"
               onClick={() => removeTopicWithUndo(selectedNode.id)}
               aria-label="Remove topic"
-              title="Remove topic"
+              title="Remove topic (Delete)"
             >
               <i class="fa fa-trash-can" aria-hidden="true"></i>
             </button>
           )}
         </div>
 
-        {/* Inline link-target picker (works alongside clicking directly on the map) */}
-        {pickingLinkTarget.value && !readOnly && otherTopics.length > 0 && (
+        {/* Inline connect drawer — link to existing OR sprout a brand-new linked topic */}
+        {pickingLinkTarget.value && !readOnly && (
           <div class="topic-node-subdrawer">
             <div class="topic-node-section-label">
-              Connect to a topic (or tap one on the map):
+              Connect to a new topic:
             </div>
-            <div class="topic-node-picker-list">
-              {otherTopics.map((t) => (
-                <button
-                  type="button"
-                  key={t.id}
-                  class="topic-node-picker-chip"
-                  onClick={() => connectTopics(selectedNode.id, t.id)}
-                >
-                  <span>{t.emoji || "✨"}</span>
-                  <span>{t.label}</span>
-                </button>
-              ))}
+            <div class="topic-emoji-custom-row">
+              <input
+                type="text"
+                value={quickLinkedLabel.value}
+                onInput={(e) =>
+                  quickLinkedLabel.value = (e.target as HTMLInputElement).value}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") connectNewTopic(selectedNode.id);
+                }}
+                placeholder="Type a new concept…"
+                maxLength={MAX_LABEL_LENGTH}
+                aria-label="New connected topic name"
+              />
+              <button
+                type="button"
+                class="topic-node-action"
+                onClick={() => connectNewTopic(selectedNode.id)}
+                disabled={!quickLinkedLabel.value.trim()}
+              >
+                Add
+              </button>
             </div>
+            {otherTopics.length > 0 && (
+              <>
+                <div class="topic-node-section-label">
+                  Or pick one below (or tap on map):
+                </div>
+                <div class="topic-node-picker-list">
+                  {otherTopics.map((t) => (
+                    <button
+                      type="button"
+                      key={t.id}
+                      class="topic-node-picker-chip"
+                      onClick={() => connectTopics(selectedNode.id, t.id)}
+                    >
+                      <span>{t.emoji || "✨"}</span>
+                      <span>{t.label}</span>
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
           </div>
         )}
 
@@ -1493,15 +1567,119 @@ export default function ForceDirectedGraph(
           </div>
         )}
 
-        {/* Scrollable evidence & connections body */}
+        {/* Scrollable evidence & relationships body */}
         <div class="topic-node-detail__body">
-          {/* Voices */}
+          {/* Direct concept links — clear 2-line rows, never cramped */}
+          <div class="topic-node-section">
+            <div class="topic-node-section-row">
+              <span class="topic-node-section-label">
+                Linked concepts{connectedEntries.length > 0
+                  ? ` (${connectedEntries.length})`
+                  : ""}
+              </span>
+              {!readOnly && (
+                <button
+                  type="button"
+                  class="topic-bridge-btn"
+                  onClick={() => {
+                    const next = !pickingLinkTarget.value;
+                    pickingLinkTarget.value = next;
+                    linkingFromId.value = next ? selectedNode.id : null;
+                    pickingMerge.value = false;
+                    editingEmoji.value = false;
+                  }}
+                >
+                  <i class="fa fa-plus" aria-hidden="true"></i>
+                  <span>Link</span>
+                </button>
+              )}
+            </div>
+            {connectedEntries.length > 0
+              ? (
+                <div class="topic-node-detail__links">
+                  {connectedEntries.map(({ edge, edgeId, peer, dir }) => (
+                    <div key={edgeId} class="topic-node-link-card">
+                      <div class="topic-node-link-card__top">
+                        <button
+                          type="button"
+                          class="topic-node-link-verb-pill"
+                          title={!readOnly
+                            ? "Change link type or flip direction"
+                            : undefined}
+                          onClick={() => {
+                            selectedEdgeId.value = edgeId;
+                            selectedNodeId.value = null;
+                          }}
+                        >
+                          <span>
+                            {dir === "out" ? "→" : "←"} {edgePhrase(edge.kind)}
+                          </span>
+                          {!readOnly && (
+                            <i class="fa fa-pen" aria-hidden="true"></i>
+                          )}
+                        </button>
+                        {!readOnly && (
+                          <button
+                            type="button"
+                            class="topic-node-link-unlink"
+                            aria-label={`Unlink ${peer.label}`}
+                            title="Remove link"
+                            onClick={() => {
+                              deleteEdge(
+                                edge.source_topic_id,
+                                edge.target_topic_id,
+                              );
+                              if (canUndo()) {
+                                showUndoToast(
+                                  `Unlinked "${peer.label}"`,
+                                  undoLastMutation,
+                                );
+                              }
+                            }}
+                          >
+                            <i class="fa fa-xmark" aria-hidden="true"></i>
+                          </button>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        class="topic-node-link-card__peer"
+                        onClick={() => (selectedNodeId.value = peer.id)}
+                      >
+                        <span class="topic-node-link-card__emoji">
+                          {peer.emoji || "•"}
+                        </span>
+                        <span class="topic-node-link-card__name">
+                          {peer.label}
+                        </span>
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )
+              : (
+                <p class="topic-node-empty-hint">
+                  No links yet — tap Link to connect another concept.
+                </p>
+              )}
+          </div>
+
+          {/* Voices — clickable to filter Transcript */}
           {evidence && evidence.voices.length > 0 && (
             <div class="topic-node-section">
-              <div class="topic-node-section-label">Voices</div>
+              <div class="topic-node-section-label">Brought up by</div>
               <div class="topic-node-voices">
                 {evidence.voices.slice(0, 5).map((voice) => (
-                  <span key={voice} class="topic-voice-pill">
+                  <button
+                    type="button"
+                    key={voice}
+                    class="topic-voice-pill topic-voice-pill--btn"
+                    title={`Filter transcript to ${voice}`}
+                    onClick={() => {
+                      if (isFullscreen.value) isFullscreen.value = false;
+                      filterTranscriptBySpeaker(voice);
+                    }}
+                  >
                     <span
                       class="topic-voice-pill__dot"
                       style={{
@@ -1509,7 +1687,7 @@ export default function ForceDirectedGraph(
                       }}
                     />
                     {voice}
-                  </span>
+                  </button>
                 ))}
               </div>
             </div>
@@ -1543,37 +1721,24 @@ export default function ForceDirectedGraph(
             </div>
           )}
 
-          {/* Related actions + 1-tap board bridges */}
+          {/* Related tasks + quiet footer follow-up */}
           <div class="topic-node-section">
             <div class="topic-node-section-row">
-              <span class="topic-node-section-label">Board bridges</span>
-              <div class="topic-node-bridge-btns">
-                {!readOnly && (
-                  <button
-                    type="button"
-                    class="topic-bridge-btn"
-                    onClick={() =>
-                      createActionForTopic(
-                        selectedNode.label,
-                        evidence?.voices[0],
-                      )}
-                  >
-                    <i class="fa fa-list-check" aria-hidden="true"></i>
-                    <span>+ Action</span>
-                  </button>
-                )}
+              <span class="topic-node-section-label">Related tasks</span>
+              {!readOnly && (
                 <button
                   type="button"
                   class="topic-bridge-btn"
-                  onClick={() => {
-                    if (isFullscreen.value) isFullscreen.value = false;
-                    askAboutTopic(selectedNode.label);
-                  }}
+                  onClick={() =>
+                    createActionForTopic(
+                      selectedNode.label,
+                      evidence?.voices[0],
+                    )}
                 >
-                  <i class="fa fa-comment" aria-hidden="true"></i>
-                  <span>Ask</span>
+                  <i class="fa fa-plus" aria-hidden="true"></i>
+                  <span>Task</span>
                 </button>
-              </div>
+              )}
             </div>
             {evidence && evidence.relatedActions.length > 0 && (
               <ul class="topic-node-actions-list">
@@ -1590,44 +1755,19 @@ export default function ForceDirectedGraph(
             )}
           </div>
 
-          {/* Typed connections */}
-          {connectedEntries.length > 0 && (
-            <div class="topic-node-section">
-              <div class="topic-node-section-label">Connections</div>
-              <div class="topic-node-detail__links">
-                {connectedEntries.map(({ edge, edgeId, peer, dir }) => (
-                  <div key={edgeId} class="topic-node-link-row">
-                    <button
-                      type="button"
-                      class="topic-node-link-peer"
-                      onClick={() => (selectedNodeId.value = peer.id)}
-                    >
-                      <span class="topic-node-link-verb">
-                        {dir === "out" ? "→" : "←"} {edgePhrase(edge.kind)}
-                      </span>
-                      <span class="topic-node-link-name">
-                        {peer.emoji || "•"} {peer.label}
-                      </span>
-                    </button>
-                    {!readOnly && (
-                      <button
-                        type="button"
-                        class="topic-node-link-edit"
-                        aria-label={`Edit link with ${peer.label}`}
-                        title="Edit link"
-                        onClick={() => {
-                          selectedEdgeId.value = edgeId;
-                          selectedNodeId.value = null;
-                        }}
-                      >
-                        <i class="fa fa-pen" aria-hidden="true"></i>
-                      </button>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
+          <div class="topic-node-ask-footer">
+            <button
+              type="button"
+              class="topic-node-ask-btn"
+              onClick={() => {
+                if (isFullscreen.value) isFullscreen.value = false;
+                askAboutTopic(selectedNode.label);
+              }}
+            >
+              <i class="fa fa-comment" aria-hidden="true"></i>
+              <span>Ask about “{selectedNode.label}”</span>
+            </button>
+          </div>
         </div>
       </aside>
     );

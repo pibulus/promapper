@@ -616,9 +616,23 @@ export function ticked({
     eg.select<SVGPathElement>(".edge-line").attr("d", linePath);
 
     const mid = edgeMidpoint(d);
+    // Nudge verb pill slightly away from node label pills along curve normal
+    let offX = 0;
+    let offY = 0;
+    if (
+      d.source && d.target && typeof d.source !== "string" &&
+      typeof d.target !== "string"
+    ) {
+      const dx = (d.target.x ?? 0) - (d.source.x ?? 0);
+      const dy = (d.target.y ?? 0) - (d.source.y ?? 0);
+      const len = Math.hypot(dx, dy) || 1;
+      // Perpendicular upward-biased offset so pill clears label badges
+      offX = (-dy / len) * 10;
+      offY = (dx / len) * 10 - 4;
+    }
     eg.select<SVGGElement>(".edge-pill").attr(
       "transform",
-      `translate(${mid.x.toFixed(1)},${mid.y.toFixed(1)})`,
+      `translate(${(mid.x + offX).toFixed(1)},${(mid.y + offY).toFixed(1)})`,
     );
   });
 
@@ -642,10 +656,12 @@ export function fitAllIcons(
 ) {
   if (!nodes || nodes.length === 0) return;
 
-  const padding = 28;
-  // Open ~1 zoom step (1.3x) closer than the loose overview so node icons and
-  // label pills read crisp and inviting immediately on load.
-  const fillFactor = 1.12;
+  // Reserve safe margins for floating Map|Threads pill (top) and +Topic/zoom
+  // dock (bottom) so fitted nodes and label pills never hide behind chrome.
+  const sidePad = 36;
+  const topPad = 56;
+  const bottomPad = 64;
+  const fillFactor = 0.96;
 
   const NODE_EXTENT_UP = 32;
   const NODE_EXTENT_DOWN = 60;
@@ -655,22 +671,24 @@ export function fitAllIcons(
   const minY = (d3.min(nodes, (d) => d.y ?? 0) ?? 0) - NODE_EXTENT_UP;
   const maxY = (d3.max(nodes, (d) => d.y ?? 0) ?? 0) + NODE_EXTENT_DOWN;
 
-  const boxWidth = maxX - minX;
-  const boxHeight = maxY - minY;
+  const boxWidth = Math.max(1, maxX - minX);
+  const boxHeight = Math.max(1, maxY - minY);
 
   const containerWidth = node.offsetWidth;
   const containerHeight = node.offsetHeight;
   if (containerWidth < 1 || containerHeight < 1) return;
 
-  const baseScale = Math.min(
-    containerWidth / (boxWidth + 2 * padding),
-    containerHeight / (boxHeight + 2 * padding),
-  );
+  const availW = Math.max(120, containerWidth - sidePad * 2);
+  const availH = Math.max(120, containerHeight - topPad - bottomPad);
 
-  const MAX_FIT_SCALE = 1.72;
+  const baseScale = Math.min(availW / boxWidth, availH / boxHeight);
+
+  const MAX_FIT_SCALE = 1.48;
   const scale = Math.min(baseScale * fillFactor, MAX_FIT_SCALE);
-  const translateX = containerWidth / 2 - scale * ((minX + maxX) / 2);
-  const translateY = containerHeight / 2 - scale * ((minY + maxY) / 2);
+  const centerX = containerWidth / 2;
+  const centerY = topPad + availH / 2;
+  const translateX = centerX - scale * ((minX + maxX) / 2);
+  const translateY = centerY - scale * ((minY + maxY) / 2);
 
   svg
     .attr("width", containerWidth)

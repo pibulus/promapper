@@ -51,7 +51,7 @@ export default function VerticalStudioIsland(
     if (saveConversation(demo)) {
       globalThis.location.href = `${
         isSpanish ? "/es" : "/"
-      }?open=${demo.conversation.id}`;
+      }?open=${demo.conversation.id}&fresh=1`;
     } else {
       isSeeding.value = false;
       showToast(
