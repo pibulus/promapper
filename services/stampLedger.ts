@@ -46,9 +46,19 @@ const ledger = createStampLedgerClient({
 export const grantPassportStamp = ledger.grant as (
   opts: GrantStampOptions,
 ) => Promise<string[]>;
+export interface MoveStampResult {
+  stamps: string[];
+  completed: boolean;
+  pending: boolean;
+  pendingMoves: Array<{ app: string; fromId: string }>;
+}
+
 export const movePassportStamp = ledger.move as (
   opts: MoveStampOptions,
 ) => Promise<string[]>;
+export const movePassportStampDetailed = ledger.moveDetailed as (
+  opts: MoveStampOptions,
+) => Promise<MoveStampResult>;
 export const readPassportStamps = ledger.read as (
   opts: ReadStampOptions,
 ) => Promise<string[]>;

@@ -14,7 +14,7 @@ import {
   savePassportRecord,
   verifyActiveSupporterPass,
 } from "@services/passportStore.ts";
-import { movePassportStamp } from "@services/stampLedger.ts";
+import { movePassportStampDetailed } from "@services/stampLedger.ts";
 import {
   isCode,
   normalizeStamps,
@@ -131,11 +131,12 @@ export const handler: Handlers = {
     const oldCodeHash = await hashPassportCode(res.oldCode);
     const newCodeHash = await hashPassportCode(res.newCode);
     const existingStamps = normalizeStamps(verified.stamps || ["promapper"]);
-    const movedStamps = await movePassportStamp({
+    const moveResult = await movePassportStampDetailed({
       fromCodeHash: oldCodeHash,
       toCodeHash: newCodeHash,
       fallbackStamps: existingStamps,
     });
+    const movedStamps = moveResult.stamps;
     const mergedStamps = normalizeStamps([
       ...existingStamps,
       ...movedStamps,
@@ -169,6 +170,8 @@ export const handler: Handlers = {
         license: finalToken,
         expires: new Date(res.record.exp * 1000).toISOString(),
         stamps: mergedStamps,
+        stampMovePending: moveResult.pending,
+        stampMoveCompleted: moveResult.completed,
         passport: {
           code: res.record.code,
           name: res.record.name,
