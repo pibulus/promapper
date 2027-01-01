@@ -137,26 +137,142 @@ export function parseBackup(
   return out;
 }
 
+function contentSignature(conv: StoredConversation): string {
+  const norm = normalizeStored(conv);
+  return JSON.stringify({
+    conversation: norm.conversation,
+    transcript: norm.transcript,
+    nodes: norm.nodes,
+    edges: norm.edges,
+    actionItems: norm.actionItems,
+    statusUpdates: norm.statusUpdates,
+    summary: norm.summary ?? "",
+    notes: norm.notes ?? "",
+    noteTabs: norm.noteTabs ?? null,
+    magpie: norm.magpie ?? null,
+    whiteboardScene: norm.whiteboardScene ?? null,
+    mapAnnotations: norm.mapAnnotations ?? null,
+    detectiveSnapshots: norm.detectiveSnapshots ?? null,
+    activeDetectiveSnapshotId: norm.activeDetectiveSnapshotId ?? null,
+    deletedTopicLabels: norm.deletedTopicLabels ?? null,
+    deletedActionDescriptions: norm.deletedActionDescriptions ?? null,
+    mapLens: norm.mapLens ?? null,
+  });
+}
+
+function hasSubstance(conv: StoredConversation): boolean {
+  const norm = normalizeStored(conv);
+  return Boolean(
+    norm.transcript.text.trim() ||
+      norm.conversation.transcript?.trim() ||
+      norm.nodes.length ||
+      norm.edges.length ||
+      norm.actionItems.length ||
+      norm.statusUpdates.length ||
+      norm.summary?.trim() ||
+      norm.notes?.trim() ||
+      norm.noteTabs?.length ||
+      norm.magpie?.length ||
+      norm.whiteboardScene ||
+      norm.mapAnnotations?.length ||
+      norm.detectiveSnapshots?.length,
+  );
+}
+
+function uniqueRecoveryId(
+  merged: Record<string, StoredConversation>,
+  id: string,
+): string {
+  let n = 1;
+  let candidate = `${id}-recovered`;
+  while (merged[candidate]) {
+    n++;
+    candidate = `${id}-recovered-${n}`;
+  }
+  return candidate;
+}
+
+export interface BackupMergePlan {
+  merged: Record<string, StoredConversation>;
+  /** Imported conversation id -> recovery-copy id when both sides were kept. */
+  remapped: Record<string, string>;
+}
+
 /**
- * Merge imported conversations into the existing set. On id collision, the
- * record with the newer updatedAt wins (so importing an older backup never
- * clobbers fresher local work).
+ * Merge imported conversations into the existing set.
+ *
+ * Normal newer-complete imports still replace the older record. But an
+ * equal-timestamp collision with different content, or a newer record that
+ * normalized into an empty/incomplete shape, is preserved as a recovery copy
+ * under a fresh id instead of silently erasing local material.
  */
-export function mergeBackup(
+export function planBackupMerge(
   existing: Record<string, StoredConversation>,
   imported: Record<string, StoredConversation>,
-): Record<string, StoredConversation> {
+): BackupMergePlan {
   const merged: Record<string, StoredConversation> = { ...existing };
+  const remapped: Record<string, string> = {};
   for (const [id, conv] of Object.entries(imported)) {
     const current = merged[id];
     if (!current) {
       merged[id] = conv;
       continue;
     }
-    // Coerce invalid/garbage date strings to 0 so a malformed updatedAt can't
-    // become NaN (which would always lose the comparison and silently drop the
-    // import — the opposite of this module's never-trap-data intent).
-    merged[id] = ts(conv.updatedAt) >= ts(current.updatedAt) ? conv : current;
+    if (contentSignature(conv) === contentSignature(current)) {
+      // Same content: no recovery copy, but keep the newer timestamp so
+      // importing a newer backup still advances the record normally.
+      if (ts(conv.updatedAt) > ts(current.updatedAt)) merged[id] = conv;
+      continue;
+    }
+
+    const importedTs = ts(conv.updatedAt);
+    const currentTs = ts(current.updatedAt);
+    const importedSubstance = hasSubstance(conv);
+    const currentSubstance = hasSubstance(current);
+
+    if (importedTs > currentTs && (importedSubstance || !currentSubstance)) {
+      merged[id] = conv;
+      continue;
+    }
+    if (importedTs < currentTs) continue;
+
+    // Divergent tie, or a newer-but-incomplete collision: keep the current
+    // map under its id and park the imported material as a recovery copy.
+    const recoveryId = uniqueRecoveryId(merged, id);
+    merged[recoveryId] = {
+      ...conv,
+      id: recoveryId,
+      conversation: { ...conv.conversation, id: recoveryId },
+    };
+    remapped[id] = recoveryId;
   }
-  return merged;
+  return { merged, remapped };
+}
+
+/**
+ * Merge imported conversations into the existing set (convenience wrapper;
+ * import UI uses planBackupMerge so dependent snapshots can be remapped too).
+ */
+export function mergeBackup(
+  existing: Record<string, StoredConversation>,
+  imported: Record<string, StoredConversation>,
+): Record<string, StoredConversation> {
+  return planBackupMerge(existing, imported).merged;
+}
+
+/** Retarget imported export snapshots to recovery copies when ids changed. */
+export function remapImportedSnapshots(
+  snapshots: ExportSnapshot[],
+  remapped: Record<string, string>,
+): ExportSnapshot[] {
+  if (!Object.keys(remapped).length) return snapshots;
+  return snapshots.map((snapshot) => {
+    const nextConvId = remapped[snapshot.conversation_id];
+    if (!nextConvId) return snapshot;
+    return {
+      ...snapshot,
+      id: `${snapshot.id}~${nextConvId}`,
+      conversation_id: nextConvId,
+    };
+  });
 }

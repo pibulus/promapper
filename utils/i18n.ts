@@ -159,7 +159,7 @@ export const TRANSLATIONS = {
     featDecksDesc: "(Plan, Research, Haiku, Unasked, Custom)",
     featAsk: "Ask Panel Deep Queries",
     featAskDesc: "(unlimited conversational Q&A)",
-    featShare: "Permanent Cloud Share Links",
+    featShare: "Hosted Share Links (30-day snapshots)",
     squareNotice:
       "Card payment via Square · Zero subscriptions · No auto-renew",
     codePlaceholder: "4-word passkey, token, or master code",
@@ -302,7 +302,7 @@ export const TRANSLATIONS = {
     featDecksDesc: "(Plan, Investigación, Haiku, Preguntas, Personalizado)",
     featAsk: "Consultas ilimitadas al panel de preguntas",
     featAskDesc: "(pregúntale lo que quieras a tus notas)",
-    featShare: "Enlaces permanentes para compartir",
+    featShare: "Enlaces alojados para compartir (30 días)",
     squareNotice:
       "Pago con tarjeta vía Square · Cero suscripciones · Sin cobros automáticos",
     codePlaceholder: "Pega tu pase o código aquí",

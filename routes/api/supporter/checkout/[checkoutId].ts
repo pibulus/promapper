@@ -41,7 +41,8 @@ export const handler: Handlers = {
     }
 
     if (checkout.status === "paid" && checkout.claimTokenHash) {
-      const providedClaim = req.headers.get("x-promapper-claim-token")?.trim() ||
+      const providedClaim =
+        req.headers.get("x-promapper-claim-token")?.trim() ||
         "";
       const ok = await verifyClaimToken(checkout.claimTokenHash, providedClaim);
       if (!ok) {

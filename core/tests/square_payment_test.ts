@@ -19,6 +19,31 @@ Deno.test("getSupporterPrice returns $49 AUD default and $99 AUD for guild plan"
   assertEquals(guildPrice.displayPrice, "$99");
 });
 
+Deno.test("getSupporterPrice preserves cents for fractional overrides", () => {
+  Deno.env.set("SUPPORTER_PRICE_CENTS", "4950");
+  Deno.env.set("GUILD_PASS_PRICE_CENTS", "12345");
+  Deno.env.set("SUPPORTER_CURRENCY", "AUD");
+  try {
+    const solo = getSupporterPrice("solo");
+    assertEquals(solo.amount, 4950);
+    assertEquals(solo.displayPrice, "$49.50");
+    assertEquals(solo.currency, "AUD");
+
+    const guild = getSupporterPrice("guild");
+    assertEquals(guild.amount, 12345);
+    assertEquals(guild.displayPrice, "$123.45");
+    assertEquals(guild.currency, "AUD");
+
+    // Whole-dollar overrides stay clean without trailing cents.
+    Deno.env.set("SUPPORTER_PRICE_CENTS", "5000");
+    assertEquals(getSupporterPrice("solo").displayPrice, "$50");
+  } finally {
+    Deno.env.delete("SUPPORTER_PRICE_CENTS");
+    Deno.env.delete("GUILD_PASS_PRICE_CENTS");
+    Deno.env.delete("SUPPORTER_CURRENCY");
+  }
+});
+
 Deno.test("verifySquareWebhookSignature validates authentic HMAC signature", async () => {
   const sigKey = "square-signature-key-test-123";
   Deno.env.set("SQUARE_WEBHOOK_SIGNATURE_KEY", sigKey);

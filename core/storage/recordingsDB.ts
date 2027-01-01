@@ -34,6 +34,8 @@ export interface StoredRecording {
   createdAt: string;
   durationSec?: number;
   receipt?: AppendReceipt;
+  /** Explicit mapped flag for takes (e.g. live segments) without a receipt. */
+  mapped?: boolean;
 }
 
 export interface RecordingMeta {
@@ -44,33 +46,57 @@ export interface RecordingMeta {
   mapped?: boolean;
 }
 
+export interface EvictionPlan {
+  /** Mapped take ids that may be deleted, oldest first. */
+  drop: string[];
+  /** True when unmapped originals still push the shelf over a cap. */
+  overCapacity: boolean;
+  remainingBytes: number;
+  remainingCount: number;
+}
+
 /**
- * Pure eviction planner: which take ids must go (oldest first) so the set
- * fits under both caps. Exported for tests — the IDB wrapper stays thin.
- *
- * Mapped takes go first. An UNMAPPED take is audio the map never absorbed, and
- * the "N takes not mapped yet" nudge is the only route back to it — evicting
- * one throws away work, while evicting a mapped take only costs listen-back.
- * Age decides within each group.
+ * Pure eviction planner. Mapped takes are the ONLY takes the automatic cap
+ * may delete (oldest first). An UNMAPPED take is audio the map never absorbed,
+ * and the "N takes not mapped yet" nudge is the only route back to it — the
+ * automatic cap must never throw that away. When mapped takes can't free
+ * enough space the plan reports `overCapacity` so the caller can retain the
+ * journal and ask for a download or explicit removal.
  */
-export function planEviction(
+export function planEvictionDetailed(
   metas: RecordingMeta[],
   caps: { maxBytes: number; maxCount: number } = RECORDING_CAPS,
-): string[] {
-  const sorted = [...metas].sort((a, b) =>
-    (a.mapped ? 0 : 1) - (b.mapped ? 0 : 1) ||
-    a.createdAt.localeCompare(b.createdAt)
-  );
-  let totalBytes = sorted.reduce((sum, m) => sum + m.bytes, 0);
-  let count = sorted.length;
+): EvictionPlan {
+  const mapped = metas
+    .filter((m) => m.mapped)
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  let totalBytes = metas.reduce((sum, m) => sum + m.bytes, 0);
+  let count = metas.length;
   const drop: string[] = [];
-  for (const meta of sorted) {
+  for (const meta of mapped) {
     if (count <= caps.maxCount && totalBytes <= caps.maxBytes) break;
     drop.push(meta.id);
     totalBytes -= meta.bytes;
     count--;
   }
-  return drop;
+  const dropped = new Set(drop);
+  const remaining = metas.filter((m) => !dropped.has(m.id));
+  const remainingBytes = remaining.reduce((sum, m) => sum + m.bytes, 0);
+  return {
+    drop,
+    overCapacity: remaining.length > caps.maxCount ||
+      remainingBytes > caps.maxBytes,
+    remainingBytes,
+    remainingCount: remaining.length,
+  };
+}
+
+/** Eviction planner: ids safe to delete automatically. Unmapped rows never. */
+export function planEviction(
+  metas: RecordingMeta[],
+  caps: { maxBytes: number; maxCount: number } = RECORDING_CAPS,
+): string[] {
+  return planEvictionDetailed(metas, caps).drop;
 }
 
 const recordingsDB = createIDB(DB_NAME, DB_VERSION, (db) => {
@@ -107,10 +133,21 @@ function notifyRecordingsChanged(conversationId?: string): void {
   }
 }
 
-/** Persist a take, then enforce the caps (never evicting the take just saved). */
-export async function saveRecording(rec: StoredRecording): Promise<boolean> {
+export interface SaveRecordingOutcome {
+  saved: boolean;
+  /** True when unmapped originals keep the shelf above a cap. */
+  overCapacity: boolean;
+}
+
+/**
+ * Persist a take, then enforce the caps on MAPPED takes only (never evicting
+ * the take just saved, never deleting an unmapped original).
+ */
+export async function saveRecordingDetailed(
+  rec: StoredRecording,
+): Promise<SaveRecordingOutcome> {
   const db = await recordingsDB.open();
-  if (!db) return false;
+  if (!db) return { saved: false, overCapacity: false };
   try {
     await putRecord(db, rec);
     // Walk with a cursor instead of getAll() so enforcing the 200 MB cap
@@ -122,19 +159,25 @@ export async function saveRecording(rec: StoredRecording): Promise<boolean> {
         id: r.id,
         bytes: r.data?.size ?? 0,
         createdAt: r.createdAt,
-        mapped: Boolean(r.receipt),
+        mapped: Boolean(r.receipt || r.mapped),
       }),
     );
-    const drop = planEviction(metas).filter((id) => id !== rec.id);
+    const plan = planEvictionDetailed(metas);
+    const drop = plan.drop.filter((id) => id !== rec.id);
     for (const id of drop) {
       await deleteRecord(db, id);
     }
     notifyRecordingsChanged(rec.conversationId);
-    return true;
+    return { saved: true, overCapacity: plan.overCapacity };
   } catch (err) {
     console.warn("recordingsDB: save failed", err);
-    return false;
+    return { saved: false, overCapacity: false };
   }
+}
+
+/** Persist a take; boolean shorthand for callers that only need success. */
+export async function saveRecording(rec: StoredRecording): Promise<boolean> {
+  return (await saveRecordingDetailed(rec)).saved;
 }
 
 /** Whether a take with this id is kept — a key lookup, no Blob is read. */
@@ -173,7 +216,9 @@ export async function listRecordings(
 /** Merge a patch (receipt, duration…) into an existing take. */
 export async function updateRecording(
   id: string,
-  patch: Partial<Pick<StoredRecording, "receipt" | "durationSec" | "fileName">>,
+  patch: Partial<
+    Pick<StoredRecording, "receipt" | "durationSec" | "fileName" | "mapped">
+  >,
 ): Promise<boolean> {
   const db = await recordingsDB.open();
   if (!db) return false;

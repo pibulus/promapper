@@ -7,8 +7,23 @@
 const STORAGE_KEY = "pm_supporter_pass";
 const PENDING_CHECKOUT_KEY = "pm_pending_checkout";
 const PENDING_CHECKOUT_CLAIM_KEY = "pm_pending_checkout_claim";
+const CHECKOUT_RECOVERY_KEY = "pm_checkout_recovery";
 
 export type ClientSupporterTier = "supporter" | "guild" | "lifetime";
+
+export type CheckoutRecoveryStatus = "pending" | "paid_card_pending";
+
+export interface CheckoutRecovery {
+  checkoutId: string;
+  status: CheckoutRecoveryStatus;
+  /** True when the card only reached the session cookie, not device storage. */
+  sessionApplied?: boolean;
+}
+
+/** Nonsecret reference a buyer can quote to support (never the claim token). */
+export function checkoutSupportReference(checkoutId: string): string {
+  return checkoutId.trim();
+}
 
 export interface ParsedPass {
   tier: ClientSupporterTier;
@@ -126,23 +141,41 @@ export function getStoredPassport(): StoredPassport | null {
  * Store a Passport token and sync with the cookie for server auth.
  */
 export function setSupporterPass(pass: string): boolean {
-  if (typeof localStorage === "undefined") return false;
   const trimmed = pass.trim();
   const parsed = parsePass(trimmed);
   if (!parsed) return false;
 
-  try {
-    localStorage.setItem(STORAGE_KEY, trimmed);
-  } catch {
-    // Storage blocked or full — still attempt cookie sync for server auth.
+  let stored = false;
+  if (typeof localStorage !== "undefined") {
+    try {
+      localStorage.setItem(STORAGE_KEY, trimmed);
+      stored = localStorage.getItem(STORAGE_KEY) === trimmed;
+    } catch {
+      stored = false;
+    }
   }
+  // Cookie sync still happens for server auth, but session-only access is not
+  // durable storage — callers must see false so they never announce success.
   if (typeof document !== "undefined") {
     const maxAge = Math.max(0, parsed.exp - Math.floor(Date.now() / 1000));
     document.cookie = `pm_supporter_pass=${
       encodeURIComponent(trimmed)
     }; path=/; max-age=${maxAge}; SameSite=Lax`;
   }
-  return true;
+  return stored;
+}
+
+/** Read the session cookie copy of the pass, if cookie sync reached it. */
+export function getSessionSupporterPass(): string | null {
+  if (typeof document === "undefined" || !document.cookie) return null;
+  const match = document.cookie.match(/(?:^|;\s*)pm_supporter_pass=([^;]*)/);
+  if (!match) return null;
+  try {
+    const decoded = decodeURIComponent(match[1]);
+    return decoded || null;
+  } catch {
+    return match[1] || null;
+  }
 }
 
 /**
@@ -217,18 +250,91 @@ export function supporterPassTermLabel(
   return exp.getTime() > Date.now() ? `GOOD TIL ${label}` : `LAPSED ${label}`;
 }
 
-export function setPendingCheckout(checkoutId: string, claimToken?: string) {
+export function setPendingCheckout(
+  checkoutId: string,
+  claimToken?: string,
+): boolean {
+  if (typeof localStorage === "undefined") return false;
+  const id = checkoutId.trim();
+  if (!id) return false;
+  try {
+    localStorage.setItem(PENDING_CHECKOUT_KEY, id);
+    if (localStorage.getItem(PENDING_CHECKOUT_KEY) !== id) return false;
+    if (claimToken) {
+      const raw = JSON.stringify({ checkoutId: id, claimToken });
+      localStorage.setItem(PENDING_CHECKOUT_CLAIM_KEY, raw);
+      if (localStorage.getItem(PENDING_CHECKOUT_CLAIM_KEY) !== raw) {
+        try {
+          localStorage.removeItem(PENDING_CHECKOUT_KEY);
+          localStorage.removeItem(PENDING_CHECKOUT_CLAIM_KEY);
+        } catch {
+          // Ignore cleanup failure
+        }
+        return false;
+      }
+    }
+    return true;
+  } catch {
+    try {
+      localStorage.removeItem(PENDING_CHECKOUT_KEY);
+      localStorage.removeItem(PENDING_CHECKOUT_CLAIM_KEY);
+    } catch {
+      // Ignore cleanup failure
+    }
+    return false;
+  }
+}
+
+/** Persistent paid-but-not-collected state; carries no claim token/secrets. */
+export function getCheckoutRecovery(): CheckoutRecovery | null {
+  if (typeof localStorage === "undefined") return null;
+  try {
+    const raw = localStorage.getItem(CHECKOUT_RECOVERY_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    if (!parsed || typeof parsed !== "object") return null;
+    const checkoutId = typeof parsed.checkoutId === "string"
+      ? parsed.checkoutId.trim()
+      : "";
+    const status = parsed.status === "pending" ||
+        parsed.status === "paid_card_pending"
+      ? parsed.status
+      : null;
+    if (!checkoutId || !status) return null;
+    return {
+      checkoutId,
+      status,
+      ...(parsed.sessionApplied === true ? { sessionApplied: true } : {}),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function setCheckoutRecovery(recovery: CheckoutRecovery): boolean {
+  if (typeof localStorage === "undefined") return false;
+  const checkoutId = recovery.checkoutId.trim();
+  if (!checkoutId) return false;
+  const clean: CheckoutRecovery = {
+    checkoutId,
+    status: recovery.status,
+    ...(recovery.sessionApplied === true ? { sessionApplied: true } : {}),
+  };
+  try {
+    const raw = JSON.stringify(clean);
+    localStorage.setItem(CHECKOUT_RECOVERY_KEY, raw);
+    return localStorage.getItem(CHECKOUT_RECOVERY_KEY) === raw;
+  } catch {
+    return false;
+  }
+}
+
+export function clearCheckoutRecovery() {
   if (typeof localStorage === "undefined") return;
   try {
-    localStorage.setItem(PENDING_CHECKOUT_KEY, checkoutId);
-    if (claimToken) {
-      localStorage.setItem(
-        PENDING_CHECKOUT_CLAIM_KEY,
-        JSON.stringify({ checkoutId, claimToken }),
-      );
-    }
+    localStorage.removeItem(CHECKOUT_RECOVERY_KEY);
   } catch {
-    // Ignore blocked or full storage
+    // Ignore blocked storage
   }
 }
 
@@ -250,7 +356,9 @@ export function getPendingCheckoutClaim(checkoutId: string): string | null {
       checkoutId?: string;
       claimToken?: string;
     };
-    if (parsed?.checkoutId === checkoutId && typeof parsed.claimToken === "string") {
+    if (
+      parsed?.checkoutId === checkoutId && typeof parsed.claimToken === "string"
+    ) {
       return parsed.claimToken;
     }
     return null;

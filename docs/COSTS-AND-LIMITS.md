@@ -55,11 +55,10 @@ Pushback on the earlier "free = flash-lite only" sketch: the demo IS the funnel,
 the quality delta costs fractions of a cent, and a degraded first impression is
 the most expensive thing on this page. Instead:
 
-- Free: ~5 saved conversations, ~10 min audio/day, no live rooms, full model
-  quality, self-checkoff INCLUDED (it's the hook). Export: fine to allow a taste
-  (a few total) — it's pennies.
-- $9/mo: everything, with a fair-use ceiling (~20 audio-hrs/mo) documented but
-  not aggressively enforced.
+- Superseded: the 2026-07 sketches (saved-map counts, minute/audio-hour
+  estimates, a $9/mo tier) are historical. The shipped policy is the
+  byte-metered per-UTC-day allowance and the three Passport doors in Section 5;
+  there is no monthly or annual audio accumulator.
 
 ## 4. Enforcement without an accounts system
 
@@ -76,8 +75,8 @@ Three layers, simplest-first — "can't scale IS the feature" helps here:
    limit forever.
 3. **License key instead of accounts.** Gumroad/LemonSqueezy-style key, pasted
    once, localStorage, validated server-side on the expensive routes
-   (`/api/live/*`; audio minutes past the free allowance). Free limits keyed on
-   device-id + IP — resettable by a determined nerd, and that's acceptable:
+   (`/api/live/*`; cloud audio bytes past the free allowance). Free limits keyed
+   on device-id + IP — resettable by a determined nerd, and that's acceptable:
    layers 1–2 bound the damage.
 
 ## Next moves (when ready to build)
@@ -108,29 +107,53 @@ Three layers, simplest-first — "can't scale IS the feature" helps here:
 - [x] License-key check & 3-tier cloud audio budget + On-Device Whisper overflow
       — DONE 2026-10-28 (see Section 5 below).
 
-## 5. Shipped 2026-10-28: 3-Tier Pass, Cloud Audio Budget & On-Device Whisper Overflow
+## 5. Shipped 2026-10-28 (policy updated Jan 2027): Passes, Daily Cloud Audio Bytes & On-Device Whisper Overflow
 
-1. **Three-Tier Pass Structure (`services/supporterPass.ts`,
+1. **Three Passport doors (`services/supporterPass.ts`,
    `signals/supporterStore.ts`, `islands/SupporterModal.tsx`)**:
-   - **Free Taste (`$0`)**: 5 min/day cloud Deepgram live streaming
-     (`FREE_AUDIO_BYTES_PER_DAY`, default `3.5 MB`), 10-min single take cap,
-     unlimited text & on-device Whisper appends, full self-checkoff + exports.
-   - **Solo Pass (`$49 AUD` / 1 yr)**: 20 min/day cloud audio
-     (`SOLO_AUDIO_BYTES_PER_DAY`, default `14 MB`), automatic On-Device Whisper
-     overflow (`tiny` ~75 MB, `base` ~140 MB, `small` ~250 MB HD Studio with
-     WebGPU + WASM fallback), 4-hour marathon sessions with rolling 15-minute
-     auto-appends, and multiplayer live rooms.
-   - **Guild, Lab & Practice Pass (`$99 AUD` / 1 yr)**: 90 min/day cloud audio
-     (`GUILD_AUDIO_BYTES_PER_DAY`, default `63 MB`) for 3–4 hour D&D sessions,
-     university labs, clinics, and schools, plus unlimited On-Device Whisper
-     overflow.
-2. **Graceful Cloud-to-Local Overflow (`services/requestGuard.ts`,
-   `utils/offlineWhisper.ts`, `static/whisper-worker.js`)**:
-   - When daily cloud audio bytes are exhausted on `/api/process` or
-     `/api/append`, `guardAudioBudget()` returns
-     `402 { code: "CLOUD_AUDIO_LIMIT_REACHED", tier, dailyMinutes }`.
-   - `UploadIsland.tsx` and `AudioRecorder.tsx` catch
-     `CLOUD_AUDIO_LIMIT_REACHED`, transcribe the audio blob locally inside
-     `static/whisper-worker.js` (loaded from CDN inside a Web Worker so Deno
-     Deploy never bundles `@huggingface/transformers`), and resubmit pure text
-     (`~0.7¢/hr` OpenRouter cost instead of `~46¢/hr` cloud audio).
+   - **Free (`$0`)**: unlimited local text maps, all 8 export formats, free BYOK
+     key routing, and a daily fair-use cloud audio allowance metered in **bytes
+     per UTC calendar day** (`AUDIO_BYTES_PER_DAY`, default `0` = disabled).
+     First homepage take records up to 60 minutes.
+   - **Solo Pass (`$49 AUD` / 1 year, no auto-renewal)**: daily fair-use cloud
+     audio allowance metered in bytes per UTC calendar day
+     (`SUPPORTER_AUDIO_BYTES_PER_DAY`, default `0` = disabled), automatic
+     On-Device Whisper overflow (`tiny` ~75 MB, `base` ~140 MB, `small` ~250 MB
+     with WebGPU + WASM fallback), full collaborative live rooms, 75-minute
+     first take, and 4-hour marathon takes with rolling 15-minute checkpoints in
+     the Add-take recorder on an open map.
+   - **Guild, Lab & Practice Pass (`$99 AUD` / 1 year, no auto-renewal)**: up to
+     5 seats, **4× the Solo daily cloud audio byte allowance** when configured
+     (i.e. `SUPPORTER_AUDIO_BYTES_PER_DAY × 4`), same recording ceilings and
+     On-Device Whisper overflow.
+   - **Lifetime passes** are exempt from cloud audio byte caps; **BYOK keys**
+     pay their own provider bill and are excluded from the house audio budget.
+   - There is **no monthly or annual audio allowance**; budgets reset at the UTC
+     calendar-day boundary. Byte estimates are private operator config, not sold
+     as fixed minutes.
+2. **Recording ceilings (`islands/UploadIsland.tsx`,
+   `islands/AudioRecorder.tsx`)**:
+   - First take (homepage Porch recorder, non-rolling): **60 minutes free**, 75
+     minutes with a Pass or BYOK.
+   - Add-take recorder on an open map: **60 minutes free**, 4 hours with a Pass
+     or BYOK, slicing rolling 15-minute checkpoints mapped in the background.
+   - Public copy states where long recording lives before capture: 4-hour
+     marathons belong to the Add-take recorder; the first take is 60 minutes (75
+     with a pass).
+3. **Graceful cloud-to-local overflow (`services/requestGuard.ts`,
+   `utils/apiClient.ts`, `utils/offlineWhisper.ts`,
+   `static/whisper-worker.js`)**:
+   - When the daily cloud audio byte allowance is exhausted on `/api/process`,
+     `/api/append`, or `/api/live/chunk`, `guardAudioBudget()` returns
+     `429 { error, use_local_whisper: true }` for both free and supporter tiers.
+   - `submitAudioWithWhisperRescue()` in `utils/apiClient.ts` catches that 429
+     (and 5xx when a Whisper model is already cached), transcribes the audio
+     blob locally inside `static/whisper-worker.js` (loaded from CDN inside a
+     Web Worker so the server never bundles `@huggingface/transformers`), and
+     submits pure text. If no model is cached yet, the client shows the expected
+     download size (~75/140/250 MB) while it fetches one.
+4. **Share link lifetimes**:
+   - Compressed URL shares (`?data=...`) are self-contained copies inside the
+     link: no server copy and no expiry.
+   - Hosted `/shared/<id>` snapshots expire after up to 30 days.
+   - Local-only fallback shares work only in the current browser.

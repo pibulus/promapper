@@ -39,10 +39,15 @@ export function getSupporterPrice(plan: CheckoutPlan = "solo") {
   const finalAmount = Number.isFinite(amount) && amount > 0
     ? amount
     : fallbackCents;
+  // Preserve cents for fractional overrides while keeping whole-dollar prices
+  // clean: 4900 -> "$49", 4950 -> "$49.50".
+  const displayPrice = `$${
+    (finalAmount / 100).toFixed(2).replace(/\.00$/, "")
+  }`;
   return {
     amount: finalAmount,
     currency,
-    displayPrice: `$${(finalAmount / 100).toFixed(0)}`,
+    displayPrice,
     plan,
   };
 }

@@ -57,6 +57,121 @@ export interface ShareCreationResult {
   serverFailed?: boolean;
 }
 
+export type ShareUiLang = "en" | "es";
+
+export interface ShareResultLabel {
+  /** Short audience/lifetime label shown before the link is shared. */
+  label: string;
+  /** One-sentence consequence of this link mode. */
+  detail: string;
+  /** Whole days left for hosted snapshots (0 when expired). */
+  daysRemaining?: number;
+  /** ISO date (`YYYY-MM-DD`) a hosted snapshot expires, if known. */
+  expiresOn?: string;
+}
+
+/**
+ * Cache identity for a share result. Includes the conversation content AND the
+ * live-room/filter extras so switching rooms (or leaving one) mints a new link
+ * instead of reusing an association from the old context.
+ */
+export function shareCacheKey(
+  data: ConversationData,
+  extras?: ShareExtras,
+): string {
+  return JSON.stringify({
+    data,
+    liveRoomId: extras?.live?.roomId ?? null,
+    filterAssignee: extras?.filter?.assignee ?? null,
+  });
+}
+
+/**
+ * Whether a previously minted share result may be reopened on a repeat click.
+ * Failed local-only fallbacks and expired hosted snapshots are never reused —
+ * retry must mint a fresh result without editing the map.
+ */
+export function isReusableShareResult(
+  result: ShareCreationResult | null | undefined,
+  now: number = Date.now(),
+): boolean {
+  if (!result) return false;
+  if (result.mode === "local-only" && result.serverFailed) return false;
+  if (result.expiresAt) {
+    const expires = Date.parse(result.expiresAt);
+    if (Number.isFinite(expires) && expires <= now) return false;
+  }
+  return true;
+}
+
+/**
+ * Label a share result by audience and lifetime before distribution:
+ * - public-url: self-contained copy inside the link (no server copy, no expiry)
+ * - server-share: hosted link (expires date / days remaining)
+ * - local-only: this browser only
+ */
+export function describeShareResult(
+  result: ShareCreationResult,
+  lang: ShareUiLang = "en",
+  now: number = Date.now(),
+): ShareResultLabel {
+  const es = lang === "es";
+  if (result.mode === "public-url") {
+    return {
+      label: es
+        ? "Copia autocontenida dentro del enlace"
+        : "Self-contained copy inside the link",
+      detail: es
+        ? "Sin copia en servidor y sin caducidad: cualquiera con el enlace puede abrir el mapa."
+        : "No server copy and no expiry — anyone with the link can open the map.",
+    };
+  }
+  if (result.mode === "server-share") {
+    const parsed = result.expiresAt ? Date.parse(result.expiresAt) : NaN;
+    if (Number.isFinite(parsed)) {
+      const expiresOn = new Date(parsed).toISOString().slice(0, 10);
+      const days = Math.max(
+        0,
+        Math.ceil((parsed - now) / 86_400_000),
+      );
+      if (parsed <= now) {
+        return {
+          label: es ? "Enlace alojado (vencido)" : "Hosted link (expired)",
+          detail: es
+            ? `Esta copia alojada venció el ${expiresOn}. Vuelve a compartir para crear una nueva.`
+            : `This hosted snapshot expired on ${expiresOn}. Share again to mint a new one.`,
+          daysRemaining: 0,
+          expiresOn,
+        };
+      }
+      return {
+        label: es ? "Enlace alojado" : "Hosted link",
+        detail: es
+          ? `Copia alojada en el servidor: vence en ${days} día${
+            days === 1 ? "" : "s"
+          } (${expiresOn}).`
+          : `Hosted snapshot on our server: expires in ${days} day${
+            days === 1 ? "" : "s"
+          } (${expiresOn}).`,
+        daysRemaining: days,
+        expiresOn,
+      };
+    }
+    return {
+      label: es ? "Enlace alojado" : "Hosted link",
+      detail: es
+        ? "Copia alojada en el servidor con vencimiento de hasta 30 días."
+        : "Hosted snapshot on our server, expiring within up to 30 days.",
+    };
+  }
+  return {
+    label: es ? "Solo en este navegador" : "This browser only",
+    detail: es
+      ? "No es un enlace portable: solo funciona en este navegador. Reintenta más tarde para un enlace portable."
+      : "Not a portable link — works only in this browser. Try again later for a portable one.",
+  };
+}
+
 // ===================================================================
 // SHARE ID GENERATION
 // ===================================================================

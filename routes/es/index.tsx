@@ -1,5 +1,6 @@
 import { Head } from "$fresh/runtime.ts";
 import HomeIsland from "../../islands/HomeIsland.tsx";
+import { getStructuredOffers } from "../../utils/offerPolicy.ts";
 
 export default function SpanishHome() {
   const canonicalUrl = "https://promapper.app/es";
@@ -62,32 +63,10 @@ export default function SpanishHome() {
             "applicationCategory": "ProductivityApplication",
             "operatingSystem": "All",
             "inLanguage": "es",
-            "offers": [
-              {
-                "@type": "Offer",
-                "name": "Tablero Gratuito",
-                "price": "0",
-                "priceCurrency": "AUD",
-                "description":
-                  "Mapeo colaborativo local de pláticas y juntas, los 8 formatos de exportación y soporte gratuito para tu propia llave (BYOK)",
-              },
-              {
-                "@type": "Offer",
-                "name": "Pase Individual ProMapper (1 Año)",
-                "price": "49",
-                "priceCurrency": "AUD",
-                "description":
-                  "60 min/día de audio en la nube + Whisper local ilimitado, salas colaborativas en vivo con voz y enlaces permanentes — un solo pago sin cobros automáticos",
-              },
-              {
-                "@type": "Offer",
-                "name": "Pase de Gremio, Laboratorio y Práctica (1 Año)",
-                "price": "99",
-                "priceCurrency": "AUD",
-                "description":
-                  "Hasta 5 lugares, sesiones maratónicas de 4 horas con auto-guardado cada 15 min, 120 horas/año en la nube + Whisper local ilimitado",
-              },
-            ],
+            "offers": getStructuredOffers("es").map((offer) => ({
+              "@type": "Offer",
+              ...offer,
+            })),
           })}
         </script>
       </Head>

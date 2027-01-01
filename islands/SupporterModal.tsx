@@ -5,6 +5,8 @@ import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import {
   activatePass,
   byokKeySignal,
+  checkoutRecoverySignal,
+  checkoutRetryingSignal,
   closeSupporterModal,
   isSupporterSignal,
   localWhisperSignal,
@@ -34,12 +36,16 @@ import {
   preloadOfflineWhisper,
 } from "../utils/offlineWhisper.ts";
 import {
+  checkoutSupportReference,
   getSupporterPass,
   setPendingCheckout,
   supporterPassStamps,
   supporterPassTermLabel,
 } from "../utils/supporter-pass.ts";
-import { bootstrapSupporterOnLoad } from "../utils/supporterBootstrap.ts";
+import {
+  bootstrapSupporterOnLoad,
+  retryPendingCheckout,
+} from "../utils/supporterBootstrap.ts";
 import BodyPortal from "../components/BodyPortal.tsx";
 import { PassportMembershipCard } from "../components/MembershipCard.tsx";
 import ByokTab from "../components/supporter/ByokTab.tsx";
@@ -61,6 +67,8 @@ export default function SupporterModal() {
     : "";
   const activeByoKey = byokKeySignal.value;
   const localWhisperEnabled = localWhisperSignal.value;
+  const checkoutRecovery = checkoutRecoverySignal.value;
+  const checkoutRetrying = checkoutRetryingSignal.value;
   const spanish = isSpanish();
 
   const [tab, setTab] = useState<"pass" | "byok" | "faq">("pass");
@@ -68,6 +76,10 @@ export default function SupporterModal() {
   const [soloPriceLabel, setSoloPriceLabel] = useState("$49 AUD");
   const [guildPriceLabel, setGuildPriceLabel] = useState("$99 AUD");
   const [isStartingCheckout, setIsStartingCheckout] = useState(false);
+  const [checkoutStorageRef, setCheckoutStorageRef] = useState<string | null>(
+    null,
+  );
+  const [recoveryMessage, setRecoveryMessage] = useState<string | null>(null);
   const [pastedCode, setPastedCode] = useState("");
   const [redeemStatus, setRedeemStatus] = useState<string | null>(null);
   const [isRedeeming, setIsRedeeming] = useState(false);
@@ -238,7 +250,17 @@ export default function SupporterModal() {
       });
       const data = await res.json();
       if (res.ok && data.checkoutUrl) {
-        setPendingCheckout(data.checkoutId, data.claimToken);
+        const stored = setPendingCheckout(data.checkoutId, data.claimToken);
+        if (!stored) {
+          // Do not leave for Square without a durable return path. Keep a
+          // nonsecret reference so support can find the unpaid checkout.
+          setCheckoutStorageRef(
+            checkoutSupportReference(String(data.checkoutId || "")),
+          );
+          setIsStartingCheckout(false);
+          return;
+        }
+        setCheckoutStorageRef(null);
         window.location.href = data.checkoutUrl;
       } else {
         setRedeemStatus(data.error || "Could not start Square checkout");
@@ -247,6 +269,24 @@ export default function SupporterModal() {
     } catch {
       setRedeemStatus("Network error starting checkout. Please try again.");
       setIsStartingCheckout(false);
+    }
+  }
+
+  async function handleRetryPendingCheckout() {
+    setRecoveryMessage(null);
+    const collected = await retryPendingCheckout();
+    if (!collected) {
+      const stillPaid = checkoutRecoverySignal.value?.status ===
+        "paid_card_pending";
+      setRecoveryMessage(
+        stillPaid
+          ? (spanish
+            ? "La tarjeta aún no se guarda en este dispositivo. Libera espacio del navegador e inténtalo de nuevo, o escribe a hello@promapper.app."
+            : "The card still is not saved on this device. Free up browser storage and try again, or email hello@promapper.app.")
+          : (spanish
+            ? "Todavía no aparece el pago. Inténtalo de nuevo en un momento o escribe a hello@promapper.app."
+            : "The payment has not appeared yet. Try again in a moment or email hello@promapper.app."),
+      );
     }
   }
 
@@ -295,9 +335,16 @@ export default function SupporterModal() {
       });
       const data = await res.json();
       if (res.ok && data.license) {
-        activatePass(data.license);
-        setPastedCode("");
-        setRedeemStatus("✓ Supporter pass unlocked! Welcome to the crew 💜");
+        if (activatePass(data.license)) {
+          setPastedCode("");
+          setRedeemStatus("✓ Supporter pass unlocked! Welcome to the crew 💜");
+        } else {
+          setRedeemStatus(
+            spanish
+              ? "Pase válido, pero no se pudo guardar en este navegador. Libera espacio e inténtalo de nuevo."
+              : "Valid pass, but it could not be saved in this browser. Free up storage and try again.",
+          );
+        }
       } else {
         setRedeemStatus(data.error || "Invalid supporter code");
       }
@@ -406,6 +453,11 @@ export default function SupporterModal() {
       ? passportStampsSignal.value
       : supporterPassStamps())
     : ["promapper"];
+  const supportRef = checkoutStorageRef ||
+    (checkoutRecovery
+      ? checkoutSupportReference(checkoutRecovery.checkoutId)
+      : "");
+  const paidCardPending = checkoutRecovery?.status === "paid_card_pending";
 
   return (
     <BodyPortal>
@@ -497,6 +549,79 @@ export default function SupporterModal() {
           <div class="p-3.5 sm:p-5 overflow-y-auto space-y-3.5 sm:space-y-4">
             {tab === "pass" && (
               <div class="space-y-3.5 sm:space-y-4">
+                {(checkoutStorageRef || checkoutRecovery) && (
+                  <div
+                    class="p-3.5 bg-[var(--accent-rose-wash-soft)] border-3 border-[var(--line-ink)] rounded-xl shadow-[3px_3px_0px_var(--line-ink)] space-y-2"
+                    role="status"
+                    aria-live="polite"
+                  >
+                    <div class="font-black text-xs text-[var(--soft-black)]">
+                      {checkoutStorageRef
+                        ? (spanish
+                          ? "Se necesita almacenamiento del navegador"
+                          : "Browser storage needed to collect this pass")
+                        : paidCardPending
+                        ? (spanish
+                          ? "Pago recibido — tarjeta pendiente en este dispositivo"
+                          : "Payment received — card pending on this device")
+                        : (spanish
+                          ? "Compra aún sin recopilar"
+                          : "Purchase not collected yet")}
+                    </div>
+                    <p class="text-[11px] font-bold text-[var(--color-text-secondary)] leading-relaxed">
+                      {checkoutStorageRef
+                        ? (spanish
+                          ? "Este navegador no pudo guardar el comprobante de regreso, así que el pago no se abrió y no se cobró nada. Libera espacio del sitio o prueba otro navegador y vuelve a empezar."
+                          : "This browser could not save the return ticket, so checkout did not open and nothing was charged. Free up site storage or try another browser, then start again.")
+                        : paidCardPending
+                        ? (spanish
+                          ? "El pago quedó registrado, pero la tarjeta del Pasaporte no se pudo guardar en este navegador. Libera espacio (o sal del modo privado) y reintenta. Si aún no se guarda, escribe a hello@promapper.app con la referencia."
+                          : "The payment is recorded, but the Passport card could not be saved in this browser. Free up browser storage (or leave private mode) and retry. If it still will not save, email hello@promapper.app with the reference.")
+                        : (spanish
+                          ? "Todavía no aparece la confirmación del pago. Reintenta para revisar de nuevo. Si ya se cobró, escribe a hello@promapper.app con la referencia."
+                          : "The payment confirmation has not arrived yet. Retry to check again. If you were charged, email hello@promapper.app with the reference.")}
+                    </p>
+                    {checkoutRecovery?.sessionApplied && paidCardPending && (
+                      <p class="text-[11px] font-bold text-[var(--soft-black)]">
+                        {spanish
+                          ? "Activo solo en esta sesión — puede desaparecer al recargar."
+                          : "Active for this session only — it may disappear after reload."}
+                      </p>
+                    )}
+                    {supportRef && (
+                      <p class="text-[11px] font-bold text-[var(--soft-black)] break-all">
+                        {spanish
+                          ? "Referencia de soporte"
+                          : "Support reference"}
+                        : <span class="font-mono">{supportRef}</span>
+                      </p>
+                    )}
+                    {checkoutRecovery && (
+                      <button
+                        type="button"
+                        onClick={() => void handleRetryPendingCheckout()}
+                        disabled={checkoutRetrying}
+                        class="min-h-[44px] px-4 py-2 bg-[var(--surface-white-warm)] hover:bg-[var(--surface-cream-hover)] text-[#1e1714] border-2 border-[#1e1714] rounded-xl text-xs font-black shadow-[3px_3px_0px_#1e1714] hover:-translate-y-0.5 active:translate-y-0 transition-[transform,box-shadow,background-color,border-color,color] cursor-pointer disabled:opacity-50"
+                      >
+                        {checkoutRetrying
+                          ? "…"
+                          : paidCardPending
+                          ? (spanish
+                            ? "Reintentar guardar tarjeta"
+                            : "Retry saving card")
+                          : (spanish
+                            ? "Reintentar recoger pase"
+                            : "Retry collecting pass")}
+                      </button>
+                    )}
+                    {recoveryMessage && (
+                      <p class="text-[11px] font-bold text-[var(--accent-ink)]">
+                        {recoveryMessage}
+                      </p>
+                    )}
+                  </div>
+                )}
+
                 {
                   /* Canonical SoftStack Passport v2 card. Active holders see their
                   flippable card with minted term & tier; everyone else sees the
@@ -954,7 +1079,13 @@ export default function SupporterModal() {
               />
             )}
 
-            {tab === "faq" && <SupporterFaqTab spanish={spanish} />}
+            {tab === "faq" && (
+              <SupporterFaqTab
+                spanish={spanish}
+                soloPriceLabel={soloPriceLabel}
+                guildPriceLabel={guildPriceLabel}
+              />
+            )}
           </div>
         </div>
       </div>

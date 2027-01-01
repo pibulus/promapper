@@ -8,10 +8,13 @@
 import { effect, signal } from "@preact/signals";
 import {
   cancelPendingSave,
+  CONVERSATION_FORKED_EVENT,
   CONVERSATIONS_KEY,
   debouncedSave,
   flushPendingSave,
   getActiveConversationId,
+  hasPendingSave,
+  isConversationTombstoned,
   loadConversation,
 } from "../core/storage/localStorage.ts";
 import type { ConversationData } from "../core/types/conversation-data.ts";
@@ -213,6 +216,16 @@ if (typeof window !== "undefined") {
     }
   });
 
+  // A stale tab's conflicting draft is saved as a copy instead of replacing
+  // the newer stored map — tell the user where it went.
+  window.addEventListener(CONVERSATION_FORKED_EVENT, () => {
+    showToast(
+      "This map changed in another tab — your draft was saved as a separate copy in Saved maps.",
+      "info",
+      7000,
+    );
+  });
+
   // Cross-tab sync: when another tab writes to the conversations store, check
   // if the currently-open conversation was changed. Skip entirely during live
   // meetings — PartyKit is the source of truth, and a storage event would race
@@ -231,8 +244,24 @@ if (typeof window !== "undefined") {
       const prev = e.oldValue ? JSON.parse(e.oldValue)[activeId] : null;
       const next = JSON.parse(e.newValue)[activeId];
 
-      // Conversation not in the new store — another tab deleted it, ignore.
-      if (!next) return;
+      // Conversation not in the new store — another tab deleted it. Respect
+      // the deletion: keep any unsaved draft as a fork copy, never resurrect
+      // the deleted id on a later pagehide.
+      if (!next) {
+        if (isConversationTombstoned(activeId)) {
+          const hadDraft = hasPendingSave();
+          if (hadDraft) flushPendingSave();
+          conversationData.value = null;
+          showToast(
+            hadDraft
+              ? "This map was deleted in another tab — your unsaved draft was kept as a copy."
+              : "This map was deleted in another tab.",
+            "info",
+            7000,
+          );
+        }
+        return;
+      }
       // No prior version or same timestamp — nothing changed for us.
       if (!prev || prev.updatedAt === next.updatedAt) return;
 

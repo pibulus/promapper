@@ -20,6 +20,9 @@ import {
 import {
   createBestShareLink,
   createServerShareLink,
+  describeShareResult,
+  isReusableShareResult,
+  shareCacheKey,
   type ShareCreationResult,
 } from "../core/storage/shareService.ts";
 import { ensureApiSession } from "../utils/apiAuth.ts";
@@ -41,7 +44,7 @@ export default function ShareButton() {
   const qrModalBadge = useSignal("");
   // What the current share.value was minted from — lets a re-click reopen the
   // existing link instead of minting a fresh server row every time.
-  const lastSharedJSON = useSignal("");
+  const lastShareKey = useSignal("");
   const containerRef = useRef<HTMLDivElement>(null);
 
   const canShare = useComputed(() => conversationData.value !== null);
@@ -125,27 +128,32 @@ export default function ShareButton() {
       popoverOpen.value = false;
       return;
     }
-    // Same content as the last share → reopen the existing link, don't mint
-    // another server row.
-    const json = JSON.stringify(conversationData.value);
-    if (share.value && lastSharedJSON.value === json) {
+    // Shared from a live session → the snapshot carries a pointer to the
+    // room, so the shared page can offer "join live".
+    const extras = liveSession.value
+      ? { live: { roomId: liveSession.value.roomId } }
+      : undefined;
+    const key = shareCacheKey(conversationData.value, extras);
+    // Same content + room context as the last share → reopen the existing link,
+    // unless it was a failed local-only fallback or an expired hosted snapshot
+    // (retry should mint a fresh link without editing the map).
+    if (
+      share.value &&
+      lastShareKey.value === key &&
+      isReusableShareResult(share.value)
+    ) {
       popoverOpen.value = true;
       return;
     }
     isGenerating.value = true;
     try {
-      // Shared from a live session → the snapshot carries a pointer to the
-      // room, so the shared page can offer "join live".
-      const extras = liveSession.value
-        ? { live: { roomId: liveSession.value.roomId } }
-        : undefined;
       const result = await createBestShareLink(
         conversationData.value,
         30,
         extras,
       );
       share.value = result;
-      lastSharedJSON.value = json;
+      lastShareKey.value = key;
       popoverOpen.value = true;
       if (result.serverFailed && result.warning) {
         showToast(result.warning, "warning");
@@ -177,18 +185,19 @@ export default function ShareButton() {
     if (!data || qrGenerating.value) return;
     qrGenerating.value = true;
     try {
-      const json = JSON.stringify(data);
-      let url =
-        share.value?.mode === "server-share" && lastSharedJSON.value === json
-          ? share.value.url
-          : null;
+      const extras = liveSession.value
+        ? { live: { roomId: liveSession.value.roomId } }
+        : undefined;
+      const key = shareCacheKey(data, extras);
+      let url = share.value?.mode === "server-share" &&
+          lastShareKey.value === key &&
+          isReusableShareResult(share.value)
+        ? share.value.url
+        : null;
       if (!url) {
-        const extras = liveSession.value
-          ? { live: { roomId: liveSession.value.roomId } }
-          : undefined;
         const result = await createServerShareLink(data, 30, extras);
         share.value = result;
-        lastSharedJSON.value = json;
+        lastShareKey.value = key;
         url = result.url;
       }
       qrTargetUrl.value = url;
@@ -254,19 +263,9 @@ export default function ShareButton() {
     }
   }
 
-  // Compute days remaining for server shares (30-day TTL).
-  function daysRemaining(): number | null {
-    if (!share.value || !share.value.expiresAt) return null;
-    const remaining = Math.max(
-      0,
-      Math.ceil(
-        (new Date(share.value.expiresAt).getTime() - Date.now()) / 86400000,
-      ),
-    );
-    return remaining;
-  }
-
-  const remaining = daysRemaining();
+  const shareLabel = share.value
+    ? describeShareResult(share.value, isSpanish() ? "es" : "en")
+    : null;
   const isLocalOnly = share.value?.mode === "local-only";
 
   return (
@@ -414,20 +413,32 @@ export default function ShareButton() {
             </div>
           )}
 
-          <p class="text-xs font-bold" style={{ color: "var(--color-text)" }}>
-            {share.value.mode === "public-url"
-              ? "Or send a link"
-              : share.value.mode === "server-share"
-              ? "Or send a link"
-              : "Saved on this device"}
-            {liveSession.value ? " (snapshot)" : ""}
-          </p>
-
-          {isLocalOnly && (
-            <p class="text-xs" style={{ color: "var(--color-text-secondary)" }}>
-              Couldn't reach the share server — this link only works in this
-              browser for now. Try again later for a portable one.
-            </p>
+          {shareLabel && (
+            <div class="share-audience-label">
+              <p
+                class="text-xs font-bold"
+                style={{ color: "var(--color-text)" }}
+              >
+                {shareLabel.label}
+                {liveSession.value ? " (snapshot)" : ""}
+              </p>
+              <p
+                class="text-xs"
+                style={{ color: "var(--color-text-secondary)" }}
+              >
+                {shareLabel.detail}
+              </p>
+              {isLocalOnly && (
+                <p
+                  class="text-xs"
+                  style={{ color: "var(--color-text-secondary)" }}
+                >
+                  {isSpanish()
+                    ? "No se pudo contactar al servidor de enlaces."
+                    : "Couldn't reach the share server."}
+                </p>
+              )}
+            </div>
           )}
 
           {!isLocalOnly && (
@@ -466,15 +477,6 @@ export default function ShareButton() {
               </i>{" "}
               QR this map
             </button>
-          )}
-
-          {remaining !== null && remaining > 0 && (
-            <p
-              class="text-xs font-semibold"
-              style={{ color: "var(--accent-ink)" }}
-            >
-              Expires in {remaining} day{remaining !== 1 ? "s" : ""}
-            </p>
           )}
         </div>
       )}

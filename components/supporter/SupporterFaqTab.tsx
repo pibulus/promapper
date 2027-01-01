@@ -2,9 +2,15 @@
 
 export interface SupporterFaqTabProps {
   spanish: boolean;
+  soloPriceLabel?: string;
+  guildPriceLabel?: string;
 }
 
-export default function SupporterFaqTab({ spanish }: SupporterFaqTabProps) {
+export default function SupporterFaqTab({
+  spanish,
+  soloPriceLabel = "$49 AUD",
+  guildPriceLabel = "$99 AUD",
+}: SupporterFaqTabProps) {
   return (
     <div class="space-y-3 text-xs text-[var(--color-text)]">
       {spanish
@@ -14,8 +20,9 @@ export default function SupporterFaqTab({ spanish }: SupporterFaqTabProps) {
               <strong class="text-[var(--soft-black)] block mb-1">
                 ¿Es una suscripción recurrente?
               </strong>
-              No. Es un pago único de $49 AUD por 365 días. Cero tarjetas
-              guardadas, cero cobros automáticos.
+              No. Es un pago único por 1 año (365 días), sin renovación
+              automática ni cobros recurrentes: Individual {soloPriceLabel}{" "}
+              o Gremio {guildPriceLabel}. Cero tarjetas guardadas.
             </div>
             <div class="p-3 bg-[var(--surface-card)] border-2 border-[var(--line-ink)] rounded-lg">
               <strong class="text-[var(--soft-black)] block mb-1">
@@ -55,8 +62,10 @@ export default function SupporterFaqTab({ spanish }: SupporterFaqTabProps) {
               <strong class="text-[var(--soft-black)] block mb-1">
                 Is this a recurring subscription?
               </strong>
-              No. It is a single $49 AUD flat payment for 365 days. No cards
-              stored, no auto-renewals.
+              No. It is a single flat payment for 1 year (365 days), with no
+              auto-renewal or recurring charge: Solo {soloPriceLabel} or Guild
+              {" "}
+              {guildPriceLabel}. No cards stored.
             </div>
             <div class="p-3 bg-[var(--surface-card)] border-2 border-[var(--line-ink)] rounded-lg">
               <strong class="text-[var(--soft-black)] block mb-1">

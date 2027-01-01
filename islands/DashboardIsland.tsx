@@ -42,7 +42,7 @@ import {
   RECORDINGS_CHANGED_EVENT,
   type StoredRecording,
 } from "@core/storage/recordingsDB.ts";
-import { saveConversation } from "../core/storage/localStorage.ts";
+import { flushPendingSave } from "../core/storage/localStorage.ts";
 import { exportFullBackup } from "@utils/backupActions.ts";
 import { downloadBlob } from "@utils/download.ts";
 import TopicVisualizationsCard from "./TopicVisualizationsCard.tsx";
@@ -206,10 +206,11 @@ export default function DashboardIsland() {
   useEffect(() => {
     const flush = () => {
       sketchPadRef.current?.flush();
-      const data = conversationData.value;
-      // Everyone in a live room keeps their copy — the flag is only ever set
-      // for a read-only /shared/<id> snapshot now, which genuinely isn't yours.
-      if (data && !isViewingShared.value) saveConversation(data);
+      // Flush ONLY dirty work: a clean stale tab must not rewrite its old copy
+      // over work saved elsewhere. The pending-save path is revision-aware and
+      // forks a conflicting draft instead of clobbering a newer map.
+      if (isViewingShared.value) return;
+      flushPendingSave();
     };
     const onVisibility = () => {
       if (document.visibilityState === "hidden") flush();

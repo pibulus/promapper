@@ -232,7 +232,10 @@ export async function markCheckoutPaid(options: {
   // second receipt — the first one already did the job.
   if (existing.status === "paid" && existing.licenseToken) {
     // Self-heal passport record if an older non-atomic write missed it.
-    if (existing.code && existing.phrase && !(await getPassportRecord(existing.code))) {
+    if (
+      existing.code && existing.phrase &&
+      !(await getPassportRecord(existing.code))
+    ) {
       await savePassportRecord({
         code: existing.code,
         name: existing.name || "",

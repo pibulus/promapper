@@ -445,7 +445,8 @@ export async function guardAudioBudget(
   return jsonResponse(
     {
       error:
-        "Today's free recording allowance is used up. Unlock with a Supporter Pass or plug in an OpenRouter API key under the key icon.",
+        "Today's free cloud audio allowance is used up — local On-Device Whisper transcription is available on this device. You can also unlock with a Supporter Pass or plug in an OpenRouter API key under the key icon.",
+      use_local_whisper: true,
     },
     429,
   );

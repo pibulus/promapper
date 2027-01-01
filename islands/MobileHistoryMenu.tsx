@@ -220,7 +220,7 @@ export default function MobileHistoryMenu() {
   // ===================================================================
   function handleExport() {
     exportFullBackup(
-      "Backup downloaded — maps, actions, and notes. Audio takes stay on this device.",
+      "Backup downloaded — maps, actions, notes, and the open board's unsaved draft. Audio takes stay on this device.",
     );
   }
 

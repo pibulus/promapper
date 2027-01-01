@@ -62,14 +62,14 @@ one entry. Same drop-in seam as the export formats in
 
 ## Current rack & Content-Aware Board Shelf (Nov 2026)
 
-| Module | Size   | Icon              | What it does                                                                                                                                                                     |
-| ------ | ------ | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Notes  | medium | `fa-note-sticky`  | SoftStack Peel Stickies pack (5 warm peel-paper colors, fold-to-strip, micro-tilt) stored in `conversationData.noteTabs` (sticky 0 mirrored to `notes` for export/share parity). |
-| Ask    | medium | `fa-comment`      | Ask a question — answered from this conversation only.                                                                                                                           |
-| Magpie | medium | `fa-gem`          | A shelf for shiny things — drop files, links, scraps.                                                                                                                            |
-| Takes  | medium | `fa-record-vinyl` | Every recording kept — listen back + append receipts (reads recordingsDB, same rows as the dock).                                                                                |
-| Sound  | small  | `fa-radio`        | Radio + Tones as one dial: SomaFM/KPAB streams up top, WebAudio moods below the seam.                                                                                            |
-| Dice   | medium | `fa-dice-five`    | Polyhedral tabletop roller (d4–d100) for TTRPG sessions and quick tie-breakers.                                                                                                  |
+| Module | Size   | Icon              | What it does                                                                                                                                                                                                                                                               |
+| ------ | ------ | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Notes  | medium | `fa-note-sticky`  | SoftStack Peel Stickies pack (5 warm peel-paper colors, fold-to-strip, micro-tilt) stored in `conversationData.noteTabs` (sticky 0 mirrored to `notes` for export/share parity).                                                                                           |
+| Ask    | medium | `fa-comment`      | Ask a question — answered from this conversation only.                                                                                                                                                                                                                     |
+| Magpie | medium | `fa-gem`          | A shelf for shiny things — drop files, links, scraps.                                                                                                                                                                                                                      |
+| Takes  | medium | `fa-record-vinyl` | Recording shelf capped at 100 takes / 200 MiB across all maps. Mapped takes evict oldest first; unmapped originals are never auto-evicted — over capacity asks for download or explicit delete. Listen back + append receipts (reads recordingsDB, same rows as the dock). |
+| Sound  | small  | `fa-radio`        | Radio + Tones as one dial: SomaFM/KPAB streams up top, WebAudio moods below the seam.                                                                                                                                                                                      |
+| Dice   | medium | `fa-dice-five`    | Polyhedral tabletop roller (d4–d100) for TTRPG sessions and quick tie-breakers.                                                                                                                                                                                            |
 
 **Content-aware board & shelf (`utils/boardLayout.ts` +
 `islands/ModuleRack.tsx`)**:

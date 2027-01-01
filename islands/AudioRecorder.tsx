@@ -37,10 +37,11 @@ import {
 import { showActionToast } from "@utils/toast.ts";
 import {
   listRecordings,
-  saveRecording,
+  saveRecordingDetailed,
   type StoredRecording,
   updateRecording,
 } from "@core/storage/recordingsDB.ts";
+import { flushPendingSave } from "@core/storage/localStorage.ts";
 import { showErrorToast, showToast } from "../utils/toast.ts";
 import { ensureApiSession } from "../utils/apiAuth.ts";
 import {
@@ -152,9 +153,17 @@ export default function AudioRecorder(
       durationSec,
     };
     lastTakeIdRef.current = take.id;
-    const persisted = await saveRecording(take);
+    const outcome = await saveRecordingDetailed(take);
+    const persisted = outcome.saved;
     if (persisted) void clearTake(take.id);
     takes.value = [...takes.value, take];
+    if (persisted && outcome.overCapacity) {
+      showToast(
+        "Recording shelf is full — unmapped originals were kept. Download or delete takes to make room.",
+        "warning",
+        7000,
+      );
+    }
     if (
       !persisted &&
       (journalUnsafe.value || durationSec >= MIN_BACKUP_DURATION)
@@ -230,7 +239,10 @@ export default function AudioRecorder(
       if (wasLiveChunked) {
         const tailJournal = journalRef.current;
         journalRef.current = null;
-        if (blob.size >= 512 && chunkHadSpeechRef.current) {
+        // Retain ambiguous quiet tails too (>=512 bytes): deliverLocalLiveChunk
+        // stores the segment before attempting recognition, so nothing is lost
+        // when the tail recognizes blank or the board switched mid-session.
+        if (blob.size >= 512) {
           enqueueLiveChunk(blob, tailJournal);
         } else if (tailJournal) {
           await tailJournal.whenFlushed();
@@ -245,8 +257,8 @@ export default function AudioRecorder(
           if (onRecordingComplete) onRecordingComplete();
           showToast(
             failedChunks === 1
-              ? "Live session wrapped — 1 segment couldn't be transcribed."
-              : `Live session wrapped — ${failedChunks} segments couldn't be transcribed.`,
+              ? "Live session wrapped — 1 segment is kept in Takes to map later."
+              : `Live session wrapped — ${failedChunks} segments are kept in Takes to map later.`,
             "warning",
             7000,
           );
@@ -310,7 +322,46 @@ export default function AudioRecorder(
     rawJournal?: TakeJournal | null,
   ): Promise<void> {
     const targetConversationId = conversationId;
+    const takeId = rawJournal?.takeId ?? crypto.randomUUID();
+    // Persist each marathon segment under its ORIGINAL map as an unmapped take
+    // BEFORE any recognition/delivery. It is only marked mapped after both a
+    // nonblank transcript and a confirmed board save; otherwise it stays
+    // recoverable in that map's Takes.
+    let segmentSaved = false;
     try {
+      const outcome = await saveRecordingDetailed({
+        id: takeId,
+        conversationId: targetConversationId,
+        data: blob,
+        mimeType: blob.type || "audio/webm",
+        fileName: "Live segment",
+        createdAt: new Date().toISOString(),
+      });
+      if (!outcome.saved) {
+        liveFailedChunksRef.current++;
+        if (!liveChunkErrorNotifiedRef.current) {
+          liveChunkErrorNotifiedRef.current = true;
+          showToast(
+            "A live segment couldn't be saved yet — it's kept in the recovery journal.",
+            "error",
+            7000,
+          );
+        }
+        return; // journal stays for the next load
+      }
+      segmentSaved = true;
+      if (rawJournal) {
+        await rawJournal.whenFlushed();
+        await clearTake(rawJournal.takeId);
+      }
+      if (outcome.overCapacity) {
+        showToast(
+          "Recording shelf is full — unmapped originals were kept. Download or delete takes to make room.",
+          "warning",
+          7000,
+        );
+      }
+
       const speakerCount = expectedSpeakersSignal.value;
       const wantsDiarize = shouldPreferDiarization(
         recordingUsedSystemAudioRef.current,
@@ -352,16 +403,27 @@ export default function AudioRecorder(
         )
         : [];
 
-      if (
-        text.trim() &&
-        conversationData.value?.conversation.id === targetConversationId
-      ) {
+      const canApply = Boolean(text.trim()) &&
+        conversationData.value?.conversation.id === targetConversationId;
+      if (canApply) {
         appendLocalLiveTranscriptChunk(text, speakers);
-      }
-
-      if (rawJournal) {
-        await rawJournal.whenFlushed();
-        await clearTake(rawJournal.takeId);
+        // Mark mapped only after the target board's save is confirmed.
+        const boardSaved = flushPendingSave();
+        if (boardSaved) {
+          const marked = await updateRecording(takeId, { mapped: true });
+          if (!marked) liveFailedChunksRef.current++;
+        } else {
+          liveFailedChunksRef.current++;
+          showToast(
+            "Storage is full — a live segment is kept unmapped in Takes.",
+            "warning",
+            7000,
+          );
+        }
+      } else if (segmentSaved) {
+        // Blank recognition or switched board: the segment is durably kept as
+        // an unmapped take on its original map for later mapping.
+        liveFailedChunksRef.current++;
       }
     } catch (err) {
       liveFailedChunksRef.current++;

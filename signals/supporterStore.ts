@@ -2,10 +2,14 @@
 
 import { computed, signal } from "@preact/signals";
 import {
+  type CheckoutRecovery,
+  clearCheckoutRecovery,
   clearSupporterPass,
   type ClientSupporterTier,
+  getCheckoutRecovery,
   getStoredPassport,
   getSupporterPass,
+  setCheckoutRecovery,
   setSupporterPass,
   type StoredPassport,
   supporterPassExpiry,
@@ -27,6 +31,19 @@ export const passportDetailsSignal = signal<StoredPassport | null>(null);
 export const passportStampsSignal = signal<string[]>(["promapper"]);
 export const byokKeySignal = signal<string | null>(null);
 export const localWhisperSignal = signal(false);
+/** Paid/pending purchase that could not yet be collected on this device. */
+export const checkoutRecoverySignal = signal<CheckoutRecovery | null>(null);
+export const checkoutRetryingSignal = signal(false);
+
+/** Persist (best-effort) and expose the recoverable checkout state. */
+export function recordCheckoutRecovery(recovery: CheckoutRecovery | null) {
+  if (recovery) {
+    setCheckoutRecovery(recovery);
+  } else {
+    clearCheckoutRecovery();
+  }
+  checkoutRecoverySignal.value = recovery;
+}
 
 /**
  * Sync signals with localStorage & cookies.
@@ -40,6 +57,7 @@ export function refreshSupporterState() {
   supporterExpirySignal.value = supporterPassExpiry();
   passportDetailsSignal.value = getStoredPassport();
   passportStampsSignal.value = supporterPassStamps();
+  checkoutRecoverySignal.value = getCheckoutRecovery();
 
   const byo = getByoKey();
   byokKeySignal.value = byo;

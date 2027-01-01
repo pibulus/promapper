@@ -21,7 +21,7 @@ import { apiJson, submitAudioWithWhisperRescue } from "@utils/apiClient.ts";
 import { coerceFlowResult } from "../utils/coerceFlowResult.ts";
 import { soundBloom } from "@utils/sound.ts";
 import AudioVisualizer from "./AudioVisualizer.tsx";
-import { showErrorToast, showToast } from "../utils/toast.ts";
+import { showActionToast, showErrorToast, showToast } from "../utils/toast.ts";
 import { describeMicError, formatTime } from "@utils/useRecorder.ts";
 import {
   acquireAudioCapture,
@@ -43,7 +43,8 @@ import {
 } from "../utils/deepgramLive.ts";
 import { hasProAccess, localWhisperSignal } from "@signals/supporterStore.ts";
 import { audioExtForMime } from "../utils/download.ts";
-import { t } from "../utils/i18n.ts";
+import { saveAudioBackup } from "../utils/downloadBackup.ts";
+import { isSpanish, t } from "../utils/i18n.ts";
 
 // Module-level so pasted text survives the hero unmounting during processing
 // (an error remounts the hero — losing the paste would sting).
@@ -352,6 +353,7 @@ export default function UploadIsland(
 
       mediaRecorder.onstop = async () => {
         let finalLiveText = "";
+        let finalizeComplete = false;
         const client = deepgramClientRef.current;
         const wasConnected = isLiveConnected.value;
         const wasHibernated = client ? client.state.hibernated.value : false;
@@ -360,7 +362,9 @@ export default function UploadIsland(
         if (client) {
           try {
             if (!wasHibernated) {
-              finalLiveText = await client.finish(1500);
+              const finished = await client.finish(1500);
+              finalLiveText = finished.text;
+              finalizeComplete = finished.complete;
             }
           } catch (e) {
             console.warn("Error finalizing live stream:", e);
@@ -379,11 +383,13 @@ export default function UploadIsland(
           linkPendingJournal(audioBlob, journalRef.current.takeId);
         }
 
-        // If we captured live transcript words AND client stayed awake & healthy throughout, process directly via text for instant mapping!
-        // If socket hibernated on silence, dropped mid-way, or errored, settle the full MediaRecorder blob via Groq/Deepgram cascade so zero words are lost.
+        // Only trust the live text when Finalize was acknowledged AND the
+        // client stayed awake & healthy throughout. A timed-out/interrupted
+        // finalization falls back to the whole recorded blob so the last
+        // sentence is never silently dropped.
         if (
-          wasConnected && !wasHibernated && !hadError && finalLiveText &&
-          finalLiveText.trim().length > 0
+          wasConnected && !wasHibernated && !hadError && finalizeComplete &&
+          finalLiveText && finalLiveText.trim().length > 0
         ) {
           await processLiveTranscript(finalLiveText.trim(), audioBlob);
         } else if (audioBlob.size > 0) {
@@ -500,6 +506,19 @@ export default function UploadIsland(
     return formData;
   }
 
+  function keepPendingAudioAction(message: string) {
+    showToast(message, "warning");
+    const blob = pendingAudio.value;
+    if (blob) {
+      showActionToast(
+        "Recording kept — not saved to a map yet.",
+        "Download",
+        () => saveAudioBackup(blob),
+        10000,
+      );
+    }
+  }
+
   function applyProcessFlowResult(
     result: unknown,
     opts: {
@@ -518,8 +537,20 @@ export default function UploadIsland(
       !flowResult.transcript?.text &&
       flowResult.nodes.length === 0
     ) {
-      showToast(opts.emptyWarning, "warning");
+      // Empty recognition keeps the original take playable/retryable — never
+      // let the pending audio or its crash journal go on a blank result.
+      keepPendingAudioAction(opts.emptyWarning);
       opts.onEmpty?.();
+      return false;
+    }
+
+    // Persist a confirmed durable map BEFORE releasing the pending take. If
+    // storage is full, keep the recording + journal so nothing is lost.
+    const saved = saveConversation(flowResult);
+    if (!saved) {
+      keepPendingAudioAction(
+        "Storage is full — the map didn't save. The recording is still here: free some space and try again, or download it.",
+      );
       return false;
     }
 
@@ -552,7 +583,6 @@ export default function UploadIsland(
       const result = await postProcessText(text);
       applyProcessFlowResult(result, {
         emptyWarning: i18n.noSpeechWarning,
-        onEmpty: letGoOfPendingAudio,
         onApplied: () => {
           letGoOfPendingAudio();
           liveTranscript.value = "";
@@ -590,8 +620,7 @@ export default function UploadIsland(
       });
       applyProcessFlowResult(result, {
         emptyWarning: i18n.noSpeechWarning,
-        onEmpty: letGoOfPendingAudio,
-        onApplied: letGoOfPendingAudio, // it landed — the net can let go
+        onApplied: letGoOfPendingAudio, // it landed durably — the net can let go
       });
     } catch (error) {
       console.error("❌ Error processing audio:", error);
@@ -817,6 +846,21 @@ export default function UploadIsland(
                     <span class="mapper-block-meta">
                       {i18n.lastUpload} {lastUploadName.value}
                     </span>
+                  )}
+                  {pendingAudio.value && (
+                    <button
+                      type="button"
+                      class="mapper-cancel-btn"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        const blob = pendingAudio.value;
+                        if (blob) saveAudioBackup(blob);
+                      }}
+                    >
+                      {isSpanish()
+                        ? "Descargar grabación"
+                        : "Download recording"}
+                    </button>
                   )}
                 </>
               )}

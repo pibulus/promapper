@@ -1,4 +1,5 @@
 import type { DemoPresetKey } from "./demoPresets.ts";
+import { getTabletopOffers } from "./offerPolicy.ts";
 
 export type VerticalKind =
   | "meetings"
@@ -1666,7 +1667,7 @@ Piedra fría arriba / Las gárgolas piden fuego / Cera en el papel`,
         {
           question: "How does campaign sharing work for the rest of the party?",
           answer:
-            "Click Share to generate a compressed link or permanent board URL. Players explore the interactive lore graph, quest log, and session summary on any phone or laptop with zero account signups.",
+            "Click Share to generate a self-contained link or a hosted snapshot (up to 30 days). Players explore the interactive lore graph, quest log, and session summary on any phone or laptop with zero account signups.",
         },
         {
           question: "Does it export session recaps to Discord and Obsidian?",
@@ -1677,29 +1678,7 @@ Piedra fría arriba / Las gárgolas piden fuego / Cera en el papel`,
       footerCta: "Open Campaign Board with Dice & Soundscapes 🎲",
       footerNote:
         "Works cleanly with D&D 5e, Pathfinder 2e, Call of Cthulhu, Cyberpunk RED, and any homebrew TTRPG.",
-      offers: [
-        {
-          name: "Free Tabletop Campaign Studio",
-          price: "0",
-          priceCurrency: "AUD",
-          description:
-            "Free local-first tabletop campaign mapper with dice tray, ambient soundscapes, and Markdown exports",
-        },
-        {
-          name: "ProMapper 1-Year Solo Pass",
-          price: "49",
-          priceCurrency: "AUD",
-          description:
-            "60 mins/day cloud audio + unlimited On-Device Whisper, multiplayer live rooms, and permanent campaign share links — no auto-renewal",
-        },
-        {
-          name: "ProMapper 1-Year Guild & Party Pass",
-          price: "99",
-          priceCurrency: "AUD",
-          description:
-            "Up to 5 party seats, 4-hour marathon D&D sessions with rolling 15-min auto-appends, 120 hrs/yr cloud audio + unlimited On-Device Whisper",
-        },
-      ],
+      offers: getTabletopOffers("en"),
     },
     es: {
       enPath: "/for/dnd",
@@ -1815,7 +1794,7 @@ Piedra fría arriba / Las gárgolas piden fuego / Cera en el papel`,
         {
           question: "¿Cómo se comparte el tablero con el grupo de juego?",
           answer:
-            "El botón Compartir genera un enlace directo con el mapa completo. El grupo explora las conexiones de historia, misiones y resumen desde cualquier celular o computadora sin crear cuentas.",
+            "El botón Compartir genera un enlace con copia autocontenida o una copia alojada que dura hasta 30 días. El grupo explora las conexiones de historia, misiones y resumen desde cualquier celular o computadora sin crear cuentas.",
         },
         {
           question: "¿Se pueden exportar crónicas a Discord u Obsidian?",
@@ -1826,29 +1805,7 @@ Piedra fría arriba / Las gárgolas piden fuego / Cera en el papel`,
       footerCta: "Abre el tablero de campaña con dados y sonido 🎲",
       footerNote:
         "Compatible con D&D 5e, Pathfinder 2e, Call of Cthulhu, Cyberpunk y cualquier juego de rol.",
-      offers: [
-        {
-          name: "Estudio Gratuito para Campañas de Rol",
-          price: "0",
-          priceCurrency: "AUD",
-          description:
-            "Mapeador local y gratuito de campañas de rol con bandeja de dados, sonido ambiental y exportación en Markdown",
-        },
-        {
-          name: "Pase Individual ProMapper (1 Año)",
-          price: "49",
-          priceCurrency: "AUD",
-          description:
-            "60 min/día de audio en la nube + Whisper local ilimitado, salas colaborativas en vivo y enlaces permanentes — un solo pago sin cobros automáticos",
-        },
-        {
-          name: "Pase de Gremio y Mesa de Rol (1 Año)",
-          price: "99",
-          priceCurrency: "AUD",
-          description:
-            "Hasta 5 lugares para la mesa, partidas maratónicas de 4 horas con auto-guardado cada 15 min, 120 horas/año en la nube + Whisper local ilimitado",
-        },
-      ],
+      offers: getTabletopOffers("es"),
     },
   },
 };

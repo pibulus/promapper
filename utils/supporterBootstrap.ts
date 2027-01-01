@@ -12,9 +12,12 @@
 
 import {
   activatePass,
+  checkoutRecoverySignal,
+  checkoutRetryingSignal,
   confirmStoredPass,
   isSupporterSignal,
   openSupporterModal,
+  recordCheckoutRecovery,
   refreshSupporterState,
   syncRemoteStamps,
 } from "@signals/supporterStore.ts";
@@ -22,12 +25,15 @@ import {
   clearPendingCheckout,
   getPendingCheckout,
   getPendingCheckoutClaim,
+  getSessionSupporterPass,
+  getSupporterPass,
   setPendingCheckout,
 } from "@utils/supporter-pass.ts";
 import { showToast } from "@utils/toast.ts";
 import { isSpanish } from "@utils/i18n.ts";
 
 let bootstrapped = false;
+let pollInFlight: Promise<boolean> | null = null;
 
 export function stripCheckoutParam(): void {
   if (typeof window === "undefined") return;
@@ -100,14 +106,24 @@ async function redeemFromUrlAndConfirm(): Promise<void> {
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok && typeof data.license === "string") {
-        activatePass(data.license);
-        showToast(
-          isSpanish()
-            ? "Pasaporte ProMapper desbloqueado 💜"
-            : "ProMapper Passport unlocked 💜",
-          "success",
-          5000,
-        );
+        if (activatePass(data.license)) {
+          showToast(
+            isSpanish()
+              ? "Pasaporte ProMapper desbloqueado 💜"
+              : "ProMapper Passport unlocked 💜",
+            "success",
+            5000,
+          );
+        } else {
+          showToast(
+            isSpanish()
+              ? "Pase listo, pero no se pudo guardar en este navegador — abre Soporte para reintentar o escribe a hello@promapper.app."
+              : "Pass ready, but it could not be saved in this browser — open Support to retry or email hello@promapper.app.",
+            "warning",
+            8000,
+          );
+          openSupporterModal();
+        }
       }
     } else if (hashPass) {
       if (activatePass(hashPass)) {
@@ -131,29 +147,29 @@ async function redeemFromUrlAndConfirm(): Promise<void> {
   await confirmStoredPass();
 }
 
-async function pollSquareCheckout(fromUrl: string | null): Promise<void> {
-  const checkoutId = fromUrl || getPendingCheckout();
-
-  // Explicit ?checkout= redirects from Square MUST still be polled even if
-  // the user already holds an older/solo pass (e.g. Guild upgrade or renewal).
-  // Only skip background localStorage retries when already unlocked.
-  if (!checkoutId || (!fromUrl && isSupporterSignal.value)) {
+async function pollSquareCheckout(
+  fromUrl: string | null,
+  options: { manual?: boolean } = {},
+): Promise<boolean> {
+  const manual = options.manual === true;
+  let checkoutId = fromUrl || getPendingCheckout();
+  if (!checkoutId) {
+    const recovery = checkoutRecoverySignal.value;
+    if (recovery?.checkoutId) checkoutId = recovery.checkoutId;
+  }
+  if (!checkoutId) {
     if (fromUrl) stripCheckoutParam();
-    return;
+    return false;
   }
 
-  // Square only sends people back to ?checkout= after they've paid, so a
-  // poll that times out THEN means the webhook is late, not that the money
-  // isn't there. Kept and asked about once per later visit until it pays out
-  // or the server forgets it (404).
-  const maxAttempts = fromUrl ? 15 : 1;
+  // Explicit ?checkout= redirects and manual retries try longer. Background
+  // retries run independently of isSupporterSignal so delayed Guild upgrades or
+  // renewals still collect while an older pass is active.
+  const maxAttempts = fromUrl || manual ? 15 : 1;
   const claimToken = getPendingCheckoutClaim(checkoutId);
+  const recoveryAtStart = checkoutRecoverySignal.value;
 
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-    if (!fromUrl && isSupporterSignal.value) {
-      return;
-    }
-
     try {
       const headers: Record<string, string> = { "Cache-Control": "no-store" };
       if (claimToken) headers["x-promapper-claim-token"] = claimToken;
@@ -162,26 +178,38 @@ async function pollSquareCheckout(fromUrl: string | null): Promise<void> {
       });
       if (res.status === 404) {
         clearPendingCheckout();
+        if (recoveryAtStart?.status === "paid_card_pending") {
+          // Keep the support reference visible even if the server forgot the
+          // checkout; the buyer still needs a human path to their paid order.
+          recordCheckoutRecovery(recoveryAtStart);
+        } else {
+          recordCheckoutRecovery(null);
+        }
         if (fromUrl) stripCheckoutParam();
-        return;
+        return false;
       }
       if (res.status === 403) {
         const errData = await res.json().catch(() => ({}));
-        clearPendingCheckout();
+        // A paid-but-unsaved state keeps its nonsecret reference for support.
+        if (recoveryAtStart?.status !== "paid_card_pending") {
+          clearPendingCheckout();
+          recordCheckoutRecovery(null);
+        }
         if (fromUrl) stripCheckoutParam();
         showToast(
           errData?.error ||
             (isSpanish()
-              ? "Abre este enlace en el mismo navegador donde empezaste el pago o usa las 4 palabras del correo."
-              : "Open this link in the same browser that started checkout, or restore with the 4 words from your email."),
+              ? "Abre este enlace en el mismo navegador donde empezaste el pago o usa tus 4 palabras del Pasaporte. Si necesitas ayuda, escribe a hello@promapper.app."
+              : "Open this link in the same browser that started checkout, or restore with your 4-word Passport passkey. If you need help, email hello@promapper.app."),
           "warning",
           7000,
         );
-        return;
+        return false;
       }
       if (res.status === 409) {
         const errData = await res.json().catch(() => ({}));
         clearPendingCheckout();
+        recordCheckoutRecovery(null);
         if (fromUrl) stripCheckoutParam();
         showToast(
           errData?.error ||
@@ -191,24 +219,54 @@ async function pollSquareCheckout(fromUrl: string | null): Promise<void> {
           "warning",
           7000,
         );
-        return;
+        return false;
       }
       if (res.ok) {
         const data = await res.json().catch(() => ({}));
         if (data?.status === "paid" && typeof data?.license === "string") {
-          activatePass(data.license);
-          clearPendingCheckout();
+          const license = data.license;
+          const activated = activatePass(license);
+
+          // Confirm the expected card through the same read path startup uses
+          // before clearing any pending state or announcing success.
+          const durable = activated && getSupporterPass() === license.trim();
+          if (durable) {
+            clearPendingCheckout();
+            recordCheckoutRecovery(null);
+            stripCheckoutParam();
+            void syncRemoteStamps();
+            showToast(
+              isSpanish()
+                ? "¡Pase de Soporte activado! Gracias 💜"
+                : "Supporter pass activated! Thank you 💜",
+              "success",
+              6000,
+            );
+            if (fromUrl || manual) openSupporterModal();
+            return true;
+          }
+
+          // Paid, but the card could not be stored on this device. The old
+          // pass (if any) stays active; keep pending state and offer recovery.
+          const sessionApplied = getSessionSupporterPass() === license.trim();
+          if (getPendingCheckout() !== checkoutId) {
+            setPendingCheckout(checkoutId, claimToken ?? undefined);
+          }
+          recordCheckoutRecovery({
+            checkoutId,
+            status: "paid_card_pending",
+            ...(sessionApplied ? { sessionApplied: true } : {}),
+          });
           stripCheckoutParam();
-          void syncRemoteStamps();
           showToast(
             isSpanish()
-              ? "¡Pase de Soporte activado! Gracias 💜"
-              : "Supporter pass activated! Thank you 💜",
-            "success",
-            6000,
+              ? "Pago recibido — la tarjeta aún no se guarda en este dispositivo. Abre Soporte para reintentar o escribe a hello@promapper.app."
+              : "Payment received — card pending on this device. Open Support to retry or email hello@promapper.app.",
+            "warning",
+            8000,
           );
-          if (fromUrl) openSupporterModal();
-          return;
+          openSupporterModal();
+          return false;
         }
       }
     } catch (err) {
@@ -217,11 +275,39 @@ async function pollSquareCheckout(fromUrl: string | null): Promise<void> {
 
     if (attempt < maxAttempts) {
       await new Promise((resolve) => setTimeout(resolve, 2500));
-    } else if (fromUrl) {
-      setPendingCheckout(fromUrl, claimToken ?? undefined);
-      stripCheckoutParam();
     }
   }
+
+  if (fromUrl || manual) {
+    setPendingCheckout(checkoutId, claimToken ?? undefined);
+    recordCheckoutRecovery({ checkoutId, status: "pending" });
+  }
+  if (fromUrl) stripCheckoutParam();
+  return false;
+}
+
+/**
+ * Manual retry for the persistent recovery panel. Reuses the same poller so a
+ * delayed payment can still land after a reload without a second purchase.
+ */
+export function retryPendingCheckout(): Promise<boolean> {
+  if (typeof window === "undefined") return Promise.resolve(false);
+  if (pollInFlight) return pollInFlight;
+
+  const recovery = checkoutRecoverySignal.value;
+  const checkoutId = getPendingCheckout() || recovery?.checkoutId || "";
+  if (!checkoutId) {
+    recordCheckoutRecovery(null);
+    return Promise.resolve(false);
+  }
+
+  checkoutRetryingSignal.value = true;
+  const run = pollSquareCheckout(checkoutId, { manual: true }).finally(() => {
+    checkoutRetryingSignal.value = false;
+    pollInFlight = null;
+  });
+  pollInFlight = run;
+  return run;
 }
 
 /**
@@ -237,17 +323,13 @@ export function bootstrapSupporterOnLoad(): void {
 
   void (async () => {
     await redeemFromUrlAndConfirm();
-    if (fromUrl) {
-      await pollSquareCheckout(fromUrl);
-      if (isSupporterSignal.value) {
-        void syncRemoteStamps();
-      }
-      return;
-    }
-    if (isSupporterSignal.value) {
+    // Always resume unresolved pending purchases, even when an older pass is
+    // active — an upgrade/renewal may have been fulfilled after checkout.
+    const collected = fromUrl
+      ? await pollSquareCheckout(fromUrl)
+      : await pollSquareCheckout(null);
+    if (collected || isSupporterSignal.value) {
       void syncRemoteStamps();
-      return;
     }
-    await pollSquareCheckout(null);
   })();
 }

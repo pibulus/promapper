@@ -112,6 +112,57 @@ Deno.test("mergeBackup treats a garbage date as oldest, not NaN-drop", () => {
   assertEquals(mergeBackup(existingValid, importedGarbage).a.updatedAt, now);
 });
 
+Deno.test("equal-time partial import never replaces a complete map", () => {
+  const local = conv("a", "2027-01-01T00:00:00.000Z");
+  local.nodes = [{ id: "b", label: "B", emoji: "🧵", color: "#000" }];
+  const imported = conv("a", "2027-01-01T00:00:00.000Z");
+  const merged = mergeBackup({ a: local }, { a: imported });
+  assertEquals(merged.a.nodes.length, 1);
+  // the divergent imported copy is preserved, not discarded
+  assertEquals(merged["a-recovered"]?.nodes.length, 0);
+});
+
+Deno.test("divergent equal-date backups keep both with remapped recovery id", async () => {
+  const { planBackupMerge } = await import("../storage/backup.ts");
+  const local = conv("a", "2027-01-01T00:00:00.000Z");
+  local.nodes = [{ id: "b", label: "B", emoji: "🧵", color: "#000" }];
+  const imported = conv("a", "2027-01-01T00:00:00.000Z");
+  imported.summary = "something different";
+  const { merged, remapped } = planBackupMerge({ a: local }, { a: imported });
+  assertEquals(merged.a.nodes.length, 1);
+  assertEquals(merged["a-recovered"]?.summary, "something different");
+  assertEquals(remapped.a, "a-recovered");
+});
+
+Deno.test("newer-but-incomplete import keeps local map and recovery copy", () => {
+  const local = conv("a", "2027-01-01T00:00:00.000Z");
+  local.nodes = [{ id: "b", label: "B", emoji: "🧵", color: "#000" }];
+  const imported = conv("a", "2027-01-02T00:00:00.000Z");
+  const merged = mergeBackup({ a: local }, { a: imported });
+  assertEquals(merged.a.nodes.length, 1);
+  assertEquals(merged["a-recovered"]?.updatedAt, "2027-01-02T00:00:00.000Z");
+});
+
+Deno.test("recovered copy remaps dependent snapshots consistently", async () => {
+  const { remapImportedSnapshots } = await import("../storage/backup.ts");
+  const mapped = remapImportedSnapshots([{
+    id: "s1",
+    conversation_id: "a",
+    content: "# doc",
+    prompt: "meeting",
+    created_at: now,
+  }], { a: "a-recovered" });
+  assertEquals(mapped[0].conversation_id, "a-recovered");
+  assertEquals(mapped[0].id, "s1~a-recovered");
+});
+
+Deno.test("identical same-time backup deduplicates without a recovery copy", () => {
+  const local = conv("a", now);
+  const imported = conv("a", now);
+  const merged = mergeBackup({ a: local }, { a: imported });
+  assertEquals(Object.keys(merged), ["a"]);
+});
+
 Deno.test("a backup carries link/text scraps but never file pointers", () => {
   // Magpie file rows point at bytes in THIS device's Blob store, which JSON
   // cannot carry. Left in, they restore on another machine looking entirely

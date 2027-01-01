@@ -15,8 +15,10 @@
 import { localWhisperSignal } from "@signals/supporterStore.ts";
 import { ensureApiSession } from "./apiAuth.ts";
 import {
+  getLocalWhisperModel,
   hasCachedOfflineWhisper,
   transcribeWithOfflineWhisper,
+  type WhisperModelTier,
 } from "./offlineWhisper.ts";
 import { enqueueApiRequest } from "./requestQueue.ts";
 import { showToast } from "./toast.ts";
@@ -98,6 +100,12 @@ export async function apiJson<T = unknown>(
   }
   return await run();
 }
+
+const WHISPER_MODEL_MB: Record<WhisperModelTier, number> = {
+  tiny: 75,
+  base: 140,
+  small: 250,
+};
 
 export type LocalWhisperReason = "preference" | "rate_limit" | "server_error";
 
@@ -190,12 +198,24 @@ export async function submitAudioWithWhisperRescue<T = unknown>(
 
       if (isRateLimitRescue || isServerRescue) {
         if (notifyOnLocal) {
-          showToast(
-            isRateLimitRescue
-              ? "Cloud audio allowance reached — finishing take on-device…"
-              : "Cloud speech busy — rescuing take on-device…",
-            "info",
-          );
+          if (isRateLimitRescue) {
+            const cached = await hasCachedOfflineWhisper();
+            if (cached) {
+              showToast(
+                "Cloud audio allowance reached — finishing take on-device…",
+                "info",
+              );
+            } else {
+              showToast(
+                `Cloud audio allowance reached — downloading On-Device Whisper (~${
+                  WHISPER_MODEL_MB[getLocalWhisperModel()]
+                } MB) to finish this take locally…`,
+                "info",
+              );
+            }
+          } else {
+            showToast("Cloud speech busy — rescuing take on-device…", "info");
+          }
         }
         const localText = await transcribeWithOfflineWhisper(audioBlob);
         if (!localText.trim() && emptyTranscriptError) {

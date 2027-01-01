@@ -129,6 +129,12 @@ export function formatLiveTurns(
   );
 }
 
+export interface DeepgramFinishResult {
+  text: string;
+  /** True only when the provider acknowledged Finalize before the grace elapsed. */
+  complete: boolean;
+}
+
 export interface DeepgramLiveClient {
   state: {
     connected: ReturnType<typeof signal<boolean>>;
@@ -140,7 +146,7 @@ export interface DeepgramLiveClient {
   };
   connect: () => Promise<boolean>;
   send: (data: Blob | ArrayBuffer) => void;
-  finish: (graceMs?: number) => Promise<string>;
+  finish: (graceMs?: number) => Promise<DeepgramFinishResult>;
   disconnect: () => void;
   reset: () => void;
 }
@@ -162,7 +168,9 @@ export function createDeepgramLiveClient(
   let isConnecting = false;
   let keepAliveInterval: number | null = null;
   let lastSpeechActivityAt = 0;
-  let pendingFinalizeResolve: ((value: string) => void) | null = null;
+  let pendingFinalizeResolve:
+    | ((value: DeepgramFinishResult) => void)
+    | null = null;
   let finalizeTimeout: number | null = null;
 
   function clearKeepAlive() {
@@ -172,7 +180,7 @@ export function createDeepgramLiveClient(
     }
   }
 
-  function resolveFinalize() {
+  function resolveFinalize(complete: boolean) {
     if (finalizeTimeout) {
       clearTimeout(finalizeTimeout);
       finalizeTimeout = null;
@@ -185,7 +193,7 @@ export function createDeepgramLiveClient(
       const cleaned = cleanTranscriptText(fullText);
       const resolve = pendingFinalizeResolve;
       pendingFinalizeResolve = null;
-      resolve(cleaned);
+      resolve({ text: cleaned, complete });
     }
   }
 
@@ -213,7 +221,7 @@ export function createDeepgramLiveClient(
         }
       }
     }
-    resolveFinalize();
+    resolveFinalize(false);
   }
 
   async function connect(): Promise<boolean> {
@@ -329,7 +337,7 @@ export function createDeepgramLiveClient(
               }
             }
             if (msg.from_finalize === true) {
-              resolveFinalize();
+              resolveFinalize(true);
             }
           } catch (err) {
             console.warn("[DeepgramLive] Message parse error:", err);
@@ -354,7 +362,7 @@ export function createDeepgramLiveClient(
           isConnecting = false;
           connected.value = false;
           connecting.value = false;
-          resolveFinalize();
+          resolveFinalize(false);
         };
       });
     } catch (err) {
@@ -381,8 +389,10 @@ export function createDeepgramLiveClient(
     }
   }
 
-  function finish(graceMs = DEFAULT_FINISH_GRACE_MS): Promise<string> {
-    return new Promise<string>((resolve) => {
+  function finish(
+    graceMs = DEFAULT_FINISH_GRACE_MS,
+  ): Promise<DeepgramFinishResult> {
+    return new Promise<DeepgramFinishResult>((resolve) => {
       const fullCurrentText = [transcript.value.trim(), interim.value.trim()]
         .filter(Boolean)
         .join(" ")
@@ -391,13 +401,13 @@ export function createDeepgramLiveClient(
 
       if (!socket || socket.readyState !== WebSocket.OPEN) {
         closeSocket("Finished (not open)");
-        resolve(fallbackCleaned);
+        resolve({ text: fallbackCleaned, complete: false });
         return;
       }
 
       pendingFinalizeResolve = resolve;
       finalizeTimeout = setTimeout(() => {
-        resolveFinalize();
+        resolveFinalize(false);
         closeSocket("Finalize timeout");
       }, graceMs) as unknown as number;
 
@@ -405,7 +415,7 @@ export function createDeepgramLiveClient(
         socket.send(JSON.stringify({ type: "Finalize" }));
       } catch (err) {
         console.warn("[DeepgramLive] Finalize send error:", err);
-        resolveFinalize();
+        resolveFinalize(false);
         closeSocket("Finalize send error");
       }
     });

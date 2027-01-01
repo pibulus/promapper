@@ -4,6 +4,7 @@ import {
   type VerticalKind,
   type VerticalOffer,
 } from "../utils/verticalConfig.ts";
+import { getStructuredOffers } from "../utils/offerPolicy.ts";
 
 export interface VerticalLandingHeadProps {
   kind: VerticalKind;
@@ -16,54 +17,7 @@ export interface VerticalLandingHeadProps {
 }
 
 function defaultOffers(lang: "en" | "es"): readonly VerticalOffer[] {
-  if (lang === "es") {
-    return [
-      {
-        name: "Mesa de Trabajo Gratuita",
-        price: "0",
-        priceCurrency: "AUD",
-        description:
-          "Mapas locales ilimitados, 8 formatos de exportación y soporte para llave propia (BYOK)",
-      },
-      {
-        name: "Pase Individual ProMapper (1 Año)",
-        price: "49",
-        priceCurrency: "AUD",
-        description:
-          "60 min/día de audio en la nube + transcripción local ilimitada con Whisper, salas en vivo con voz y enlaces permanentes — sin cobros automáticos",
-      },
-      {
-        name: "Pase de Gremio, Laboratorio y Práctica (1 Año)",
-        price: "99",
-        priceCurrency: "AUD",
-        description:
-          "Hasta 5 lugares, sesiones maratónicas de 4 horas con auto-guardado cada 15 min, 120 horas/año de audio en la nube + Whisper local ilimitado",
-      },
-    ];
-  }
-  return [
-    {
-      name: "Free Workshop Table",
-      price: "0",
-      priceCurrency: "AUD",
-      description:
-        "Unlimited local maps, all 8 Markdown export formats, and free BYOK key routing",
-    },
-    {
-      name: "ProMapper 1-Year Solo Pass",
-      price: "49",
-      priceCurrency: "AUD",
-      description:
-        "60 mins/day high-speed cloud audio + unlimited On-Device Whisper, live voice rooms, and permanent share links — no auto-renewal",
-    },
-    {
-      name: "ProMapper 1-Year Guild, Lab & Practice Pass",
-      price: "99",
-      priceCurrency: "AUD",
-      description:
-        "Up to 5 seats, 4-hour marathon sessions with rolling 15-min auto-appends, 120 hrs/yr cloud audio + unlimited On-Device Whisper",
-    },
-  ];
+  return getStructuredOffers(lang);
 }
 
 export default function VerticalLandingHead({

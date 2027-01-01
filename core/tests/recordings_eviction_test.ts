@@ -3,8 +3,13 @@ import { planEviction } from "../storage/recordingsDB.ts";
 
 const MB = 1024 * 1024;
 
-function meta(id: string, bytes: number, day: number) {
-  return { id, bytes, createdAt: `2026-07-${String(day).padStart(2, "0")}` };
+function meta(id: string, bytes: number, day: number, mapped = true) {
+  return {
+    id,
+    bytes,
+    createdAt: `2026-07-${String(day).padStart(2, "0")}`,
+    mapped,
+  };
 }
 
 Deno.test("under both caps evicts nothing", () => {
@@ -55,9 +60,9 @@ Deno.test("mapped takes are evicted before unmapped ones, even when newer", () =
   // "stray" is the OLDEST but has no receipt: it's audio the map never
   // absorbed, and the unmapped-takes nudge is the only way back to it.
   const metas = [
-    { ...meta("stray", 1 * MB, 1) },
-    { ...meta("mapped-old", 1 * MB, 2), mapped: true },
-    { ...meta("mapped-new", 1 * MB, 3), mapped: true },
+    { ...meta("stray", 1 * MB, 1, false) },
+    { ...meta("mapped-old", 1 * MB, 2, true) },
+    { ...meta("mapped-new", 1 * MB, 3, true) },
   ];
   assertEquals(
     planEviction(metas, { maxBytes: 100 * MB, maxCount: 1 }),
@@ -65,7 +70,28 @@ Deno.test("mapped takes are evicted before unmapped ones, even when newer", () =
   );
 });
 
-Deno.test("all-unmapped still evicts oldest-first (space must be freed)", () => {
-  const metas = [meta("a", 1 * MB, 1), meta("b", 1 * MB, 2)];
-  assertEquals(planEviction(metas, { maxBytes: 100 * MB, maxCount: 1 }), ["a"]);
+Deno.test("all-unmapped never evicts automatically — over capacity instead", async () => {
+  const { planEvictionDetailed } = await import("../storage/recordingsDB.ts");
+  const metas = [
+    meta("a", 1 * MB, 1, false),
+    meta("b", 1 * MB, 2, false),
+  ];
+  const caps = { maxBytes: 100 * MB, maxCount: 1 };
+  assertEquals(planEviction(metas, caps), []);
+  assertEquals(planEvictionDetailed(metas, caps).overCapacity, true);
+});
+
+Deno.test("101 unmapped takes under the count cap drop nothing", async () => {
+  const { planEvictionDetailed } = await import("../storage/recordingsDB.ts");
+  const metas = Array.from(
+    { length: 101 },
+    (_, i) => meta(String(i), 5000, 1, false),
+  );
+  // oldest should be row 0 if it ever dropped
+  const plan = planEvictionDetailed(metas, {
+    maxBytes: 200 * MB,
+    maxCount: 100,
+  });
+  assertEquals(plan.drop, []);
+  assertEquals(plan.overCapacity, true);
 });

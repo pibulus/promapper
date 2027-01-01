@@ -39,14 +39,26 @@ export function linkPendingJournal(blob: Blob, takeId: string): void {
   journalIdOf.set(blob, takeId);
 }
 
-/** The audio is in a map now, or was let go — nothing left to recover. */
-export function letGoOfPendingAudio(): void {
+/**
+ * The audio is in a durably saved map now, or was explicitly let go — nothing
+ * left to recover. Returns false (and keeps the audio + journal) if the map's
+ * save could not be confirmed.
+ */
+export function letGoOfPendingAudio(): boolean {
   // Commit the map it may have just landed in BEFORE its journal copy goes:
   // autosave waits 500ms, and a crash inside that window lost both.
-  flushPendingSave();
+  if (!flushPendingSave()) {
+    showToast(
+      "Storage is full — the map didn't save, so the recording is still kept here.",
+      "error",
+      7000,
+    );
+    return false;
+  }
   const takeId = pendingAudio.value && journalIdOf.get(pendingAudio.value);
   pendingAudio.value = null;
   if (takeId) void clearTake(takeId);
+  return true;
 }
 
 /**

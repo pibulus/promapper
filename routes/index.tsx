@@ -1,5 +1,6 @@
 import { Head } from "$fresh/runtime.ts";
 import HomeIsland from "../islands/HomeIsland.tsx";
+import { getStructuredOffers } from "../utils/offerPolicy.ts";
 
 export default function Home() {
   const canonicalUrl = "https://promapper.app/";
@@ -74,32 +75,10 @@ export default function Home() {
               "Real-time collaborative rooms and shared project links",
               "8 Markdown export formats including Meeting Notes, Plan, Research Brief, and Campaign Chronicle",
             ],
-            "offers": [
-              {
-                "@type": "Offer",
-                "name": "Free Workshop Table",
-                "price": "0",
-                "priceCurrency": "AUD",
-                "description":
-                  "Unlimited local text maps, audio takes, all 8 export formats, and free BYOK OpenRouter key support",
-              },
-              {
-                "@type": "Offer",
-                "name": "ProMapper 1-Year Solo Pass",
-                "price": "49",
-                "priceCurrency": "AUD",
-                "description":
-                  "60 mins/day cloud audio + unlimited On-Device Whisper, full collaborative live rooms with voice chat, and permanent share links — no auto-renewal",
-              },
-              {
-                "@type": "Offer",
-                "name": "ProMapper 1-Year Guild, Lab & Practice Pass",
-                "price": "99",
-                "priceCurrency": "AUD",
-                "description":
-                  "Up to 5 seats, 4-hour marathon sessions with rolling 15-min auto-appends, 120 hrs/yr cloud audio + unlimited On-Device Whisper",
-              },
-            ],
+            "offers": getStructuredOffers("en").map((offer) => ({
+              "@type": "Offer",
+              ...offer,
+            })),
           })}
         </script>
       </Head>

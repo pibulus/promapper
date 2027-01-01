@@ -21,6 +21,72 @@ const LEGACY_ACTIVE_ID_KEY = "conversation_mapper_active_id";
 // Corrupted bytes are parked here (not discarded) so a parse failure is
 // recoverable instead of being silently overwritten by the next autosave.
 const CORRUPT_BACKUP_KEY = "project_mapper_conversations__corrupt_backup";
+// Deleted conversation ids -> deletion timestamp. Lets a stale tab notice a
+// deletion (instead of resurrecting the map) and lets saveConversation fork a
+// conflicting draft rather than overwrite newer work.
+const TOMBSTONES_KEY = "project_mapper_tombstones";
+
+export const CONVERSATION_FORKED_EVENT = "promapper:conversation-forked";
+
+// The revision this tab last persisted/loaded per conversation id. A save
+// whose base no longer matches what is on disk is a cross-tab conflict.
+const lastPersistedRevision = new Map<string, string>();
+// When a stale tab forks a conflicting draft, subsequent autosaves from that
+// tab route to the fork copy instead of repeatedly colliding.
+const forkAlias = new Map<string, string>();
+
+function readTombstones(): Record<string, string> {
+  const raw = safeGetItem(TOMBSTONES_KEY);
+  if (!raw) return {};
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+      ? parsed as Record<string, string>
+      : {};
+  } catch {
+    return {};
+  }
+}
+
+function addTombstone(id: string): void {
+  const tombstones = readTombstones();
+  tombstones[id] = new Date().toISOString();
+  safeSetItem(TOMBSTONES_KEY, JSON.stringify(tombstones));
+}
+
+function clearTombstone(id: string): void {
+  const tombstones = readTombstones();
+  if (!(id in tombstones)) return;
+  delete tombstones[id];
+  safeSetItem(TOMBSTONES_KEY, JSON.stringify(tombstones));
+}
+
+export function isConversationTombstoned(id: string): boolean {
+  return id in readTombstones();
+}
+
+export function primeConversationRevision(id: string, updatedAt: string): void {
+  forkAlias.delete(id);
+  lastPersistedRevision.set(id, updatedAt ?? "");
+}
+
+function nextUpdatedAt(existingUpdatedAt?: string): string {
+  const prev = ts(existingUpdatedAt);
+  return new Date(Math.max(Date.now(), prev + 1)).toISOString();
+}
+
+function uniqueDraftId(
+  conversations: Record<string, StoredConversation>,
+  rawId: string,
+): string {
+  let n = 1;
+  let id = `${rawId}-draft`;
+  while (conversations[id] || isConversationTombstoned(id)) {
+    n++;
+    id = `${rawId}-draft-${n}`;
+  }
+  return id;
+}
 
 /**
  * Wrap localStorage.setItem so a quota/security failure doesn't throw out of a
@@ -95,29 +161,62 @@ export function saveConversation(data: ConversationData): boolean {
     return false;
   }
 
-  const conversationId = data.conversation.id;
+  const rawId = data.conversation.id;
   // Guard against a missing id polluting the map under a falsy key.
-  if (!conversationId) {
+  if (!rawId) {
     console.warn("saveConversation: conversation has no id, skipping");
     return false;
   }
 
+  // A tab that already forked a conflicting draft keeps writing to its fork.
+  const aliased = forkAlias.get(rawId);
+  const conversationId = aliased ?? rawId;
+  const payload: ConversationData = aliased
+    ? { ...data, conversation: { ...data.conversation, id: aliased } }
+    : data;
+  const existing = conversations[conversationId];
+  const base = lastPersistedRevision.get(conversationId);
+  const tombstones = readTombstones();
+  const deletedAt = tombstones[rawId];
+
+  const editedElsewhere = existing
+    ? (base === undefined || existing.updatedAt !== base)
+    : false;
+  const deletedElsewhere = !existing && Boolean(deletedAt) &&
+    (base === undefined || ts(deletedAt) >= ts(base));
+
+  let targetId = conversationId;
+  let targetExisting = existing;
+  let forked = false;
+  if (!aliased && (editedElsewhere || deletedElsewhere)) {
+    // The stored copy moved on (or was deleted) since this tab loaded it.
+    // Keep the newer stored copy intact; this tab's draft becomes a copy.
+    targetId = uniqueDraftId(conversations, rawId);
+    targetExisting = undefined;
+    forked = true;
+  }
+
   const stored: StoredConversation = {
-    ...data,
-    id: conversationId,
-    createdAt: conversations[conversationId]?.createdAt ||
-      new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
+    ...payload,
+    conversation: {
+      ...payload.conversation,
+      id: targetId,
+    },
+    id: targetId,
+    createdAt: targetExisting?.createdAt || new Date().toISOString(),
+    updatedAt: nextUpdatedAt(targetExisting?.updatedAt),
     // Preserve the star across auto-saves (data is ConversationData, no flag).
-    starred: conversations[conversationId]?.starred ?? false,
+    starred: targetExisting?.starred ?? false,
   };
 
-  conversations[conversationId] = stored;
+  conversations[targetId] = stored;
 
   try {
     localStorage.setItem(CONVERSATIONS_KEY, JSON.stringify(conversations));
-    localStorage.setItem(ACTIVE_ID_KEY, conversationId);
-    return true;
+    localStorage.setItem(
+      ACTIVE_ID_KEY,
+      forked ? targetId : conversationId,
+    );
   } catch (err) {
     // Almost always QuotaExceededError. The conversations map in localStorage is
     // unchanged (the failed write is atomic per key), so no corruption — but the
@@ -125,6 +224,21 @@ export function saveConversation(data: ConversationData): boolean {
     console.error("saveConversation failed (storage full?):", err);
     return false;
   }
+
+  if (forked) {
+    forkAlias.set(rawId, targetId);
+    try {
+      globalThis.dispatchEvent?.(
+        new CustomEvent(CONVERSATION_FORKED_EVENT, {
+          detail: { originalId: rawId, forkId: targetId },
+        }),
+      );
+    } catch {
+      // Non-browser environment — ignore.
+    }
+  }
+  lastPersistedRevision.set(targetId, stored.updatedAt);
+  return true;
 }
 
 /**
@@ -158,7 +272,19 @@ export function replaceAllConversations(
   if (typeof window === "undefined") return false;
   // Callers must check this — a quota failure here previously vanished and
   // the import UI showed a green "Imported N" toast over zero written bytes.
-  return safeSetItem(CONVERSATIONS_KEY, JSON.stringify(conversations));
+  const ok = safeSetItem(CONVERSATIONS_KEY, JSON.stringify(conversations));
+  if (ok) {
+    lastPersistedRevision.clear();
+    forkAlias.clear();
+    const tombstones = readTombstones();
+    for (const id of Object.keys(conversations)) delete tombstones[id];
+    if (Object.keys(tombstones).length) {
+      safeSetItem(TOMBSTONES_KEY, JSON.stringify(tombstones));
+    } else {
+      safeRemoveItem(TOMBSTONES_KEY);
+    }
+  }
+  return ok;
 }
 
 /**
@@ -244,9 +370,14 @@ export function loadConversation(id: string): StoredConversation | null {
 
   const conversations = getAllConversations();
   const record = conversations[id];
-  return record && typeof record === "object" && !Array.isArray(record)
-    ? normalizeStored(record)
-    : null;
+  if (!(record && typeof record === "object" && !Array.isArray(record))) {
+    return null;
+  }
+  // Remember the revision this tab opened, so a later save can detect that
+  // another tab (or deletion) moved on underneath it.
+  forkAlias.delete(id);
+  lastPersistedRevision.set(id, record.updatedAt ?? "");
+  return normalizeStored(record);
 }
 
 /**
@@ -357,6 +488,11 @@ export function deleteConversation(
   delete conversations[id];
 
   const ok = safeSetItem(CONVERSATIONS_KEY, JSON.stringify(conversations));
+  if (ok) {
+    addTombstone(id);
+    forkAlias.delete(id);
+    lastPersistedRevision.delete(id);
+  }
 
   // Saved exports describe THIS conversation — they can't outlive it. Without
   // this they orphaned forever: invisible (the drawer filters by a
@@ -396,6 +532,11 @@ export function restoreConversation(
   if (corrupt) return false;
   conversations[stored.id] = stored;
   const ok = safeSetItem(CONVERSATIONS_KEY, JSON.stringify(conversations));
+  if (ok) {
+    clearTombstone(stored.id);
+    forkAlias.delete(stored.id);
+    lastPersistedRevision.set(stored.id, stored.updatedAt ?? "");
+  }
   return restoreSnapshots(snapshots) && ok;
 }
 
@@ -431,17 +572,21 @@ let pendingSave: {
 // So the "storage full" warning fires once, not on every keystroke while full.
 let warnedStorageFull = false;
 
-function runPendingSave(): void {
+function runPendingSave(): boolean {
   const pending = pendingSave;
-  pendingSave = null;
-  if (!pending) return;
+  if (!pending) return true;
   const ok = saveConversation(pending.data);
-  if (!ok && !warnedStorageFull) {
-    warnedStorageFull = true;
-    pending.onSaveFailed?.();
-  } else if (ok) {
+  if (ok) {
+    if (pendingSave === pending) pendingSave = null;
     warnedStorageFull = false; // recovered → allow the warning again later
+  } else {
+    // Keep the draft pending so a later flush/retry can still write it.
+    if (warnedStorageFull === false) {
+      warnedStorageFull = true;
+      pending.onSaveFailed?.();
+    }
   }
+  return ok;
 }
 
 /**
@@ -473,11 +618,23 @@ export function debouncedSave(
  * outgoing conversation was simply lost (audit pass 01, RED-1). No-op when
  * nothing is pending.
  */
-export function flushPendingSave(): void {
-  if (!saveTimeout) return;
-  clearTimeout(saveTimeout);
-  saveTimeout = null;
-  runPendingSave();
+export function flushPendingSave(): boolean {
+  if (saveTimeout) {
+    clearTimeout(saveTimeout);
+    saveTimeout = null;
+  }
+  if (!pendingSave) return true;
+  return runPendingSave();
+}
+
+/** True while a debounced save is still waiting to land. */
+export function hasPendingSave(): boolean {
+  return pendingSave !== null;
+}
+
+/** Takes the current pending draft, if any, for emergency export. */
+export function peekPendingSave(): ConversationData | null {
+  return pendingSave?.data ?? null;
 }
 
 /**
