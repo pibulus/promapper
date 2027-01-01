@@ -26,7 +26,7 @@ import {
 } from "../../utils/softstack-passport/index.js";
 
 const EXPECTED_MANIFEST_SHA256 =
-  "55acd45aeb678b5c96b838410474910c8c3ffea2dc9dd518d894b851b2397556";
+  "68bfb862a86d69fb6e8763d61c7ea1b8f72dd9c82ec5a2528a49f1f169881b0a";
 
 const vectors = JSON.parse(
   await Deno.readTextFile(
@@ -142,7 +142,7 @@ Deno.test("Passport: v2 card renders zero-QR preview and 3D-flippable unlocked P
     qrImageUrl: "data:image/png;base64,SHOULD_NOT_RENDER",
   });
   assertEquals(previewHtml.includes("is-preview"), true);
-  assertEquals(previewHtml.includes("SPECIMEN · TAP TO SHUFFLE"), true);
+  assertEquals(previewHtml.includes("Sample card · Shuffle look"), true);
   assertEquals(previewHtml.includes("SHOULD_NOT_RENDER"), false);
   assertEquals(previewHtml.includes("passport-flip-btn"), false);
   assertEquals(previewHtml.includes("passport-card-back"), false);
@@ -166,14 +166,15 @@ Deno.test("Passport: v2 card renders zero-QR preview and 3D-flippable unlocked P
   assertEquals(html.includes('role="group"'), true);
   assertEquals(html.includes('role="button"'), false);
   assertEquals(html.includes('data-passport-name="Misty Ibis"'), true);
-  assertEquals(html.includes(`>${vectors.phrase}</span>`), true);
+  assertEquals(html.includes(vectors.phrase), false);
+  assertEquals(html.includes("data-passport-pair-toggle"), true);
   assertEquals(html.includes("GOOD TIL DEC 2027 · PRO PASS"), true);
   assertEquals(html.includes("passport-emv-chip"), true);
   assertEquals(
     html.includes('aria-hidden="true" inert data-passport-card-back'),
     true,
   );
-  assertEquals(html.includes("data:image/png;base64,AAAA"), true);
+  assertEquals(html.includes("data:image/png;base64,AAAA"), false);
   assertEquals(html.includes('data-stamp="promapper"'), true);
   assertEquals(html.includes('data-stamp="ziplist"'), false);
   assertEquals(html.includes("SS-FA39"), false);
