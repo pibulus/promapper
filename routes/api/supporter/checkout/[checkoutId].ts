@@ -53,7 +53,7 @@ export const handler: Handlers = {
             license: null,
             claimRequired: true,
             error:
-              "Open this link in the same browser that started checkout, or restore using the 4-word passkey from your receipt email.",
+              "Open this link in the same browser that started checkout, or restore using the 4-word key from your receipt email.",
           }),
           { status: 403, headers: NO_STORE },
         );

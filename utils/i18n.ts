@@ -147,7 +147,7 @@ export const TRANSLATIONS = {
     haveCode: "Restore an existing Passport",
     redeemBtn: "Redeem",
     activePassBanner: "✓ Passport Active",
-    copyToken: "Copy Passkey",
+    copyToken: "Copy four words",
     lifetimePass: "Lifetime pass active",
     validUntil: (dateStr: string) => `Valid until ${dateStr}`,
     extendPass: (price: string) => `Extend Supporter Pass (${price})`,
@@ -162,7 +162,7 @@ export const TRANSLATIONS = {
     featShare: "Hosted Share Links (30-day snapshots)",
     squareNotice:
       "Card payment via Square · Zero subscriptions · No auto-renew",
-    codePlaceholder: "4-word passkey, token, or master code",
+    codePlaceholder: "4-word key, token, or master code",
     byokTitle: "Bring Your Own OpenRouter Key",
     byokDesc:
       "If you already have an OpenRouter or Gemini key, plug it here. ProMapper will route all transcription and analysis calls directly through your key.",

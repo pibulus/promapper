@@ -26,7 +26,7 @@ export const handler: Handlers = {
     return new Response(
       JSON.stringify({
         error:
-          "Code-only lookup is retired. Enter the 4-word passkey to restore this Passport.",
+          "Code-only lookup is retired. Enter your four words to restore this Passport.",
       }),
       {
         status: 410,
@@ -50,7 +50,7 @@ export const handler: Handlers = {
       return new Response(
         JSON.stringify({
           error:
-            "Enter the 4-word passkey to restore this Passport. The SS- code is a public handle.",
+            "Enter your four words to restore this Passport. The SS- code is a public handle.",
         }),
         {
           status: 400,
@@ -62,7 +62,7 @@ export const handler: Handlers = {
     const parsed = parseFourWordPasskey(rawInput);
     if (!parsed) {
       return new Response(
-        JSON.stringify({ error: "Enter a valid 4-word passkey." }),
+        JSON.stringify({ error: "Enter four valid words." }),
         {
           status: 400,
           headers: NO_STORE,
@@ -74,7 +74,7 @@ export const handler: Handlers = {
       return new Response(
         JSON.stringify({
           error:
-            "Too many attempts for this passkey. Wait 15 minutes and try again.",
+            "Too many attempts with those four words. Wait 15 minutes and try again.",
         }),
         {
           status: 429,

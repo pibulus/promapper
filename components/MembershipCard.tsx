@@ -174,11 +174,11 @@ export function PassportMembershipCard({
           try {
             await navigator.clipboard.writeText(phrase);
             hapticTap();
-            showToast("4-word passkey copied", "success");
+            showToast("Four words copied", "success");
             return true;
           } catch (err) {
             console.warn("[PassportCard] Copy failed:", err);
-            showToast("Copy unavailable — select the passkey", "warning");
+            showToast("Copy unavailable — select the four words", "warning");
             return false;
           }
         },

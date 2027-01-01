@@ -107,7 +107,7 @@ export async function savePendingCheckout(data: {
       );
       if (!targetPhraseSealed) {
         throw new Error(
-          "Could not seal the chosen 4-word passkey (server secret misconfigured).",
+          "Could not seal the chosen 4-word key (server secret misconfigured).",
         );
       }
     }
@@ -281,7 +281,7 @@ export async function markCheckoutPaid(options: {
         paymentId: options.paymentId ?? existing.paymentId,
         email: options.email ?? existing.email,
         conflictError:
-          "Could not decrypt the chosen 4-word passkey for this checkout. Contact hello@promapper.app with your checkout receipt so we can link it right away.",
+          "Could not decrypt the chosen 4-word key for this checkout. Contact hello@promapper.app with your checkout receipt so we can link it right away.",
         paidAt: now,
       };
       if (kv) {
@@ -491,7 +491,7 @@ export async function sendSupporterReceiptEmail(options: {
               <div style="margin-top: 10px; padding: 10px 12px; background: #fffef7; border: 1.5px solid #1e1714; border-radius: 10px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 14px; font-weight: 800; letter-spacing: .03em; color: #1e1714;">${safePhrase}</div>
             </div>
             <p style="font-size: 15px; line-height: 1.5; color: #3a322c; margin: 0 0 20px;">
-              One 4-word Passport across every SoftStack app. Open the link below or enter the 4-word passkey under <strong>Redeem</strong>.
+              One 4-word Passport across every SoftStack app. Open the link below or enter your four words under <strong>Redeem</strong>.
             </p>
             <div style="margin: 24px 0; text-align: center;">
               <a href="${unlockLink}" style="display: inline-block; padding: 14px 28px; background: #ffbe0b; color: #1e1714; text-decoration: none; font-weight: 900; font-size: 16px; border: 3px solid #1e1714; border-radius: 12px; box-shadow: 4px 4px 0px #1e1714;">
@@ -504,7 +504,7 @@ export async function sendSupporterReceiptEmail(options: {
           </div>
         `,
         text:
-          `${options.name}\n4-word passkey: ${options.phrase}\n\nOpen ProMapper: ${unlockLink}\n`,
+          `${options.name}\nFour words: ${options.phrase}\n\nOpen ProMapper: ${unlockLink}\n`,
       }),
     });
     if (!res.ok) {

@@ -183,7 +183,7 @@ export async function rekeyPassport(
     if (!res.ok || !data?.license) {
       return {
         ok: false,
-        error: data?.error || "Could not unify onto that passkey.",
+        error: data?.error || "Could not unify onto those four words.",
       };
     }
     setSupporterPass(data.license);

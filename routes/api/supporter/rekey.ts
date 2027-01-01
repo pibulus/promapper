@@ -94,7 +94,7 @@ export const handler: Handlers = {
         JSON.stringify({
           valid: false,
           error:
-            "Enter the 4-word passkey from your other SoftStack app, not the SS- number.",
+            "Enter the four words from your other SoftStack app, not the SS- number.",
         }),
         { status: 400, headers: NO_STORE },
       );
@@ -105,7 +105,7 @@ export const handler: Handlers = {
       return new Response(
         JSON.stringify({
           valid: false,
-          error: "Enter a valid 4-word SoftStack passkey.",
+          error: "Enter four valid SoftStack words.",
         }),
         { status: 400, headers: NO_STORE },
       );

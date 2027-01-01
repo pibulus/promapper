@@ -47,7 +47,7 @@ export const handler: Handlers = {
 
       if (!code) {
         return new Response(
-          JSON.stringify({ error: "Enter a 4-word passkey or token." }),
+          JSON.stringify({ error: "Enter four words or a token." }),
           { status: 400, headers: { "Content-Type": "application/json" } },
         );
       }
@@ -57,7 +57,7 @@ export const handler: Handlers = {
           JSON.stringify({
             valid: false,
             error:
-              "4-word passkey required to restore this Passport. The SS- code is a public handle.",
+              "Four words required to restore this Passport. The SS- code is a public handle.",
           }),
           { status: 400, headers: { "Content-Type": "application/json" } },
         );
@@ -69,7 +69,7 @@ export const handler: Handlers = {
           return new Response(
             JSON.stringify({
               error:
-                "Too many attempts for this passkey. Wait 15 minutes and try again.",
+                "Too many attempts with those four words. Wait 15 minutes and try again.",
             }),
             { status: 429, headers: { "Content-Type": "application/json" } },
           );
@@ -83,7 +83,7 @@ export const handler: Handlers = {
           await recordPhraseFailure(parsedPhrase.phrase);
           return new Response(
             JSON.stringify({
-              error: "Invalid or expired supporter passkey. Check for typos.",
+              error: "Invalid or expired supporter key. Check for typos.",
             }),
             { status: 400, headers: { "Content-Type": "application/json" } },
           );
@@ -138,7 +138,7 @@ export const handler: Handlers = {
         if (!parsedTarget) {
           return new Response(
             JSON.stringify({
-              error: "Enter a valid 4-word SoftStack passkey.",
+              error: "Enter four valid SoftStack words.",
             }),
             { status: 400, headers: NO_STORE },
           );
@@ -181,7 +181,7 @@ export const handler: Handlers = {
               valid: false,
               retired: true,
               error:
-                "This passkey was already replaced. Unlock with your newer 4 words.",
+                "Those four words were already replaced. Unlock with your newer four words.",
             }),
             { status: 410, headers: NO_STORE },
           );

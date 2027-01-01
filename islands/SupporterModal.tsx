@@ -297,7 +297,7 @@ export default function SupporterModal() {
       setUnifyError(
         spanish
           ? "Escribe las 4 palabras de tu otro Pasaporte SoftStack."
-          : "Enter the 4-word passkey from your other SoftStack app.",
+          : "Enter the four words from your other SoftStack app.",
       );
       return;
     }
@@ -703,7 +703,7 @@ export default function SupporterModal() {
                             spellcheck={false}
                             aria-label={spanish
                               ? "Clave de 4 palabras destino"
-                              : "Target 4-word passkey"}
+                              : "Target four words"}
                             class="min-w-0 flex-1 min-h-[44px] px-3 border-2 border-[var(--line-ink)] rounded-xl bg-[var(--surface-card)] text-sm sm:text-xs font-mono font-bold focus:outline-none"
                           />
                           <button
@@ -911,7 +911,7 @@ export default function SupporterModal() {
                             spellcheck={false}
                             aria-label={spanish
                               ? "Tus 4 palabras existentes"
-                              : "Existing 4-word SoftStack passkey"}
+                              : "Existing SoftStack four words"}
                             class="w-full min-h-[44px] px-3 py-2 text-sm sm:text-xs font-mono font-bold bg-[var(--surface-white-warm)] border-2 border-[var(--line-ink)] rounded-lg focus:outline-none"
                           />
                           {bringPreview.html && (

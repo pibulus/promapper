@@ -223,7 +223,7 @@ export async function rekeyPassportRecord(options: {
     return {
       ok: false,
       code: "INVALID_PHRASE",
-      error: "Enter a valid 4-word SoftStack passkey.",
+      error: "Enter four valid SoftStack words.",
     };
   }
   const parsedCurrent = parseFourWordPasskey(options.currentPhrase);
@@ -231,7 +231,7 @@ export async function rekeyPassportRecord(options: {
     return {
       ok: false,
       code: "SAME_PHRASE",
-      error: "Already using that 4-word passkey.",
+      error: "Already using those four words.",
     };
   }
 
@@ -241,7 +241,7 @@ export async function rekeyPassportRecord(options: {
       ok: false,
       code: "NOT_FOUND",
       error:
-        "This passkey was already replaced. Unlock with your newer 4 words.",
+        "Those four words were already replaced. Unlock with your newer four words.",
     };
   }
 
@@ -259,7 +259,7 @@ export async function rekeyPassportRecord(options: {
       ok: false,
       code: "PASSPORT_CONFLICT",
       error:
-        "Those 4 words already belong to another ProMapper Passport. Switch to it instead, or pick a different passkey.",
+        "Those 4 words already belong to another ProMapper Passport. Switch to it instead, or pick different words.",
     };
   }
 
@@ -311,7 +311,7 @@ export async function rekeyPassportRecord(options: {
         ok: false,
         code: "NOT_FOUND",
         error:
-          "This passkey was already replaced. Unlock with your newer 4 words.",
+          "Those four words were already replaced. Unlock with your newer four words.",
       };
     }
     const targetPhraseKv = await kv.get<string>([

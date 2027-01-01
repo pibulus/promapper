@@ -200,7 +200,7 @@ async function pollSquareCheckout(
           errData?.error ||
             (isSpanish()
               ? "Abre este enlace en el mismo navegador donde empezaste el pago o usa tus 4 palabras del Pasaporte. Si necesitas ayuda, escribe a hello@promapper.app."
-              : "Open this link in the same browser that started checkout, or restore with your 4-word Passport passkey. If you need help, email hello@promapper.app."),
+              : "Open this link in the same browser that started checkout, or restore with your four Passport words. If you need help, email hello@promapper.app."),
           "warning",
           7000,
         );

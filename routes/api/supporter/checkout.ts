@@ -50,7 +50,7 @@ export const handler: Handlers = {
         if (!parsed) {
           return new Response(
             JSON.stringify({
-              error: "Enter a valid 4-word SoftStack passkey to attach.",
+              error: "Enter four valid SoftStack words to attach.",
             }),
             {
               status: 400,
